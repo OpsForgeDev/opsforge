@@ -67,14 +67,17 @@ func TestAdviceUncleanedPathEntry(t *testing.T) {
 	marker := filepath.Join(base, "injected")
 	os.MkdirAll(good, 0o755)
 	os.WriteFile(filepath.Join(good, "docker"), []byte("x"), 0o755)
-	entry := good + "/x'; touch " + marker + "; '/.."
+	// No slash inside the quoted part, so "/.." removes all of it.
+	entry := good + "/x'; touch injected; '/.."
 	msg := operation.Escape(HowToProtect("docker", "/elsewhere/docker", entry, func(string) error { return nil }))
 	_, command, ok := strings.Cut(msg, "try again: ")
 	if !ok {
 		t.Fatal(msg)
 	}
-	out, _ := exec.Command("/bin/sh", "-c", "PATH=/nowhere; "+command+`; printf %s "$PATH"`).Output()
-	if _, err := os.Stat(marker); err == nil || string(out) != good+":/nowhere" {
+	sh := exec.Command("/bin/sh", "-c", "PATH=/usr/bin; "+command+`; printf %s "$PATH"`)
+	sh.Dir = base
+	out, _ := sh.Output()
+	if _, err := os.Stat(marker); err == nil || string(out) != good+":/usr/bin" {
 		t.Fatalf("%q from %s", out, command)
 	}
 }
