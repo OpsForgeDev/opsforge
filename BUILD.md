@@ -36,6 +36,15 @@ Run and reported by the owner; not observed by the agent that writes this file.
 
 No provider and no cloud account was tested.
 
+Docker, same day, also reported by the owner:
+
+- `docker.build` approved and applied with Touch ID, with a root-owned `docker`
+  29.10.2 in `/usr/local/opsforge-tools/bin`, a Colima daemon and the legacy
+  builder.
+- **Not tested on macOS:** buildx/BuildKit, `compose_config`, `run`, `push`.
+
+Docker stays experimental.
+
 ## Where M6 (Terraform) stands
 
 Exit test: "Real plan and apply approved on macOS and Linux."
@@ -187,6 +196,13 @@ Related gaps, not changed:
 
 ## Known limits
 
+**Open defect: Docker is not protected by a root-owned `docker`.** `docker` loads
+CLI plugins and settings from the user's `~/.docker`, which any program running
+as the user can write. Verified on 2026-12-26: a planted
+`~/.docker/cli-plugins/docker-buildx` ran on `docker build` with only `HOME`
+set. OpsForge also runs `docker buildx version` while preparing the review, so a
+planted plugin can run before approval. Waiting for the owner's decision.
+
 **The "nothing to change" refusal is a content check.** `change_propose` tells a
 caller whether its content equals a file, with no review and nothing recorded: a
 matching guess leaves no request and no audit entry. A wrong guess leaves a
@@ -267,14 +283,9 @@ Run from the repository folder. Stop at the first failure.
    registered folder, edit an environment, and check that pressing enter
    throughout says "no change".
 
-4. **Docker (M7).** The CLI does not see Homebrew's compose and buildx plugins.
-   Add to `~/.docker/config.json`:
-
-       "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
-
-   Set `DOCKER_HOST` with `opsforge project target <project> dev` to
-   `unix:///Users/<you>/.colima/opsforge-lab/docker.sock`. Protected mode also
-   needs a root-owned `docker`; check `ls -l /usr/local/bin/docker` first.
+4. **The rest of Docker on macOS (M7):** `compose_config`, `run`, `push`, and
+   buildx/BuildKit. Read the plugin limit under "Known limits" first. Do not add
+   Homebrew's plugin folder to `cliPluginsExtraDirs` for protected use.
 
 5. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
    Pro pricing) and the two agent source files at the root go into the

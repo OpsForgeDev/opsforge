@@ -33,6 +33,12 @@ approval: what was shown is what runs.
 
 ## Not protected (known limits)
 
+- **Docker, even in protected mode.** `docker` loads plugins and settings from
+  `~/.docker`, which a program running as you can write. A planted plugin runs
+  with your approval, and can run while the review is being prepared. A
+  root-owned `docker` binary does not prevent this.
+- Terraform also reads settings from your home folder (`~/.terraformrc`), which
+  can redirect providers. Not tested.
 - **The "nothing to change" refusal is a content check.** `change_propose` tells a
   caller whether its content equals a file, with no review and nothing recorded: a
   matching guess leaves no request and no audit entry. A wrong guess leaves a
