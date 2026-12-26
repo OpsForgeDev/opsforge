@@ -80,6 +80,11 @@ if {![file exists /home/dev/demo/main.tf]} { die "file not written" }
 if {[status $id] ne "applied"} { die "status" }
 ok "file change proposed over MCP and approved"
 
+if {[string first "docker." [call operation_catalog "{}"]] >= 0} { die "docker offered in protected mode" }
+set r [call operation_propose "{\"project\":\"demo\",\"operation\":\"docker.compose_config\",\"params\":{\"file\":\"compose.yaml\"}}"]
+if {[string first "only in unprotected mode" $r] < 0} { die "docker accepted in protected mode: $r" }
+ok "protected install refuses docker"
+
 proc op {name env params} {
     set extra ""
     if {$env ne ""} { set extra ",\"environment\":\"$env\"" }

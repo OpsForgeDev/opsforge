@@ -59,7 +59,11 @@ change, 4 infrastructure change. Every class needs approval. No operation accept
 a flag. There is no destroy operation: remove the resource from the
 configuration, and the plan summary shows the delete.
 
-Docker is experimental.
+Docker is experimental and, in 0.0.1, works **only in unprotected mode**. The
+protected install refuses every `docker.*` operation, does not offer them to the
+assistant and does not start `docker`: a root-owned `docker` still runs plugins
+and credential helpers that any program running as you can change. See
+[decision record 0003](decisions/0003-docker-in-protected-mode.md).
 
 ## MCP tools
 

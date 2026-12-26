@@ -20,7 +20,7 @@ run by the owner.
 | M4 Console | Waiting | Passed on Linux; no console run reported on macOS |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | Waiting | Docker and docs done; nothing published |
+| M7 Docker and release | Waiting | Nothing published; Docker only in unprotected mode, never run end to end there |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -157,13 +157,17 @@ to `docs/` appears on opsforgedev.com after one site build.
 
 - Built: compose config, build, run and push operations; release script; licence
   and secret scan.
+- **In 0.0.1 Docker works only in unprotected mode** (decided 2026-12-27,
+  [0003](docs/decisions/0003-docker-in-protected-mode.md)). The owner's
+  `docker.build` of 2026-12-26 was in protected mode, which now refuses it.
 - Tested against the `opsforge-lab` daemon (Docker 29.5.2, containerd image
   store), with the buildx plugin and with the classic builder: compose config,
   build, run, push to a throwaway local registry; refusals; inputs changed after
   review; unreviewed images; S7. Test images and containers were removed. The
   signature came from a test key.
 - **Not tested:** the classic (non-containerd) image store, a remote daemon, a
-  registry with login, approval of a Docker operation with a real signer.
+  registry with login, approval of a Docker operation with a real signer, any
+  Docker operation on an unprotected install.
 - Written: `README.md`, `docs/guide.md`, `docs/reference.md`.
 - Not done: publication (needs you).
 
@@ -251,7 +255,9 @@ differs from `99c2a79` by a document only.
 Scope: every non-test Go and script change up to `99c2a79`, read by the author of
 the changes, so not an independent review. Test files and documents were not
 reviewed. The automatic review of commit `6578894` did not run (the API rejected
-its credentials); it changes a test only. Nothing below is fixed yet.
+its credentials); it changes a test only. Update, same day: the High finding is
+closed by refusing Docker in protected mode, the Medium one because that advice
+is no longer reachable and left the guide, and the first Low one is fixed.
 
 | Severity | File | Finding |
 |---|---|---|
@@ -264,11 +270,10 @@ No new injection or approval bypass found in the other changes.
 
 ## Known limits
 
-**Open defect: Docker is not protected by a root-owned `docker`.** It loads
-plugins and settings from `~/.docker` and finds credential helpers and `ssh` on a
-`PATH` that keeps user-writable folders. Planted plugins and helpers ran. See
-[decision record 0003](docs/decisions/0003-docker-in-protected-mode.md), which
-waits for the owner.
+**Docker works only in unprotected mode.** `docker` runs plugins and credential
+helpers that any program running as the user can change, also while a review is
+prepared, so the protected install refuses it. In unprotected mode this risk
+remains. See [0003](docs/decisions/0003-docker-in-protected-mode.md).
 
 **The "nothing to change" refusal is a content check.** `change_propose` tells a
 caller whether its content equals a file, with no review and nothing recorded: a
@@ -349,9 +354,9 @@ Run from the repository folder. Stop at the first failure.
    registered folder, edit an environment, and check that pressing enter
    throughout says "no change".
 
-4. **The rest of Docker on macOS (M7):** `compose_config`, `run`, `push`, and
-   buildx/BuildKit. Read the plugin limit under "Known limits" first. Do not add
-   Homebrew's plugin folder to `cliPluginsExtraDirs` for protected use.
+4. **Docker is refused (M7).** After installing this build, run `opsforge agent
+   install` and `opsforge doctor`: it says Docker is not used. Ask the agent for
+   a Docker build: it says why it cannot.
 
 5. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
    Pro pricing) and the two agent source files at the root go into the

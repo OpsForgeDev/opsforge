@@ -32,6 +32,10 @@ Approver > State: audit, single use
 Approver > Tools: approved operation
 ```
 
+In 0.0.1 Docker works only in unprotected mode. `docker` runs plugins and
+credential helpers that any program running as you can change, so the protected
+install does not run it.
+
 - [Guide](docs/guide.md): install, set up, first change.
 - [Reference](docs/reference.md): commands, operations, files, limits.
 - [Threat model](docs/threat-model.md): what is and is not protected.

@@ -64,20 +64,12 @@ Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `DOCKER_HOST`
 and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
 not. Registering needs an approval.
 
-Docker is **experimental**, and a root-owned `docker` does not make it
-protected: see the [threat model](threat-model.md). On macOS only `docker.build`
-has been run, with the legacy builder.
-
-Protected mode needs a root-owned `docker`. Docker Desktop's
-`/usr/local/bin/docker` is a link into the application; leave it as it is and put
-a copy in its own folder, earlier on `PATH`. For Homebrew's client:
-
-    sudo install -d -o 0 -g 0 -m 755 /usr/local/opsforge-tools /usr/local/opsforge-tools/bin
-    sudo install -o 0 -g 0 -m 755 "$(realpath /opt/homebrew/bin/docker)" /usr/local/opsforge-tools/bin/docker
-    export PATH=/usr/local/opsforge-tools/bin:$PATH
-
-The copy is not updated when you upgrade Docker. These commands have not been
-tested as written.
+Docker is **experimental** and in 0.0.1 works **only in unprotected mode**
+(`install.sh --user` or Homebrew). The protected install refuses `docker.*`:
+`docker` runs plugins and credential helpers from places any program running as
+you can change, so a root-owned `docker` would not protect you. See
+[decision record 0003](decisions/0003-docker-in-protected-mode.md). Unprotected
+mode has not been run end to end.
 
 Without the buildx plugin, `docker build` uses Docker's **legacy builder, which
 is deprecated**.
@@ -110,6 +102,7 @@ A request waits 15 minutes. An approval lasts 5.
 | `something changed since the review` | A file, target or binary changed. Propose again |
 | `project files changed since the plan` | Plan again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
+| `Docker works only in unprotected mode` | Expected in 0.0.1 on a protected install. Do not work around it |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` |
 | `audit chain broken` | Nothing runs until you deal with the log. OpsForge does not repair it |

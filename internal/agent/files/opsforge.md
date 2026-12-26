@@ -74,6 +74,12 @@ Order, one request and one approval each:
 
 ## Docker
 
+In this release Docker works only in unprotected mode. If `operation_catalog`
+lists no `docker.*` operation, this is a protected install: do not propose one.
+Say that `docker` would run plugins and credential helpers that any program
+running as the person can change, and stop. You may still propose changes to a
+Dockerfile with `change_propose`.
+
 - Order: `docker.compose_config` (Compose projects), `docker.build`, then
   `docker.run` or `docker.push` only if asked.
 - Code defaults: multi-stage build, pinned base image (never `latest`), non-root

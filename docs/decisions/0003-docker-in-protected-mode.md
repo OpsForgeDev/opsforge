@@ -1,6 +1,15 @@
 # 0003: Docker in protected mode
 
-Status: **proposed**, waiting for the owner. No code has changed.
+Status: **accepted** on 2026-12-27: option A. The text below the decision describes
+the code before it.
+
+## Decision
+
+The protected install runs no Docker operation in 0.0.1. The approver refuses
+`docker.*` before `docker` is started, the MCP server neither offers nor saves
+it, and `doctor` does not run it. `TestDockerRefusedInProtectedMode` plants a
+plugin, a credential helper and `ssh`, and checks that none runs, before and
+after approval.
 
 ## Problem
 
@@ -110,7 +119,7 @@ refusal.
 
 ## Options
 
-### A. Refuse Docker in protected mode for 0.0.1 (recommended)
+### A. Refuse Docker in protected mode for 0.0.1 (chosen)
 
 Refuse every `docker.*` operation before `docker` is started; `doctor` says so.
 Unprotected mode keeps them, with its alert.
@@ -135,9 +144,5 @@ All of these together:
 - Buildx with a read-only config folder has not been tested.
 - The list of paths must be rechecked for each Docker version.
 
-## Recommendation
-
-A. B is four changes, one part untested, and leaves private registries unusable.
-Design B for a later release, when a real need says what it has to support.
-
-This replaces the earlier suggestion to change `DOCKER_CONFIG` only.
+B is four changes, one part untested, and leaves private registries unusable. It
+waits for a later release.
