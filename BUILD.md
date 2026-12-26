@@ -134,6 +134,31 @@ Command:
     OPSFORGE_TEST_PLUGINS=/opt/homebrew/lib/docker/cli-plugins \
     go test -run Docker -v ./internal/approver
 
+## CLI fixes to init and target
+
+Nine problems fixed, each with a test in `cmd/opsforge`, `internal/project` or
+`internal/approver` that failed first: `init` in a registered folder and its
+environment list; no request without a change; the production value is shown and
+kept; answers checked when typed; a format rule per variable
+(`docs/reference.md`); an unsettled registration exits non-zero; lookup errors
+are kept; `project list` is sorted.
+
+The `cmd/opsforge` tests script the answers and stand in for the approval step.
+**Not tested:** these changes with a person at a real terminal; the new edit,
+"no change" and re-ask paths in the end-to-end run; `ssh://` and `tcp://`
+daemons; region and profile rules against AWS itself.
+
+Related gaps, not changed:
+
+- Console, `n` to register: it cannot add environments; a registered folder only
+  gets an error; a rejected or pending registration says nothing; `.` and a
+  folder name with spaces are refused after both questions, and `~` is not
+  expanded; pressing `n` again makes a second pending request for the folder
+  (the CLI can too).
+- `project target` and `approve` exit 0 when the request is rejected or left
+  pending. In the `init` loop a rejected environment is not mentioned.
+- `init` asks for the project name once; a bad one ends the command.
+
 ## Security requirements
 
 | # | Tests | Not covered |
