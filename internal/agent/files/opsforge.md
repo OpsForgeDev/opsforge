@@ -29,7 +29,9 @@ projects. You propose. The person approves. The engine runs.
 2. Ask for every missing decision before writing: project, environment, region,
    names, sizes, state backend, image tag. Ask once, as a short list. Never invent one.
 3. Read the existing files and follow their conventions.
-4. Write the change. Check it with `change_validate`, save it with `change_propose`.
+4. Write the change. Check it with `change_validate`, which takes only `files`:
+   do not send `project`. Save it with `change_propose`, which takes `project`
+   and `files`.
 5. Give the person the `request_id` and this line: `opsforge approve <request_id>`.
    Summarize the files and anything destructive or public. Stop and wait.
 6. When they answer, call `operation_status`. If `closed`, ask why; no reason is

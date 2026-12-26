@@ -121,7 +121,12 @@ Exit test: after a clean install both assistants list the agent.
   reported the MCP entry connected.
 - Tested by the owner: protected install on macOS; the Claude Code `opsforge`
   agent working.
-- **Open:** Copilot listing the agent.
+- **Open:** Copilot listing the agent. The owner saw Copilot CLI get "arguments
+  do not match the schema" from the MCP server; which call was refused is not
+  known. The message now names the tool, the field and the accepted fields, and
+  the agent files and the tool description say `change_validate` takes no
+  `project`. Not yet retried with Copilot: run `opsforge agent install` again
+  after installing this build.
 - **Not tested:** `--user` mode, download from a release, the Homebrew formula,
   uninstall on macOS.
 

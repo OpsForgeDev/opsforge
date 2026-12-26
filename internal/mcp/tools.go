@@ -21,7 +21,7 @@ var tools = []tool{
 	{"project_list", "Registered projects, their environments and whether each is production.", object([]string{}, map[string]any{})},
 	{"project_inspect", "Health code of one project.", object([]string{"project"}, map[string]any{"project": str})},
 	{"operation_catalog", "Operations, their classes, parameters and target kind.", object([]string{}, map[string]any{})},
-	{"change_validate", "Check the format and limits of a change set. Paths are relative to the project root; content is the whole new file.",
+	{"change_validate", "Check the format and limits of a change set. Paths are relative to the project root; content is the whole new file. Takes only files: it has no project field.",
 		object([]string{"files"}, map[string]any{"files": files})},
 	{"change_propose", "Save a file change set for the person to review. Writes nothing to the project.",
 		object([]string{"project", "files"}, map[string]any{"project": str, "files": files})},

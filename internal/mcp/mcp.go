@@ -105,7 +105,11 @@ func fail(id json.RawMessage, code int, msg string) *response {
 func (s *Server) handle(line []byte) *response {
 	var m message
 	// The envelope is strict too: a duplicate key anywhere is refused.
-	if err := strictjson.Unmarshal(line, &m); err != nil || m.JSONRPC != "2.0" {
+	err := strictjson.Unmarshal(line, &m)
+	if res := s.duplicateArgument(line, err); res != nil {
+		return res
+	}
+	if err != nil || m.JSONRPC != "2.0" {
 		return fail(json.RawMessage("null"), -32700, "parse error: not a strict JSON-RPC 2.0 message")
 	}
 	if m.ID == nil || m.Method == "" {
@@ -205,10 +209,10 @@ func content(v map[string]any, isError bool) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}, "structuredContent": v, "isError": isError}
 }
 
-func args[T any](raw json.RawMessage) (T, error) {
+func args[T any](toolName string, raw json.RawMessage) (T, error) {
 	var v T
 	if err := strictjson.Unmarshal(raw, &v); err != nil {
-		return v, &intake.Error{Code: intake.CodeInvalid, Message: "arguments do not match the schema: unknown, duplicate or mistyped field"}
+		return v, mismatch(toolName, err)
 	}
 	return v, nil
 }
@@ -240,45 +244,45 @@ type (
 func (s *Server) dispatch(name string, raw json.RawMessage) (map[string]any, error) {
 	switch name {
 	case "project_list":
-		if _, err := args[none](raw); err != nil {
+		if _, err := args[none](name, raw); err != nil {
 			return nil, err
 		}
 		p, err := s.In.ProjectList()
 		return map[string]any{"projects": p}, err
 	case "project_inspect":
-		a, err := args[projectArgs](raw)
+		a, err := args[projectArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
 		h, err := s.In.Inspect(a.Project)
 		return map[string]any{"health": h}, err
 	case "operation_catalog":
-		if _, err := args[none](raw); err != nil {
+		if _, err := args[none](name, raw); err != nil {
 			return nil, err
 		}
 		return map[string]any{"operations": catalog.List()}, nil
 	case "change_validate":
-		a, err := args[validateArgs](raw)
+		a, err := args[validateArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"valid": true}, s.In.ValidateChanges(a.Files)
 	case "change_propose":
-		a, err := args[changeArgs](raw)
+		a, err := args[changeArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
 		id, err := s.In.ProposeChange(s.origin, a.Project, a.Files)
 		return map[string]any{"request_id": id}, err
 	case "operation_propose":
-		a, err := args[operationArgs](raw)
+		a, err := args[operationArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
 		id, err := s.In.ProposeOperation(s.origin, a.Project, a.Operation, a.Params, a.Flags, a.Environment)
 		return map[string]any{"request_id": id}, err
 	case "operation_status":
-		a, err := args[idArgs](raw)
+		a, err := args[idArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +297,7 @@ func (s *Server) dispatch(name string, raw json.RawMessage) (map[string]any, err
 		}
 		return out, err
 	case "request_cancel":
-		a, err := args[idArgs](raw)
+		a, err := args[idArgs](name, raw)
 		if err != nil {
 			return nil, err
 		}
