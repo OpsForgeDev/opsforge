@@ -128,9 +128,17 @@ func run(args []string) error {
 	case cmd == "mcp serve":
 		return (&mcp.Server{In: a.in, Version: buildinfo.Version}).Serve(os.Stdin, os.Stdout)
 	case cmd == "agent install":
-		return agent.Install(agent.Assistants(a.home, a.self), agent.Installed, agent.Exec, os.Stdout)
+		have, run, err := a.assistants()
+		if err != nil {
+			return err
+		}
+		return agent.Install(agent.Assistants(a.home, a.self), have, run, os.Stdout)
 	case cmd == "agent remove":
-		return agent.Remove(agent.Assistants(a.home, a.self), agent.Installed, agent.Exec, os.Stdout)
+		have, run, err := a.assistants()
+		if err != nil {
+			return err
+		}
+		return agent.Remove(agent.Assistants(a.home, a.self), have, run, os.Stdout)
 	case cmd == "audit verify":
 		events, err := a.in.Audit.Read()
 		if err != nil {
@@ -414,6 +422,33 @@ func (a *app) projects() error {
 	return nil
 }
 
+// searchPath is PATH without the folders that must not supply a binary: OpsForge
+// state, every registered project and the folder we are in.
+func (a *app) searchPath() (string, []string, error) {
+	exclude := []string{a.in.Dir.Root}
+	projects, err := a.in.Projects.List()
+	if err != nil {
+		return "", nil, err
+	}
+	for _, p := range projects {
+		exclude = append(exclude, p.Root)
+	}
+	if cwd, err := os.Getwd(); err == nil && cwd != a.home && cwd != "/" {
+		exclude = append(exclude, cwd)
+	}
+	return execution.SafePath(os.Getenv("PATH"), exclude...), exclude, nil
+}
+
+// assistants resolves claude and copilot the same way as any tool.
+func (a *app) assistants() (func(string) bool, agent.Run, error) {
+	safe, exclude, err := a.searchPath()
+	if err != nil {
+		return nil, nil, err
+	}
+	have, run := agent.Locate(func(name string) (string, error) { return execution.Find(name, safe, exclude...) }, safe)
+	return have, run, nil
+}
+
 // doctor reports what would stop an approval or weaken it.
 func (a *app) doctor(out io.Writer) error {
 	problems := 0
@@ -446,16 +481,8 @@ func (a *app) doctor(out io.Writer) error {
 			line(err == nil && !open, "sudo asks for a password: %v (approval is refused with NOPASSWD)", err == nil && !open)
 		}
 	}
-	exclude := []string{a.in.Dir.Root}
-	projects, err := a.in.Projects.List()
-	line(err == nil, "projects: %s", orErr(fmt.Sprintf("%d registered", len(projects)), err))
-	for _, p := range projects {
-		exclude = append(exclude, p.Root)
-	}
-	if cwd, err := os.Getwd(); err == nil && cwd != a.home && cwd != "/" {
-		exclude = append(exclude, cwd)
-	}
-	safe := execution.SafePath(os.Getenv("PATH"), exclude...)
+	safe, exclude, err := a.searchPath()
+	line(err == nil, "search path: %s", orErr("project folders excluded", err))
 	for _, name := range []string{"terraform", "docker"} {
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
@@ -479,14 +506,15 @@ func (a *app) doctor(out io.Writer) error {
 		}
 		line(true, "%s %s at %s%s", name, tool.Version, path, note)
 	}
+	have, run := agent.Locate(func(name string) (string, error) { return execution.Find(name, safe, exclude...) }, safe)
 	for _, as := range agent.Assistants(a.home, a.self) {
-		if !agent.Installed(as.CLI) {
+		if !have(as.CLI) {
 			line(true, "%s: not installed", as.CLI)
 			continue
 		}
 		s, err := as.State()
 		line(err == nil && s == "installed", "%s agent file: %s", as.CLI, orErr(s, err))
-		exists, err := as.Entry(agent.Exec)
+		exists, err := as.Entry(run)
 		line(exists && err == nil, "%s MCP entry: %s", as.CLI, orErr(map[bool]string{true: "points to this opsforge", false: "missing"}[exists], err))
 	}
 	if cwd, err := os.Getwd(); err == nil {

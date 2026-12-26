@@ -56,17 +56,26 @@ func Assistants(home, self string) []Assistant {
 // Run executes an assistant CLI and returns its output.
 type Run func(cli string, args ...string) (string, error)
 
-// Exec runs the CLI found on PATH from the home folder, so a project's own
-// MCP files cannot answer for the user's entry.
-func Exec(cli string, args ...string) (string, error) {
-	cmd := exec.Command(cli, args...)
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
+// Locate returns a presence check and a runner that only use the CLIs find
+// returns, so a project cannot supply its own "claude" or "copilot".
+func Locate(find func(name string) (string, error), safePath string) (func(string) bool, Run) {
+	have := func(cli string) bool { _, err := find(cli); return err == nil }
+	run := func(cli string, args ...string) (string, error) {
+		path, err := find(cli)
+		if err != nil {
+			return "", err
+		}
+		cmd := exec.Command(path, args...)
+		// From the home folder, so a project's MCP files cannot answer for the
+		// user's entry.
+		if cmd.Dir, err = os.UserHomeDir(); err != nil {
+			return "", err
+		}
+		cmd.Env = append(os.Environ(), "PATH="+safePath)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
 	}
-	cmd.Dir = home
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+	return have, run
 }
 
 // Entry reports whether an opsforge MCP server is configured. When one is, the

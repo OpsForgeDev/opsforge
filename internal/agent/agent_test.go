@@ -115,3 +115,14 @@ func TestEntry(t *testing.T) {
 		}
 	}
 }
+
+// Only the found binary is run; an unfound one is reported absent.
+func TestLocate(t *testing.T) {
+	have, run := Locate(func(string) (string, error) { return "", errors.New("not safe") }, "")
+	if have("claude") {
+		t.Fatal("present")
+	}
+	if _, err := run("claude", "mcp", "list"); err == nil {
+		t.Fatal("ran")
+	}
+}

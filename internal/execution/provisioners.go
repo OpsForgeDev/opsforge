@@ -3,10 +3,10 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -16,23 +16,25 @@ import (
 // finds a superset.
 var reProvisioner = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*provisioner[ \t/"*a-zA-Z_{-]`)
 
-// jsonHasKey decodes first: a JSON key can be written with escapes.
-func jsonHasKey(v any, key string) bool {
-	switch x := v.(type) {
-	case map[string]any:
-		for k, child := range x {
-			if k == key || jsonHasKey(child, key) {
-				return true
-			}
+// jsonNames reports whether any key or string in the document is name. It reads
+// tokens, so a duplicated key cannot hide an earlier one, and escapes are
+// decoded. Unreadable JSON counts as a match: Terraform may still read it.
+func jsonNames(data []byte, name string) bool {
+	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	for {
+		t, err := d.Token()
+		if err == io.EOF {
+			return false
 		}
-	case []any:
-		return slices.ContainsFunc(x, func(c any) bool { return jsonHasKey(c, key) })
+		if err != nil || t == name {
+			return true
+		}
 	}
-	return false
 }
 
-// ProvisionerFiles lists the configuration files under root, fetched modules
-// included, that declare a provisioner and so may run commands on apply.
+// ProvisionerFiles lists every configuration file under root that declares a
+// provisioner and so may run commands on apply. No directory is skipped: a
+// module source can point anywhere in the project.
 func ProvisionerFiles(rootDir string) ([]string, error) {
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
@@ -44,29 +46,20 @@ func ProvisionerFiles(rootDir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			if d.Name() == ".git" || d.Name() == "providers" && strings.HasSuffix(p, ".terraform/providers") {
-				return fs.SkipDir
-			}
+		name := strings.ToLower(p)
+		isJSON := strings.HasSuffix(name, ".tf.json")
+		if d.IsDir() || !isJSON && !strings.HasSuffix(name, ".tf") {
 			return nil
 		}
-		isJSON := strings.HasSuffix(p, ".tf.json")
-		if !d.Type().IsRegular() || !isJSON && !strings.HasSuffix(p, ".tf") {
+		if !d.Type().IsRegular() {
+			out = append(out, p) // a link: not read, so not ruled out
 			return nil
 		}
 		data, err := root.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		found := false
-		if isJSON {
-			var v any
-			// Unreadable JSON is listed: Terraform may still read it.
-			found = json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &v) != nil || jsonHasKey(v, "provisioner")
-		} else {
-			found = reProvisioner.Match(data)
-		}
-		if found {
+		if isJSON && jsonNames(data, "provisioner") || !isJSON && reProvisioner.Match(data) {
 			out = append(out, p)
 		}
 		return nil

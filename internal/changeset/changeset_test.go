@@ -17,7 +17,8 @@ func write(t *testing.T, p, s string) {
 func TestRefusedPaths(t *testing.T) {
 	for _, p := range []string{"", ".", "/etc/x", "../x", "a/../../x", "a//b", `a\b`, ".git/hooks/pre-commit",
 		".GIT/config", "m/.terraform/x", "a\nb", "a\u202eb",
-		"terraform.tfstate", "env/Terraform.tfstate", "terraform.tfstate.d/w/x"} {
+		"terraform.tfstate", "env/Terraform.tfstate", "terraform.tfstate.d/w/x",
+		"terraform.tf\u017ftate"} {
 		if Validate([]Input{{Path: p}}) == nil {
 			t.Errorf("accepted %q", p)
 		}
@@ -71,5 +72,14 @@ func TestDiffEscapes(t *testing.T) {
 	d := Diff("a\nb\n", "a\n\x1b[31mc\n")
 	if strings.Contains(d, "\x1b") || !strings.Contains(d, `+ \x1b[31mc`) || !strings.Contains(d, "- b") {
 		t.Fatalf("%q", d)
+	}
+}
+
+func TestFolding(t *testing.T) {
+	if !Flagged(".git\u017f") && !Flagged(".CLAUDE/x") {
+		t.Error("folded spelling not flagged")
+	}
+	if Validate([]Input{{Path: "s"}, {Path: "\u017f"}}) == nil || Validate([]Input{{Path: "k/a"}, {Path: "\u212a"}}) == nil {
+		t.Error("two spellings of one file accepted")
 	}
 }
