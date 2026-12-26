@@ -194,6 +194,10 @@ func (a *Approver) buildProject(p *prepared) error {
 	if !ok {
 		return policy.ErrDenied
 	}
+	// Before anything is looked up or started for it.
+	if err := policy.Install(spec, a.Protected); err != nil {
+		return err
+	}
 	params := map[string]string{}
 	for _, kv := range req.Params {
 		if _, dup := params[kv.Name]; dup {

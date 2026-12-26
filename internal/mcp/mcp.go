@@ -10,7 +10,6 @@ import (
 	"io"
 	"slices"
 
-	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/intake"
 	"github.com/OpsForgeDev/opsforge/internal/request"
@@ -262,7 +261,7 @@ func (s *Server) dispatch(name string, raw json.RawMessage) (map[string]any, err
 		if _, err := args[none](name, raw); err != nil {
 			return nil, err
 		}
-		return map[string]any{"operations": catalog.List()}, nil
+		return map[string]any{"operations": s.In.Catalog()}, nil
 	case "change_validate":
 		a, err := args[validateArgs](name, raw)
 		if err != nil {

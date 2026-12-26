@@ -26,6 +26,7 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/intake"
 	"github.com/OpsForgeDev/opsforge/internal/mcp"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"github.com/OpsForgeDev/opsforge/internal/policy"
 	"github.com/OpsForgeDev/opsforge/internal/project"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 	"github.com/OpsForgeDev/opsforge/internal/signing"
@@ -102,6 +103,7 @@ func setup() (*app, error) {
 	}
 	a := &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil,
 		out: os.Stdout, ask: ask, terminal: needTerminal}
+	a.in.Protected = a.protected
 	a.decide = a.approve
 	return a, nil
 }
@@ -625,6 +627,10 @@ func (a *app) doctor(out io.Writer) error {
 	safe, exclude, err := a.searchPath()
 	line(err == nil, "search path: %s", orErr("project folders excluded", err))
 	for _, name := range []string{"terraform", "docker"} {
+		if name == "docker" && a.protected {
+			line(true, "docker: not used: %v", policy.ErrDockerProtected)
+			continue
+		}
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
 			line(false, "%s: not found", name)

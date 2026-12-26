@@ -115,7 +115,7 @@ func (s *Server) duplicateArgument(line []byte, err error) *response {
 	var params map[string]json.RawMessage
 	var name string
 	lenient := jsontext.AllowDuplicateNames(true)
-	if v2.Unmarshal(line, &m, lenient) != nil || m.ID == nil || m.Method != "tools/call" ||
+	if v2.Unmarshal(line, &m, lenient) != nil || m.JSONRPC != "2.0" || m.ID == nil || m.Method != "tools/call" ||
 		v2.Unmarshal(m.Params, &params, lenient) != nil || json.Unmarshal(params["name"], &name) != nil ||
 		!slices.ContainsFunc(tools, func(t tool) bool { return t.Name == name }) {
 		return nil

@@ -44,6 +44,8 @@ type Intake struct {
 	Requests request.Store
 	Projects project.Registry
 	Audit    audit.Log
+	// Protected says this is the protected install, which does not run Docker.
+	Protected bool
 }
 
 // New wires the stores of a state directory.
@@ -181,11 +183,19 @@ func (in *Intake) ProposeChange(origin, projectName string, files []changeset.In
 	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.FileChange, Changes: prepared, Origin: origin})
 }
 
+// Catalog returns the operations this install runs.
+func (in *Intake) Catalog() []catalog.Spec {
+	return slices.DeleteFunc(catalog.List(), func(s catalog.Spec) bool { return policy.Install(s, in.Protected) != nil })
+}
+
 // ProposeOperation saves one catalog operation for review.
 func (in *Intake) ProposeOperation(origin, projectName, op string, params map[string]string, flags []string, environment string) (string, error) {
 	spec, ok := catalog.Lookup(op)
 	if !ok {
 		return "", &Error{CodePolicy, "unknown operation"}
+	}
+	if err := policy.Install(spec, in.Protected); err != nil {
+		return "", &Error{CodePolicy, err.Error()}
 	}
 	p, err := in.project(projectName)
 	if err != nil {
