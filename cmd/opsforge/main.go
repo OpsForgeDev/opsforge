@@ -36,7 +36,7 @@ const usage = `opsforge                         open the console
 opsforge init                    register this folder
 opsforge approve <id>            review and approve one request
 opsforge approver create         make an approver key
-opsforge approver enroll <id>    trust it (needs sudo)
+opsforge approver enroll <id>    trust it (needs sudo; no id on Linux)
 opsforge approver remove <id>    stop trusting it (needs sudo)
 opsforge approver list
 opsforge project list
@@ -299,9 +299,11 @@ func (a *app) approver(args []string) error {
 		if err == nil && id != "" {
 			fmt.Printf("created approver %s\nnow trust it: opsforge approver enroll %s\n", id, id)
 		} else if err == nil {
-			fmt.Println("now trust it: opsforge approver enroll <id>")
+			fmt.Println("now trust it: opsforge approver enroll")
 		}
 		return err
+	case runtime.GOOS == "linux" && len(args) <= 2 && args[0] == "enroll":
+		return m.Enroll("") // one key per user; the signer knows which
 	case len(args) == 2 && args[0] == "enroll":
 		return m.Enroll(args[1])
 	case len(args) == 2 && args[0] == "remove":

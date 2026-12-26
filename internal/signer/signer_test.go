@@ -16,11 +16,17 @@ import (
 func TestSigner(t *testing.T) {
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	os.Chmod(base, 0o755)
-	s := Signer{KeyDir: base + "/keys", Approvers: base + "/etc/approvers", UID: 1000,
+	s := Signer{KeyDir: base + "/etc/keys", Approvers: base + "/etc/approvers", UID: 1000,
 		Trust: trust.Policy{UID: uint32(os.Getuid()), Base: base}, Now: func() time.Time { return time.Unix(1000, 0) }}
 	k, err := s.Create()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for path, want := range map[string]os.FileMode{base + "/etc": 0o755, s.KeyDir: 0o700, s.keyPath(): 0o600} {
+		fi, err := os.Stat(path)
+		if err != nil || fi.Mode().Perm() != want {
+			t.Fatal(path, fi.Mode().Perm(), err)
+		}
 	}
 	if _, err := s.Create(); err == nil {
 		t.Fatal("overwrote a key")

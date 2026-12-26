@@ -1,0 +1,157 @@
+# Runs inside the throwaway container as the test user. Drives the real binaries
+# on a pty.
+set timeout 60
+set password throwaway-test-only
+
+proc die {msg} { puts "\nE2E FAIL: $msg"; exit 1 }
+proc ok {msg} { puts "\nE2E ok: $msg" }
+
+# Answer prompts until the program ends; return its exit status and output.
+proc drive {cmd answers} {
+    global password
+    set log ""
+    spawn -noecho sh -c $cmd
+    while 1 {
+        expect {
+            -re {\[sudo\] password for dev: ?} { append log $expect_out(buffer); send "$password\r" }
+            -re {Type yes to sign: } { append log $expect_out(buffer); sleep 0.3; send "yes\r" }
+            -re {leaves it pending: } { append log $expect_out(buffer); sleep 0.3; send "a\r" }
+            -re {[^\n]*(\][ ]?: |finish\): )} {
+                append log $expect_out(buffer)
+                if {[llength $answers] == 0} { die "unexpected question in $cmd: $log" }
+                sleep 0.3; send "[lindex $answers 0]\r"; set answers [lrange $answers 1 end]
+            }
+            timeout { die "timeout in $cmd: $log" }
+            eof { append log $expect_out(buffer); break }
+        }
+    }
+    set rc [lindex [wait] 3]
+    return [list $rc $log]
+}
+proc must {cmd {answers {}}} {
+    lassign [drive $cmd $answers] rc log
+    if {$rc != 0} { die "$cmd exited $rc\n$log" }
+    return $log
+}
+proc refused {cmd want} {
+    lassign [drive $cmd {}] rc log
+    if {$rc == 0 || [string first $want $log] < 0} { die "$cmd: expected refusal '$want', got rc=$rc\n$log" }
+}
+
+must "/repo/scripts/install.sh --from /repo/dist"
+if {[exec stat -c %U /usr/local/libexec/opsforge-signer] ne "root"} { die "signer not root-owned" }
+ok "protected install"
+
+must "opsforge approver create"
+must "opsforge approver enroll"
+if {[exec stat -c "%U %a" /etc/opsforge/approvers] ne "root 644"} { die "approvers file ownership" }
+if {![catch {exec sh -c "cat /etc/opsforge/keys/*.key"}]} { die "the user can read the signer key" }
+ok "S10: approver enrolled; key and list are root-owned"
+
+exec mkdir -p /home/dev/demo
+cd /home/dev/demo
+# name, environment, production?, six target variables, finish
+must "opsforge init" {demo dev no "" "" "" "" "" ""}
+if {[string first "demo" [exec opsforge project list]] < 0} { die "not registered" }
+ok "init and target approved through sudo and the signer"
+
+# One MCP session over a pipe, as an assistant would hold it.
+set server [open "|opsforge mcp serve" r+]
+fconfigure $server -buffering line -translation lf
+proc call {tool args_json} {
+    global server
+    puts $server "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args_json}}"
+    if {[gets $server line] < 0} { die "no MCP answer for $tool" }
+    return $line
+}
+proc field {json name} {
+    if {![regexp "\"$name\":\"(\[^\"\\\\\]*)\"" $json -> v]} { die "no $name in $json" }
+    return $v
+}
+proc status {id} { return [field [call operation_status "{\"request_id\":\"$id\"}"] status] }
+
+set config {terraform {\n  required_version = \">= 1.17\"\n}\nresource \"terraform_data\" \"a\" {\n  input = \"one\"\n}\n}
+set id [field [call change_propose "{\"project\":\"demo\",\"files\":\[{\"path\":\"main.tf\",\"content\":\"$config\"}\]}"] request_id]
+must "opsforge approve $id"
+if {![file exists /home/dev/demo/main.tf]} { die "file not written" }
+if {[status $id] ne "applied"} { die "status" }
+ok "file change proposed over MCP and approved"
+
+proc op {name env params} {
+    set extra ""
+    if {$env ne ""} { set extra ",\"environment\":\"$env\"" }
+    set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"$name\",\"params\":$params$extra}"] request_id]
+    must "opsforge approve $id"
+    set st [call operation_status "{\"request_id\":\"$id\"}"]
+    if {[field $st status] ne "applied"} { die "$name: $st" }
+    ok "$name approved and applied"
+    return $st
+}
+op terraform.init dev "{}"
+op terraform.validate "" "{}"
+set st [op terraform.plan dev "{}"]
+set plan [field $st plan]
+set info [field $st info]
+set st [op terraform.show_plan "" "{\"plan\":\"$plan\",\"info\":\"$info\"}"]
+set summary [field $st summary]
+op terraform.apply dev "{\"plan\":\"$plan\",\"summary\":\"$summary\"}"
+if {![file exists /home/dev/demo/terraform.tfstate]} { die "no state after apply" }
+
+# The console: open the project, open the request, approve with "a". No ID typed.
+set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]
+spawn -noecho opsforge
+expect { "OpsForge projects" {} timeout { die "no console" } }
+sleep 0.3; send "l"; expect { "pending requests" {} timeout { die "no request list" } }
+sleep 0.3; send "l"; expect { "a approve" {} timeout { die "no review" } }
+sleep 0.3; send "a"
+expect { "leaves it pending: " {} timeout { die "no approver from console" } }
+sleep 0.3; send "a\r"
+expect { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }
+send "$password\r"
+expect { "Type yes to sign: " {} timeout { die "no signer prompt" } }
+sleep 0.3; send "yes\r"
+expect { "press enter to return" {} timeout { die "no return" } }
+sleep 0.3; send "\r"
+expect { "OpsForge projects" {} timeout { die "console did not come back" } }
+sleep 0.3; send "q"; expect eof
+if {[status $id] ne "applied"} { die "console approval" }
+ok "console flow without typing an ID"
+
+# Refusals.
+set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]
+refused "opsforge approve $id </dev/null" "person at a terminal"
+ok "S1: no approval without a terminal"
+
+must "sudo -k sh -c 'echo \"dev ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/zz-test'"
+refused "opsforge approve $id" "NOPASSWD"
+ok "approval refused when sudo asks for no password"
+must "sudo sh -c 'rm /etc/sudoers.d/zz-test'"
+
+must "sudo -k chmod 777 /usr/local/libexec/opsforge-signer"
+refused "opsforge approve $id" "not installed as root"
+must "sudo -k chmod 755 /usr/local/libexec/opsforge-signer"
+ok "S10: a signer others can replace is refused"
+
+# Cached sudo credentials must not count.
+spawn -noecho sh -c "sudo -v && opsforge approve $id"
+expect -re {password for dev: ?}; send "$password\r"
+expect "leaves it pending: "; sleep 0.3; send "a\r"
+expect {
+    -re {password for dev: ?} {}
+    "Type yes to sign: " { die "signed with cached credentials" }
+    timeout { die "no prompt" }
+}
+send "$password\r"; expect "Type yes to sign: "; sleep 0.3; send "no\r"; expect eof
+if {[status $id] ne "pending"} { die "answering no changed the request" }
+ok "sudo asks again each time; answering no does not sign"
+close $server
+
+must "opsforge audit verify"
+ok "audit log verifies"
+puts [must "opsforge doctor"]
+if {[exec sh -c "find /home/dev -user root | wc -l"] != 0} { die "root-owned files in the home folder" }
+ok "no root-owned file in the home folder"
+must "/repo/scripts/install.sh --uninstall"
+if {[file exists /usr/local/bin/opsforge] || [file exists /usr/local/libexec/opsforge-signer]} { die "uninstall left files" }
+ok "uninstall"
+puts "\nE2E PASSED"

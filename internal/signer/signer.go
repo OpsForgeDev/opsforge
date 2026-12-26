@@ -99,7 +99,12 @@ func (s Signer) Sign(opBytes []byte, out io.Writer, confirm func() (string, erro
 // Create generates this user's key. It never overwrites one.
 func (s Signer) Create() (approval.Key, error) {
 	var none approval.Key
-	if err := os.MkdirAll(s.KeyDir, 0o700); err != nil {
+	// The parent holds the public approvers file, which the user must read; only
+	// the key directory is private.
+	if err := publicDir(filepath.Dir(s.KeyDir)); err != nil {
+		return none, err
+	}
+	if err := os.Mkdir(s.KeyDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return none, err
 	}
 	if err := s.Trust.Check(s.KeyDir); err != nil {
@@ -170,7 +175,7 @@ func (s Signer) Remove(id string) error {
 
 func (s Signer) save(keys []approval.Key) error {
 	dir := filepath.Dir(s.Approvers)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := publicDir(dir); err != nil {
 		return err
 	}
 	if err := s.Trust.Check(dir); err != nil {
@@ -181,4 +186,12 @@ func (s Signer) save(keys []approval.Key) error {
 		return err
 	}
 	return state.AtomicWrite(s.Approvers, data, 0o644)
+}
+
+// publicDir creates a directory everyone can read, whatever the umask.
+func publicDir(path string) error {
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o755)
 }
