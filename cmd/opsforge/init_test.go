@@ -1,0 +1,140 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/OpsForgeDev/opsforge/internal/catalog"
+	"github.com/OpsForgeDev/opsforge/internal/intake"
+	"github.com/OpsForgeDev/opsforge/internal/project"
+	"github.com/OpsForgeDev/opsforge/internal/request"
+	"github.com/OpsForgeDev/opsforge/internal/state"
+)
+
+// cli is an app with a scripted person. The approval step is a stand-in: it
+// saves what the request asks for, or leaves or rejects it. The real approver is
+// tested in internal/approver.
+type cli struct {
+	t       *testing.T
+	a       *app
+	root    string
+	out     bytes.Buffer // output and questions, in order
+	answers []string
+	verdict string // "approve" (default), "leave", "reject"
+}
+
+func newCLI(t *testing.T) *cli {
+	t.Helper()
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	root := filepath.Join(base, "demo")
+	os.MkdirAll(root, 0o755)
+	os.MkdirAll(filepath.Join(base, "home"), 0o700)
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	d, err := state.Open(filepath.Join(base, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	c := &cli{t: t, root: root}
+	c.a = &app{in: intake.New(d), home: filepath.Join(base, "home"), out: &c.out,
+		terminal: func() error { return nil }, decide: c.decide,
+		ask: func(q string) (string, error) {
+			c.out.WriteString(q + "\n")
+			if len(c.answers) == 0 {
+				return "", io.EOF
+			}
+			v := c.answers[0]
+			c.answers = c.answers[1:]
+			return v, nil
+		}}
+	return c
+}
+
+func (c *cli) decide(id string) error {
+	in := c.a.in
+	switch c.verdict {
+	case "leave":
+		return nil
+	case "reject":
+		return in.Reject(id, "no")
+	}
+	r, err := in.Requests.Get(id)
+	if err != nil {
+		return err
+	}
+	switch r.Operation {
+	case catalog.ProjectRegister:
+		err = in.Projects.Save(&project.Project{ID: r.ProjectID, Name: r.ProjectName, Root: catalog.Value(r.Params, "root")})
+	case catalog.ProjectTarget:
+		var p *project.Project
+		if p, err = in.Projects.Get(r.ProjectID); err != nil {
+			return err
+		}
+		e := project.Environment{Name: catalog.Value(r.Params, "environment"), Confirmed: true,
+			Production: catalog.Value(r.Params, "production") == "true", Vars: map[string]string{}}
+		for _, kv := range r.Params {
+			if n, ok := strings.CutPrefix(kv.Name, "var."); ok {
+				e.Vars[n] = kv.Value
+			}
+		}
+		p.SetEnv(e)
+		err = in.Projects.Save(p)
+	}
+	for _, step := range [][2]request.Status{{request.Pending, request.Approved}, {request.Approved, request.Running}, {request.Running, request.Applied}} {
+		if err == nil {
+			_, err = in.Requests.Transition(id, step[0], step[1], nil)
+		}
+	}
+	return err
+}
+
+func (c *cli) register(envs ...project.Environment) {
+	c.t.Helper()
+	if err := c.a.in.Projects.Save(&project.Project{ID: "p1", Name: "demo", Root: c.root, Environments: envs}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func (c *cli) env(name string) project.Environment {
+	c.t.Helper()
+	p, err := c.a.in.Projects.ByName("demo")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	e, _ := p.Env(name)
+	return e
+}
+
+func (c *cli) requests() int {
+	all, _ := c.a.in.Requests.List()
+	return len(all)
+}
+
+func (c *cli) has(want ...string) {
+	c.t.Helper()
+	for _, w := range want {
+		if !strings.Contains(c.out.String(), w) {
+			c.t.Errorf("missing %q in:\n%s", w, c.out.String())
+		}
+	}
+}
+
+// enters is n presses of enter; there are five target variables.
+func enters(n int) []string { return make([]string, n) }
+
+func TestInitRegisteredFolder(t *testing.T) {
+	c := newCLI(t)
+	c.register()
+	c.answers = []string{""}
+	if err := c.a.init(); err != nil {
+		t.Fatal(err, c.out.String())
+	}
+	c.has("already registered as demo", "enter to finish")
+	if c.requests() != 0 || strings.Contains(c.out.String(), "project name") {
+		t.Fatal("asked to register again", c.out.String())
+	}
+}

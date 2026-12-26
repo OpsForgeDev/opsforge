@@ -345,23 +345,16 @@ func (a *app) init() error {
 		return err
 	}
 	a.warnOverrides(cwd)
-	def := strings.ToLower(filepath.Base(cwd))
-	name, err := a.ask(fmt.Sprintf("project name [%s]: ", operation.Escape(def)))
+	name, err := a.registered(cwd)
 	if err != nil {
 		return err
 	}
 	if name == "" {
-		name = def
-	}
-	id, err := a.in.ProposeRegister("cli", name, cwd)
-	if err != nil {
-		return err
-	}
-	if err := a.decide(id); err != nil {
-		return err
-	}
-	if _, err := a.in.Projects.ByName(name); err != nil {
-		return nil // not approved
+		if name, err = a.register(cwd); err != nil || name == "" {
+			return err
+		}
+	} else {
+		fmt.Fprintf(a.out, "this folder is already registered as %s\n", name)
 	}
 	for {
 		env, err := a.ask("add an environment (name, or enter to finish): ")
@@ -372,6 +365,48 @@ func (a *app) init() error {
 			return err
 		}
 	}
+}
+
+// registered is the name of the project whose root is this folder, or "".
+func (a *app) registered(dir string) (string, error) {
+	projects, err := a.in.Projects.List()
+	if err != nil {
+		return "", err
+	}
+	// A folder that cannot be resolved is refused when it is proposed.
+	real, err := project.ResolveRoot(dir, a.in.Dir.Root)
+	if err != nil {
+		return "", nil
+	}
+	for _, p := range projects {
+		if p.Root == real {
+			return p.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// register proposes the folder and returns the project name once approved.
+func (a *app) register(cwd string) (string, error) {
+	def := strings.ToLower(filepath.Base(cwd))
+	name, err := a.ask(fmt.Sprintf("project name [%s]: ", operation.Escape(def)))
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		name = def
+	}
+	id, err := a.in.ProposeRegister("cli", name, cwd)
+	if err != nil {
+		return "", err
+	}
+	if err := a.decide(id); err != nil {
+		return "", err
+	}
+	if _, err := a.in.Projects.ByName(name); err != nil {
+		return "", nil // not approved
+	}
+	return name, nil
 }
 
 func (a *app) target(projectName, envName string) error {
