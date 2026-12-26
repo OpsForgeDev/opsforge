@@ -5,6 +5,11 @@
 #   install.sh --from DIR          use archives and SHA256SUMS from DIR
 #   install.sh [--user] --uninstall
 set -eu
+# What runs as root, or checks what root installs, comes from system folders
+# only. The caller's PATH is used just to find the assistants, unprivileged.
+user_path=${PATH:-}
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
 version=0.0.1
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
@@ -48,7 +53,7 @@ root_only() {
 }
 
 if [ "$uninstall" = 1 ]; then
-	[ ! -x "$bin/opsforge" ] || "$bin/opsforge" agent remove || echo "agent removal failed; continuing"
+	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal failed; continuing"
 	if [ "$mode" = protected ]; then
 		sudo rm -f /usr/local/bin/opsforge
 		if [ "$os" = linux ]; then sudo rm -f /usr/local/libexec/opsforge-signer; else sudo rm -f /usr/local/libexec/opsforge-helper; fi
@@ -122,7 +127,7 @@ else
 	fi
 fi
 sudo_forget
-"$bin/opsforge" agent install
+PATH=$user_path "$bin/opsforge" agent install
 cat <<TEXT
 installed $bin/opsforge
 next:

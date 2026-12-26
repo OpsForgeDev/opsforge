@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -32,6 +33,25 @@ func jsonNames(data []byte, name string) bool {
 	}
 }
 
+// binariesOnly reports whether what a link points to holds no configuration and
+// no further link. Only names are read.
+func binariesOnly(link string) bool {
+	target, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		return false
+	}
+	seen := 0
+	return filepath.WalkDir(target, func(p string, d fs.DirEntry, err error) error {
+		name := strings.ToLower(p)
+		seen++
+		if err != nil || seen > 1000 || d.Type()&fs.ModeSymlink != 0 ||
+			!d.IsDir() && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
+			return fs.ErrInvalid
+		}
+		return nil
+	}) == nil
+}
+
 // ProvisionerFiles lists every configuration file under root that declares a
 // provisioner and so may run commands on apply. No directory is skipped: a
 // module source can point anywhere in the project.
@@ -52,7 +72,7 @@ func ProvisionerFiles(rootDir string) ([]string, error) {
 		if !d.Type().IsRegular() {
 			// A link may lead to configuration that is not read here, so it is
 			// not ruled out. Provider caches are links by design.
-			if !strings.Contains("/"+p, "/.terraform/providers/") {
+			if !strings.Contains("/"+p, "/.terraform/providers/") || !binariesOnly(filepath.Join(rootDir, p)) {
 				out = append(out, p)
 			}
 			return nil

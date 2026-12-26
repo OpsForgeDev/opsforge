@@ -1,0 +1,76 @@
+# Reference
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `opsforge` | Console: projects, requests, review, approve, reject, history |
+| `opsforge init` | Register this folder |
+| `opsforge approve <id>` | Review and approve one request. Needs a terminal |
+| `opsforge approver create\|enroll\|remove\|list` | Approver keys |
+| `opsforge project list` | Projects and environments |
+| `opsforge project target <project> <environment>` | Set a target |
+| `opsforge mcp serve` | MCP server over stdio |
+| `opsforge agent install\|remove` | Agent files and MCP entry for your user |
+| `opsforge audit verify` | Check the audit chain |
+| `opsforge doctor` | What would stop or weaken an approval |
+
+Console keys: arrows or `h j k l` move, `a` approve, `r` reject, `n` register a
+folder, `H` history, `?` help, `q` quit.
+
+## Operations
+
+| Operation | Class | Parameters | Runs |
+|---|---|---|---|
+| `terraform.init` | 2 | `directory` | `init -input=false` |
+| `terraform.validate` | 2 | `directory` | `validate` |
+| `terraform.plan` | 2 | `directory` | `plan -input=false -out=<artifact>` |
+| `terraform.show_plan` | 2 | `directory`, `plan`, `info` | `show -json <plan>` |
+| `terraform.apply` | 4 | `directory`, `plan`, `summary` | `apply -input=false <plan>` |
+| `docker.compose_config` | 2 | `file` | `compose -f <file> config` |
+| `docker.build` | 4 | `file`, `tag`, `context` | `build -f <file> -t <tag> <context>` |
+| `docker.run` | 4 | `image` (`name@sha256:...`) | `run --rm <image>` |
+| `docker.push` | 4 | `image`, `build` | `push <image>` |
+
+Classes: 1 in-process read, 2 external tool without intended change, 3 file
+change, 4 infrastructure change. Every class needs approval. No operation accepts
+a flag. There is no destroy operation: remove the resource from the
+configuration, and the plan summary shows the delete.
+
+Docker is experimental.
+
+## MCP tools
+
+`project_list`, `project_inspect`, `operation_catalog`, `change_validate`,
+`change_propose`, `operation_propose`, `operation_status`, `request_cancel`.
+
+`operation_status` returns `pending`, `applied`, `closed` or `expired`, and for an
+applied step the stored references (identifiers only). Command output and
+rejection reasons are never returned. At most 16 requests wait at once.
+
+## Files
+
+| Path | Holds |
+|---|---|
+| `~/Library/Application Support/opsforge` (macOS), `~/.local/state/opsforge` (Linux) | Projects, requests, artifacts, audit log |
+| `/etc/opsforge/approvers` | Enrolled public keys |
+| `/etc/opsforge/keys` (Linux) | Signer keys, root only |
+| `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS) |
+
+Saved requests hold proposed file contents, and saved plans can hold secrets.
+The state directory is readable only by you.
+
+## Limits
+
+See the [threat model](threat-model.md). In addition:
+
+- Change sets: at most 50 text files, 256 KiB each, 1 MiB in total; ASCII paths;
+  nothing under `.git` or `.terraform`; no state files; no deletions.
+- A project tree bound to Terraform, or a Docker build context, is at most 50,000
+  files and 2 GiB, and may not contain links.
+- Terraform plans with actions, deferred changes or unknown properties are
+  refused.
+- Local modules outside the project root are not bound to the approval.
+- Compose files pulled in by `include` or `extends` are not bound.
+- A Dockerfile `# syntax=` line makes the build fetch and run that frontend.
+- `docker.run` of a locally built image needs Docker's containerd image store.

@@ -40,8 +40,12 @@ func TestProvisionerScanReportsLinks(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, ".terraform/providers"), 0o755)
 	os.Symlink(outside, filepath.Join(root, ".git/mod"))
 	os.Symlink(outside, filepath.Join(root, ".terraform/providers/cached"))
+	// A link in the provider cache that leads to configuration is not exempt.
+	evil := t.TempDir()
+	os.WriteFile(filepath.Join(evil, "main.tf"), nil, 0o644)
+	os.Symlink(evil, filepath.Join(root, ".terraform/providers/evil"))
 	got, err := ProvisionerFiles(root)
-	if err != nil || !slices.Equal(got, []string{".git/mod"}) {
+	if err != nil || !slices.Equal(got, []string{".git/mod", ".terraform/providers/evil"}) {
 		t.Fatal(got, err)
 	}
 }
