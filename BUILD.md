@@ -13,7 +13,7 @@ run by the owner.
 
 | Step | State | What is missing |
 |---|---|---|
-| M0 Foundation | Exit test passes, see the emulator section | Board and issues |
+| M0 Foundation | Exit test passes (amd64 under Rosetta) | Board and issues |
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
@@ -62,7 +62,7 @@ Exit test: the verify script passes on macOS, Linux arm64 and amd64.
 
 - Built: Go module, `CLAUDE.md`, `LICENSE`, `scripts/verify.sh`,
   `scripts/scan.sh`, `docs/threat-model.md`, decision records 0001 and 0002.
-- Tested: `sh scripts/verify.sh` passes on all three (amd64 is emulated).
+- Tested: `sh scripts/verify.sh` passes on all three (amd64 under Rosetta).
 - Not done: board and GitHub items (list below).
 
 ### M1 Engine core
@@ -97,6 +97,9 @@ Exit test: a proposal from a real assistant is approved and written.
   contract v1, both protocol eras.
 - Tested: unit tests; a scripted client over a pipe in the Linux run; the owner's
   run with the Claude Code `opsforge` agent proposing `main.tf`.
+- A change set that changes nothing is refused by `change_propose` and at
+  approval (tests only). `change_validate` does not check it: it takes no
+  project.
 - **Not tested:** Copilot CLI calling any tool.
 
 ### M4 Console
@@ -208,19 +211,34 @@ fixes were written before these tests; the failure was shown afterwards against
 A later review found that a link named like configuration, inside the provider
 cache, could be left out of the scan. Fixed in `810aee2`.
 
-## Open: segfaults under emulated amd64
+## Closed: crashes under QEMU amd64
 
-A test binary sometimes dies with `Segmentation fault` before any test starts.
-Reproduced: the old `internal_agent` test 3 times in 300 runs, the current one 0
-in 300; the whole amd64 suite failed 4 times in 40 runs, each time a different
-package. A Go program that only prints a line died 19 times in 3000 under
-`qemu-x86_64` 7.0.0, and 0 times in 3000 as native arm64. So the fault is in the
-emulation, not in OpsForge. The output of the first `internal_agent` failure was
-not kept, so that it was the same fault is an inference.
+Under `qemu-x86_64` 7.0.0, Go programs on this Mac crash at random: a bare
+`Segmentation fault` before any test starts, and once a `SIGSEGV` in
+`internal_state` during `TempDir` cleanup in `TestCreateExclusive`, with fault
+address `0x62626262626262`, the bytes an earlier test had written (seen by the
+owner). The whole amd64 suite failed 4 times in 40 runs, and a program that only
+prints a line 19 times in 3000.
 
-Effect: `verify.sh` can fail on linux/amd64 for no reason. Rerun it; a real
-failure prints test output. The script does not retry by itself. The fix is to
-run amd64 on real hardware (CI) or a newer emulator.
+To rule out a fault of ours, on 2026-12-26:
+
+| Run | Failures |
+|---|---|
+| `internal/state`, macOS arm64, `-race` | 0 of 500 |
+| `internal/state`, Linux arm64, `-race` | 0 of 500 |
+| `internal/state`, amd64 under Rosetta | 0 of 500 |
+| Whole amd64 suite under Rosetta | 0 of 40 |
+| Print-only program under Rosetta | 0 of 3000 |
+
+So it does not happen outside QEMU. `verify.sh` now runs amd64 under Rosetta, in
+a separate Colima profile, and fails if it cannot. There are no retries. On an
+amd64 daemon it runs natively.
+
+    colima start opsforge-rosetta --vm-type vz --vz-rosetta --activate=false
+
+Limits: Rosetta is also a translation, so amd64 on real hardware has not been
+run. `e2e-linux.sh amd64` still uses the current daemon, which means QEMU here,
+and can crash for this reason.
 
 ## Your checks, in order
 
@@ -268,7 +286,8 @@ GitHub refuses it for a private repository.
 
 ## Commands
 
-    sh scripts/verify.sh               # format, vet, tests on three platforms, scans
+    sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
+                                       # needs the opsforge-rosetta profile
     sh scripts/e2e-linux.sh [arm64]    # end to end in a throwaway container
     sh scripts/release.sh              # build archives into dist/
 
