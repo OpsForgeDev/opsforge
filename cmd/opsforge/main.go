@@ -378,6 +378,10 @@ func (a *app) environments(projectName string) error {
 		if err != nil || env == "" {
 			return err
 		}
+		if err := project.CheckName(env); err != nil {
+			fmt.Fprintln(a.out, err)
+			continue
+		}
 		if _, set := p.Env(env); set {
 			answer, err := a.ask(env + " is already set. Type edit to change it [no]: ")
 			if err != nil {
@@ -450,6 +454,9 @@ func (a *app) target(projectName, envName string) error {
 	if err != nil {
 		return fmt.Errorf("unknown project %s", projectName)
 	}
+	if err := project.CheckName(envName); err != nil {
+		return fmt.Errorf("environment %s: %w", envName, err)
+	}
 	current, _ := p.Env(envName)
 	// Only "no" marks a target not production. Enter keeps what a person
 	// confirmed; anything unconfirmed is production.
@@ -472,14 +479,11 @@ func (a *app) target(projectName, envName string) error {
 	var names []string
 	fmt.Fprintln(a.out, "target variables; enter keeps the shown value, - removes it")
 	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
-		v, err := a.ask(fmt.Sprintf("  %s [%s]: ", n, operation.Escape(current.Vars[n])))
+		v, err := a.variable(n, current.Vars[n])
 		if err != nil {
 			return err
 		}
-		if v == "" {
-			v = current.Vars[n]
-		}
-		if v != "" && v != "-" {
+		if v != "" {
 			env.Vars[n] = v
 			names = append(names, n)
 		}
@@ -493,6 +497,33 @@ func (a *app) target(projectName, envName string) error {
 		return err
 	}
 	return a.decide(id)
+}
+
+// variable asks for one target variable until the answer is valid. It returns
+// "" if the variable is to be left unset.
+func (a *app) variable(name, current string) (string, error) {
+	for {
+		v, err := a.ask(fmt.Sprintf("  %s [%s]: ", name, operation.Escape(current)))
+		if err != nil {
+			return "", err
+		}
+		kept := v == ""
+		if kept {
+			v = current
+		}
+		if v == "" || v == "-" {
+			return "", nil
+		}
+		if err := project.CheckVar(name, v); err != nil {
+			hint := ""
+			if kept {
+				hint = " (the saved value: type a new one, or - removes it)"
+			}
+			fmt.Fprintf(a.out, "  %s%s\n", operation.Escape(err.Error()), hint)
+			continue
+		}
+		return v, nil
+	}
 }
 
 func (a *app) projects() error {

@@ -211,3 +211,29 @@ func TestTargetProductionValue(t *testing.T) {
 		}
 	}
 }
+
+func TestEachAnswerIsCheckedWhenTyped(t *testing.T) {
+	c := newCLI(t)
+	c.register()
+	if err := c.a.target("demo", "Bad Name"); err == nil || strings.Contains(c.out.String(), "production") {
+		t.Fatal("asked questions for a bad environment name", err, c.out.String())
+	}
+	c.out.Reset()
+	// init: a bad name is asked again; a bad value is asked again.
+	c.answers = append([]string{"Bad Name", "dev", "no", "user:\x01", "dev"}, append(enters(4), "")...)
+	if err := c.a.init(); err != nil {
+		t.Fatal(err, c.out.String())
+	}
+	c.has("name must be", "AWS_PROFILE:")
+	if e := c.env("dev"); e.Vars["AWS_PROFILE"] != "dev" || strings.Count(c.out.String(), "  AWS_PROFILE [") != 2 {
+		t.Fatal(e, c.out.String())
+	}
+	// A saved value that is no longer valid cannot be kept by pressing enter.
+	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{"AWS_PROFILE": "a\x01"}})
+	c.out.Reset()
+	c.answers = append([]string{"", "", "-"}, enters(4)...)
+	if err := c.a.target("demo", "dev"); err != nil || len(c.env("dev").Vars) != 0 {
+		t.Fatal(err, c.out.String())
+	}
+	c.has("saved value", "- removes it")
+}
