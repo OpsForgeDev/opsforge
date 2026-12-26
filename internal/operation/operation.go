@@ -139,18 +139,36 @@ func Digest(data []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// blank lists runes that are graphic by category yet show nothing, or change
+// how neighbours look without being visible.
+var blank = []*unicode.RangeTable{unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector,
+	{R16: []unicode.Range16{{Lo: 0x034f, Hi: 0x034f, Stride: 1}, {Lo: 0x115f, Hi: 0x1160, Stride: 1},
+		{Lo: 0x2800, Hi: 0x2800, Stride: 1}, {Lo: 0x3164, Hi: 0x3164, Stride: 1}, {Lo: 0xffa0, Hi: 0xffa0, Stride: 1}}}}
+
+func visible(r rune) bool {
+	return r == ' ' || r != utf8.RuneError && unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.In(r, blank...)
+}
+
+// Printable reports whether every rune of s is visible as written.
+func Printable(s string) bool {
+	return utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return !visible(r) }) < 0
+}
+
 // Escape makes text safe to print on a terminal: control, format (including
-// bidirectional overrides) and other non-printing runes become \u sequences.
-// Newline and tab are escaped too.
+// bidirectional overrides), blank and ignorable runes become \u sequences and a
+// literal backslash is doubled, so the output has one reading.
 func Escape(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r != utf8.RuneError && (r == ' ' || unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)) {
+		switch {
+		case r == '\\':
+			b.WriteString(`\\`)
+		case visible(r):
 			b.WriteRune(r)
-			continue
+		default:
+			q := strconv.QuoteRuneToASCII(r)
+			b.WriteString(q[1 : len(q)-1])
 		}
-		q := strconv.QuoteRuneToASCII(r)
-		b.WriteString(q[1 : len(q)-1])
 	}
 	return b.String()
 }

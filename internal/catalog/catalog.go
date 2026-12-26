@@ -48,8 +48,8 @@ func relPath(s string) error {
 	if s == "." {
 		return nil
 	}
-	if s == "" || len(s) > 512 || filepath.IsAbs(s) || !filepath.IsLocal(s) || filepath.Clean(s) != s || strings.HasPrefix(s, "-") {
-		return errors.New("must be a clean relative path inside the project")
+	if s == "" || len(s) > 512 || filepath.IsAbs(s) || !filepath.IsLocal(s) || filepath.Clean(s) != s || strings.HasPrefix(s, "-") || strings.ContainsAny(s, ":#@") {
+		return errors.New("must be a clean relative path inside the project, without : # or @")
 	}
 	return nil
 }
@@ -144,6 +144,15 @@ func Value(params []operation.KV, name string) string {
 	return ""
 }
 
+// local makes a checked relative path unambiguous: docker reads a bare
+// "github.com/org/repo" as a remote build context.
+func local(p string) string {
+	if p == "." {
+		return p
+	}
+	return "./" + p
+}
+
 // Argv builds the argument list after the tool path. planPath is the artifact
 // the operation writes or reads.
 func Argv(name string, params []operation.KV, planPath string) ([]string, error) {
@@ -160,9 +169,9 @@ func Argv(name string, params []operation.KV, planPath string) ([]string, error)
 	case "terraform.apply":
 		return []string{"apply", "-input=false", planPath}, nil
 	case "docker.compose_config":
-		return []string{"compose", "-f", v("file"), "config"}, nil
+		return []string{"compose", "-f", local(v("file")), "config"}, nil
 	case "docker.build":
-		return []string{"build", "-f", v("file"), "-t", v("tag"), v("context")}, nil
+		return []string{"build", "-f", local(v("file")), "-t", v("tag"), local(v("context"))}, nil
 	case "docker.run":
 		return []string{"run", "--rm", v("image")}, nil
 	case "docker.push":

@@ -63,3 +63,14 @@ func TestEscape(t *testing.T) {
 		t.Fatalf("not escaped: %q", r)
 	}
 }
+
+func TestEscapeInvisible(t *testing.T) {
+	for _, r := range []rune{0x00a0, 0x034f, 0x115f, 0x2800, 0x3164, 0xfe0f, 0xffa0, 0x200b, 0x2028, 0xe0041} {
+		if s := "a" + string(r) + "b"; Escape(s) == s || Printable(s) {
+			t.Errorf("%U is shown as is", r)
+		}
+	}
+	if Escape(`a\x1b`) == Escape("a\x1b") {
+		t.Error("literal text and control character look the same")
+	}
+}

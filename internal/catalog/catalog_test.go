@@ -27,6 +27,8 @@ func TestS4Refusals(t *testing.T) {
 		{"terraform.apply", map[string]string{"plan": "-auto-approve", "summary": d}, nil},
 		{"docker.build", map[string]string{"file": "Dockerfile", "tag": "--privileged", "context": "."}, nil},
 		{"docker.run", map[string]string{"image": "alpine:latest"}, nil},
+		{"docker.build", map[string]string{"file": "Dockerfile", "tag": "a:1", "context": "git@github.com:o/r"}, nil},
+		{"docker.build", map[string]string{"file": "https://x/Dockerfile", "tag": "a:1", "context": "."}, nil},
 		{"docker.run", map[string]string{"image": "-v/:/h@sha256:" + d}, nil},
 	}
 	for _, c := range bad {
@@ -45,7 +47,19 @@ func TestS4Argv(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv, _ := Argv(s.Name, p, "")
-	if len(argv) != 6 || argv[2] != "a b;rm -rf x" {
+	if len(argv) != 6 || argv[2] != "./a b;rm -rf x" {
+		t.Fatalf("%q", argv)
+	}
+}
+
+// A relative path that looks like a repository stays a local path.
+func TestS4LocalContext(t *testing.T) {
+	s, _ := Lookup("docker.build")
+	p, err := s.Check(map[string]string{"file": "Dockerfile", "tag": "a:1", "context": "github.com/org/repo"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if argv, _ := Argv(s.Name, p, ""); argv[5] != "./github.com/org/repo" || argv[2] != "./Dockerfile" {
 		t.Fatalf("%q", argv)
 	}
 }

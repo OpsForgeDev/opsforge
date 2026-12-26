@@ -9,8 +9,9 @@ import (
 // maxCells bounds the diff table; above it the whole file is shown as replaced.
 const maxCells = 4_000_000
 
-// Diff renders old to new, one escaped line each, with 3 lines of context.
-// Every changed line is shown.
+// Diff renders old to new with 3 lines of context. Every changed line is shown.
+// A line holding anything invisible is escaped and marked; other lines are
+// shown exactly as written, so backslashes in code stay readable.
 func Diff(old, new string) string {
 	a, b := lines(old), lines(new)
 	var ops []string // prefix byte + line
@@ -69,8 +70,12 @@ func Diff(old, new string) string {
 			out.WriteString("  ...\n")
 			skipped = false
 		}
-		// Tabs are common in source; show them as spaces, escape the rest.
-		out.WriteString(o[:1] + " " + operation.Escape(strings.ReplaceAll(o[1:], "\t", "    ")) + "\n")
+		// Tabs are common in source; show them as spaces.
+		text := strings.ReplaceAll(o[1:], "\t", "    ")
+		if !operation.Printable(text) {
+			text = operation.Escape(text) + "   <- escaped: has non-printing characters"
+		}
+		out.WriteString(o[:1] + " " + text + "\n")
 	}
 	return out.String()
 }
