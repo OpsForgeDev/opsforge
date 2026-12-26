@@ -1,0 +1,85 @@
+package agent
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestInstallRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("installing as root is refused")
+	}
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("COPILOT_HOME", "")
+	list := Assistants(home, "/opt/opsforge")
+	entries := map[string]string{}
+	run := func(cli string, args ...string) (string, error) {
+		switch args[1] {
+		case "get":
+			if e, ok := entries[cli]; ok {
+				return e, nil
+			}
+			return "", errors.New("none")
+		case "add":
+			entries[cli] = strings.Join(args, " ")
+		case "remove":
+			delete(entries, cli)
+		}
+		return "", nil
+	}
+	all := func(string) bool { return true }
+	var out bytes.Buffer
+	for range 2 {
+		if err := Install(list, all, run, &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(entries) != 2 {
+		t.Fatal(entries, out.String())
+	}
+	changed := filepath.Join(home, ".claude", "agents", "opsforge.md")
+	os.WriteFile(changed, []byte("mine"), 0o644)
+	Install(list, all, run, &out)
+	if b, _ := os.ReadFile(changed); string(b) != "mine" {
+		t.Fatal("overwrote a changed file")
+	}
+	if err := Remove(list, all, run, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(changed); err != nil || len(entries) != 0 {
+		t.Fatal("removed a changed file or left an entry")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".copilot", "agents", "opsforge.agent.md")); err == nil {
+		t.Fatal("left the unchanged file")
+	}
+}
+
+// The agent has only read, search and OpsForge tools.
+func TestAgentTools(t *testing.T) {
+	for name, line := range map[string]string{
+		"opsforge.md":       "tools: Read, Grep, Glob, mcp__opsforge__*",
+		"opsforge.agent.md": `tools: ["read", "search", "opsforge/*"]`,
+	} {
+		if !strings.Contains(string(shipped(name)), "\n"+line+"\n") {
+			t.Errorf("%s: tool list changed", name)
+		}
+	}
+}
+
+func TestOverrides(t *testing.T) {
+	root := t.TempDir()
+	if len(Overrides(root)) != 0 {
+		t.Fatal("false warning")
+	}
+	os.MkdirAll(filepath.Join(root, ".claude", "agents"), 0o755)
+	os.WriteFile(filepath.Join(root, ".claude", "agents", "opsforge.md"), nil, 0o644)
+	os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(`{"mcpServers":{"opsforge":{}}}`), 0o644)
+	if len(Overrides(root)) != 2 {
+		t.Fatal(Overrides(root))
+	}
+}
