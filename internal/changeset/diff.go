@@ -71,24 +71,26 @@ func Diff(old, new string) string {
 			skipped = false
 		}
 		// Tabs are common in source; show them as spaces.
-		text := strings.ReplaceAll(o[1:], "\t", "    ")
+		line, ended := strings.CutSuffix(o[1:], "\n")
+		text := strings.ReplaceAll(line, "\t", "    ")
 		if !operation.Printable(text) {
 			text = operation.Escape(text) + "   <- escaped: has non-printing characters"
 		}
 		out.WriteString(o[:1] + " " + text + "\n")
+		// At the start of a row, where no content line can begin.
+		if !ended {
+			out.WriteString("\\ No newline at end of file\n")
+		}
 	}
 	return out.String()
 }
 
-// lines keeps a missing final newline visible.
+// lines splits after each newline, so a last line without one differs from the
+// same line with one.
 func lines(s string) []string {
-	if s == "" {
-		return nil
-	}
-	l := strings.Split(s, "\n")
+	l := strings.SplitAfter(s, "\n")
 	if l[len(l)-1] == "" {
 		return l[:len(l)-1]
 	}
-	l[len(l)-1] += "\x00" // rendered as \x00: "no newline at end"
 	return l
 }
