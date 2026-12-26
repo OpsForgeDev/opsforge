@@ -2,9 +2,7 @@ package execution
 
 import (
 	"path/filepath"
-	"strings"
-
-	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"regexp"
 )
 
 // toolsDir is where the advice puts a root-owned copy: its own folder, so that
@@ -20,15 +18,14 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 		if real, err := Find(name, dir); err != nil || real == refused || check(p) != nil {
 			continue
 		}
-		if operation.Escape(p) != p {
-			break
+		if !plain.MatchString(p) {
+			return "A root-owned copy is later on PATH, at " + p + ". Its path is unusual, so no command is printed: if it is the one you want, put its folder first on PATH yourself."
 		}
 		return "A root-owned copy is later on PATH at " + p + ". If it is the one you want, put its folder first and try again: export PATH=" +
 			shellQuote(dir) + `:"$PATH"`
 	}
 	msg := "There is no root-owned " + name + " on PATH."
-	// A command is printed only for a path that reads exactly as it is.
-	if operation.Escape(refused) != refused {
+	if !plain.MatchString(refused) {
 		return msg + " Install a root-owned copy in " + toolsDir + " and put that folder first on PATH."
 	}
 	return msg + " Make one from a copy you trust, since whatever is in the file now will run with your approval: " +
@@ -37,5 +34,10 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 		"export PATH=" + toolsDir + `:"$PATH"`
 }
 
-// shellQuote makes one word of a POSIX shell, with nothing expanded.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+// plain is the only kind of path put into a command: nothing a shell or the
+// escaping of messages treats specially. For any other path there is advice
+// without a command.
+var plain = regexp.MustCompile(`^/[A-Za-z0-9_@%+=:,./ -]*$`)
+
+// shellQuote makes one shell word of a plain path, which holds no quote.
+func shellQuote(s string) string { return "'" + s + "'" }
