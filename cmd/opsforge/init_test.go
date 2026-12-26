@@ -259,3 +259,16 @@ func TestInitReportsUnsettledRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTargetKeepsLookupError(t *testing.T) {
+	c := newCLI(t)
+	if err := c.a.target("nope", "dev"); err == nil || !strings.Contains(err.Error(), "unknown project nope") {
+		t.Fatal(err)
+	}
+	c.register()
+	os.WriteFile(c.a.in.Dir.Path("projects", "p1.json"), []byte("{"), 0o600)
+	err := c.a.target("demo", "dev")
+	if err == nil || strings.Contains(err.Error(), "unknown project") || !strings.Contains(err.Error(), "unreadable") {
+		t.Fatal(err)
+	}
+}

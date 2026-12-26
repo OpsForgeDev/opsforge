@@ -464,8 +464,11 @@ func (a *app) target(projectName, envName string) error {
 		return err
 	}
 	p, err := a.in.Projects.ByName(projectName)
-	if err != nil {
+	if errors.Is(err, state.ErrNotFound) {
 		return fmt.Errorf("unknown project %s", projectName)
+	}
+	if err != nil {
+		return err
 	}
 	if err := project.CheckName(envName); err != nil {
 		return fmt.Errorf("environment %s: %w", envName, err)
