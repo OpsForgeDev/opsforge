@@ -88,7 +88,7 @@ your daemon.
 ## A change, end to end
 
 1. Ask your assistant to use the `opsforge` agent and state the goal. This has
-   been run with Claude Code, not yet with Copilot CLI.
+   been run with Claude Code and with Copilot CLI.
 2. It proposes a change without writing it and returns a request ID. Run
    `opsforge approve <request_id>`. Or run `opsforge`, open the project and the
    request, and press `a`.
@@ -126,7 +126,8 @@ Keys, approvers and history are left in place.
 Do not rely on these yet:
 
 - Terraform with any provider, and any cloud account;
-- proposals from Copilot CLI;
+- an assistant started outside any registered project;
+- `agent install` updating a file from an earlier version, outside tests;
 - the `--user` (unprotected) install, the Homebrew formula, downloading a release;
 - `opsforge project target`, `approver list` and `approver remove` as commands;
 - rejecting, history and registering from the console on a real terminal;

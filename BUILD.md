@@ -18,7 +18,7 @@ run by the owner.
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
 | M4 Console | Waiting | Passed on Linux; no console run reported on macOS |
-| M5 Install and agent | Waiting | Copilot has not listed the agent |
+| M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | Docker and docs done; nothing published |
 
@@ -109,7 +109,7 @@ Exit test: a proposal from a real assistant is approved and written.
 - A change set that changes nothing is refused by `change_propose` and at
   approval (tests only). `change_validate` does not check it: it takes no
   project.
-- **Not tested:** Copilot CLI calling any tool.
+- Tested by the owner with Copilot CLI on 2026-12-27: see M5.
 
 ### M4 Console
 
@@ -133,12 +133,11 @@ Exit test: after a clean install both assistants list the agent.
   reported the MCP entry connected.
 - Tested by the owner: protected install on macOS; the Claude Code `opsforge`
   agent working.
-- **Open:** Copilot listing the agent. The owner saw Copilot CLI get "arguments
-  do not match the schema" from the MCP server; which call was refused is not
-  known. The message now names the tool, the field and the accepted fields, and
-  the agent files and the tool description say `change_validate` takes no
-  `project`. Not yet retried with Copilot: run `opsforge agent install` again
-  after installing this build.
+- Owner check, 2026-12-27: installed `6578894`; agent files current. Copilot
+  CLI, started in `opsforge-copilot-check`, proposed into that project without
+  being given its name. Approved and applied; audit verify ok at 91 events.
+- **Not checked:** the in-place agent upgrade, and Copilot started outside any
+  project.
 - **Not tested:** `--user` mode, download from a release, the Homebrew formula,
   uninstall on macOS.
 
@@ -304,9 +303,8 @@ and can crash for this reason.
 
 Run from the repository folder. Stop at the first failure.
 
-1. **Copilot lists the agent (M5).**
-
-       copilot --agent opsforge
+1. **Left from M5:** run `opsforge agent install` over an unedited file from an
+   earlier build, and start Copilot outside any project to see that it asks.
 
 2. **Console on macOS (M4),** if the approvals so far did not go through it: run
    `opsforge` in a registered folder, open a request, press `a`, use Touch ID.
