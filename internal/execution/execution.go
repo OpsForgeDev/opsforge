@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -253,29 +254,27 @@ func Tree(rootDir, rel string, skip func(path string, dir bool) bool) (string, i
 	return hex.EncodeToString(h.Sum(nil)), files, nil
 }
 
-// TerraformSkip leaves out only what Terraform and git themselves write, matched
-// by whole path components: the repository's .git (and those inside fetched
-// modules), provider binaries (checked against the lock file) and state, which
-// apply changes. Anything else a configuration could read is bound.
-func TerraformSkip(p string, dir bool) bool {
-	parts := strings.Split(p, "/")
-	n := len(parts)
-	base := parts[n-1]
-	if dir {
-		return p == ".git" ||
-			base == ".git" && strings.Contains("/"+p, "/.terraform/modules/") ||
-			base == "providers" && n > 1 && parts[n-2] == ".terraform"
+// TerraformSkip leaves out only what Terraform and git write, at the places
+// they write them for the working directory work: the project's .git (and those
+// inside fetched modules), work's provider binaries (checked against the lock
+// file) and work's state, which apply changes. The same names anywhere else are
+// bound: a configuration could read them.
+func TerraformSkip(work string) func(string, bool) bool {
+	return func(p string, dir bool) bool {
+		if dir {
+			return p == ".git" || path.Base(p) == ".git" && strings.Contains("/"+p, "/.terraform/modules/") ||
+				p == path.Join(work, ".terraform/providers")
+		}
+		switch p {
+		case path.Join(work, "terraform.tfstate"), path.Join(work, "terraform.tfstate.backup"),
+			path.Join(work, ".terraform.tfstate.lock.info"):
+			return true
+		}
+		ws, ok := strings.CutPrefix(p, path.Join(work, "terraform.tfstate.d")+"/")
+		if !ok {
+			return false
+		}
+		_, name, ok := strings.Cut(ws, "/")
+		return ok && (name == "terraform.tfstate" || name == "terraform.tfstate.backup")
 	}
-	// .terraform/terraform.tfstate is the backend configuration: it says where
-	// state lives, so it is bound.
-	if n > 1 && parts[n-2] == ".terraform" {
-		return false
-	}
-	switch base {
-	case "terraform.tfstate", "terraform.tfstate.backup", ".terraform.tfstate.lock.info", ".DS_Store":
-		return true
-	}
-	// Workspace state: terraform.tfstate.d/<workspace>/terraform.tfstate is
-	// covered by the names above.
-	return false
 }

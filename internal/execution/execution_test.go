@@ -49,25 +49,27 @@ func TestTree(t *testing.T) {
 		os.WriteFile(filepath.Join(root, p), []byte(s), 0o644)
 	}
 	digest := func() string {
-		d, _, err := Tree(root, ".", TerraformSkip)
+		d, _, err := Tree(root, ".", TerraformSkip("env"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d
 	}
-	write("main.tf", "a")
+	write("env/main.tf", "a")
 	base := digest()
-	write("terraform.tfstate", "s")
-	write(".terraform/providers/x/p", "bin")
-	write(".git/index", "g")
-	write("mod/.terraform/providers/x", "bin")
-	write("terraform.tfstate.d/dev/terraform.tfstate", "s")
-	write(".terraform/modules/m/.git/index", "g")
-	if digest() != base {
-		t.Fatal("state or provider binaries changed the digest")
+	for _, p := range []string{"env/terraform.tfstate", "env/terraform.tfstate.backup", "env/.terraform.tfstate.lock.info",
+		"env/terraform.tfstate.d/dev/terraform.tfstate", "env/.terraform/providers/x/p", ".git/index",
+		"env/.terraform/modules/m/.git/index"} {
+		write(p, "s")
+		// Directories appear in no digest, only the files that are not skipped.
+		if digest() != base {
+			t.Errorf("%s changed the digest", p)
+		}
 	}
-	for _, p := range []string{"modules/m/x.tf", ".terraform/modules/m/y.tf", ".terraform/terraform.tfstate", "a.auto.tfvars",
-		"x.terraform/providers/p.tf", "vendor/.git/y.tf", "data.tfstate", "a.tfstate.backup"} {
+	for _, p := range []string{"modules/m/x.tf", "env/.terraform/modules/m/y.tf", "env/.terraform/terraform.tfstate",
+		"env/a.auto.tfvars", "terraform.tfstate", "other/terraform.tfstate", "other/.terraform/providers/p",
+		"env/x.terraform/providers/p.tf", "env/vendor/.git/y.tf", "env/data.tfstate", "env/.DS_Store",
+		"env/sub/terraform.tfstate.d/w/terraform.tfstate", "env/terraform.tfstate.d/w/other"} {
 		before := digest()
 		write(p, "z")
 		if digest() == before {
@@ -75,7 +77,7 @@ func TestTree(t *testing.T) {
 		}
 	}
 	os.Symlink("/etc/hosts", filepath.Join(root, "link.tf"))
-	if _, _, err := Tree(root, ".", TerraformSkip); err == nil {
+	if _, _, err := Tree(root, ".", TerraformSkip("env")); err == nil {
 		t.Fatal("followed a link")
 	}
 }

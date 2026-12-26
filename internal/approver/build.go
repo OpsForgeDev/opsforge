@@ -307,11 +307,18 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 	}
 	op.WorkDir = real
 	// The whole project, so local modules outside the directory are bound too.
-	tree, err := treeInput(root, ".", execution.TerraformSkip)
+	tree, err := treeInput(root, ".", execution.TerraformSkip(dir))
 	if err != nil {
 		return err
 	}
 	op.Inputs = []operation.Input{tree}
+	runs, err := execution.ProvisionerFiles(root)
+	if err != nil {
+		return err
+	}
+	if len(runs) > 0 {
+		op.Warnings = append(op.Warnings, "apply may run commands: provisioner blocks in "+strings.Join(runs, ", "))
+	}
 
 	var planPath string
 	store := a.artifacts()

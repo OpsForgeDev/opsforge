@@ -21,8 +21,8 @@ func TestInstallRemove(t *testing.T) {
 	run := func(cli string, args ...string) (string, error) {
 		switch args[1] {
 		case "get":
-			if e, ok := entries[cli]; ok {
-				return e, nil
+			if _, ok := entries[cli]; ok {
+				return entryOutput(cli, "/opt/opsforge", "user"), nil
 			}
 			return "", errors.New("none")
 		case "add":
@@ -81,5 +81,37 @@ func TestOverrides(t *testing.T) {
 	os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(`{"mcpServers":{"opsforge":{}}}`), 0o644)
 	if len(Overrides(root)) != 2 {
 		t.Fatal(Overrides(root))
+	}
+}
+
+func entryOutput(cli, command, scope string) string {
+	if cli == "copilot" {
+		return `{"opsforge":{"source":"` + scope + `","command":"` + command + `","args":["mcp","serve"]}}`
+	}
+	s := map[string]string{"user": "User config (available in all your projects)", "project": "Project config"}[scope]
+	return "opsforge:\n  Scope: " + s + "\n  Command: " + command + "\n  Args: mcp serve\n"
+}
+
+// The entry must be the user's and start exactly this binary.
+func TestEntry(t *testing.T) {
+	for _, a := range Assistants(t.TempDir(), "/opt/opsforge") {
+		check := func(out string) error {
+			_, err := a.Entry(func(string, ...string) (string, error) { return out, nil })
+			return err
+		}
+		if err := check(entryOutput(a.CLI, "/opt/opsforge", "user")); err != nil {
+			t.Fatal(a.CLI, err)
+		}
+		for _, bad := range []string{
+			entryOutput(a.CLI, "/opt/opsforge-evil", "user"),
+			entryOutput(a.CLI, "/tmp/x", "user") + " /opt/opsforge",
+			entryOutput(a.CLI, "/opt/opsforge", "project"),
+			strings.Replace(entryOutput(a.CLI, "/opt/opsforge", "user"), "serve", "serve --x", 1),
+			"/opt/opsforge",
+		} {
+			if check(bad) == nil {
+				t.Errorf("%s accepted %q", a.CLI, bad)
+			}
+		}
 	}
 }

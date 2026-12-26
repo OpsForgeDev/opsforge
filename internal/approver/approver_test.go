@@ -430,7 +430,7 @@ func TestTerraformFlow(t *testing.T) {
 	if !strings.Contains(string(state), "terraform_data") {
 		t.Fatal("nothing applied")
 	}
-	if s := r.ui.screens[len(r.ui.screens)-1]; !strings.Contains(s, "create 1") || !strings.Contains(s, "INFRASTRUCTURE") || !strings.Contains(s, "provisioner local-exec") {
+	if s := r.ui.screens[len(r.ui.screens)-1]; !strings.Contains(s, "create 1") || !strings.Contains(s, "INFRASTRUCTURE") || !strings.Contains(s, "provisioner local-exec") || !strings.Contains(s, "provisioner blocks in main.tf") {
 		t.Fatal(s)
 	}
 	// A saved plan is stale once applied: terraform itself refuses it.

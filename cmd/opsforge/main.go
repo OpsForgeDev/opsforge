@@ -444,11 +444,26 @@ func (a *app) doctor(out io.Writer) error {
 			line(err == nil && !open, "sudo asks for a password: %v (approval is refused with NOPASSWD)", err == nil && !open)
 		}
 	}
-	safe := execution.SafePath(os.Getenv("PATH"), a.in.Dir.Root)
+	exclude := []string{a.in.Dir.Root}
+	projects, err := a.in.Projects.List()
+	line(err == nil, "projects: %s", orErr(fmt.Sprintf("%d registered", len(projects)), err))
+	for _, p := range projects {
+		exclude = append(exclude, p.Root)
+	}
+	if cwd, err := os.Getwd(); err == nil && cwd != a.home && cwd != "/" {
+		exclude = append(exclude, cwd)
+	}
+	safe := execution.SafePath(os.Getenv("PATH"), exclude...)
 	for _, name := range []string{"terraform", "docker"} {
-		path, err := execution.Find(name, safe)
+		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
 			line(false, "%s: not found", name)
+			continue
+		}
+		owned := trust.Policy{}.Check(path) == nil
+		// Reading the version runs the binary: not one protected mode refuses.
+		if !owned && a.protected {
+			line(false, "%s at %s can be changed without root: protected mode will not run it", name, path)
 			continue
 		}
 		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, nil))
@@ -456,15 +471,11 @@ func (a *app) doctor(out io.Writer) error {
 			line(false, "%s: %v", name, err)
 			continue
 		}
-		owned := trust.Policy{}.Check(path) == nil
 		note := ""
 		if !owned {
 			note = ", can be changed without root"
-			if a.protected {
-				note += ": protected mode will not run it"
-			}
 		}
-		line(owned || !a.protected, "%s %s at %s%s", name, tool.Version, path, note)
+		line(true, "%s %s at %s%s", name, tool.Version, path, note)
 	}
 	for _, as := range agent.Assistants(a.home, a.self) {
 		if !agent.Installed(as.CLI) {
@@ -473,6 +484,8 @@ func (a *app) doctor(out io.Writer) error {
 		}
 		s, err := as.State()
 		line(err == nil && s == "installed", "%s agent file: %s", as.CLI, orErr(s, err))
+		exists, err := as.Entry(agent.Exec)
+		line(exists && err == nil, "%s MCP entry: %s", as.CLI, orErr(map[bool]string{true: "points to this opsforge", false: "missing"}[exists], err))
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		for _, w := range agent.Overrides(cwd) {

@@ -58,8 +58,10 @@ func checkPath(p string) error {
 	for _, part := range strings.Split(p, "/") {
 		// Writing here would plant code that a later tool runs unreviewed.
 		// Compared without case: macOS filesystems usually ignore it.
-		if l := strings.ToLower(part); l == ".git" || l == ".terraform" {
-			return fmt.Errorf("changes under %s are refused", l)
+		switch l := strings.ToLower(part); l {
+		case ".git", ".terraform", "terraform.tfstate", "terraform.tfstate.backup", "terraform.tfstate.d",
+			".terraform.tfstate.lock.info":
+			return fmt.Errorf("changes to %s are refused", l)
 		}
 	}
 	return nil

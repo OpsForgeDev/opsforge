@@ -16,7 +16,8 @@ func write(t *testing.T, p, s string) {
 
 func TestRefusedPaths(t *testing.T) {
 	for _, p := range []string{"", ".", "/etc/x", "../x", "a/../../x", "a//b", `a\b`, ".git/hooks/pre-commit",
-		".GIT/config", "m/.terraform/x", "a\nb", "a\u202eb"} {
+		".GIT/config", "m/.terraform/x", "a\nb", "a\u202eb",
+		"terraform.tfstate", "env/Terraform.tfstate", "terraform.tfstate.d/w/x"} {
 		if Validate([]Input{{Path: p}}) == nil {
 			t.Errorf("accepted %q", p)
 		}

@@ -5,6 +5,7 @@ package agent
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ type Assistant struct {
 	CLI    string // binary name
 	File   string // embedded file name
 	Dir    string // agents directory
+	Self   string // the opsforge binary the MCP entry must start
 	Add    []string
 	Get    []string
 	Remove []string
@@ -40,13 +42,13 @@ func Assistants(home, self string) []Assistant {
 		return filepath.Join(home, def)
 	}
 	return []Assistant{
-		{CLI: "claude", File: "opsforge.md", Dir: filepath.Join(dir("CLAUDE_CONFIG_DIR", ".claude"), "agents"),
+		{CLI: "claude", Self: self, File: "opsforge.md", Dir: filepath.Join(dir("CLAUDE_CONFIG_DIR", ".claude"), "agents"),
 			Add:    []string{"mcp", "add", "--scope", "user", serverName, "--", self, "mcp", "serve"},
 			Get:    []string{"mcp", "get", serverName},
 			Remove: []string{"mcp", "remove", "--scope", "user", serverName}},
-		{CLI: "copilot", File: "opsforge.agent.md", Dir: filepath.Join(dir("COPILOT_HOME", ".copilot"), "agents"),
+		{CLI: "copilot", Self: self, File: "opsforge.agent.md", Dir: filepath.Join(dir("COPILOT_HOME", ".copilot"), "agents"),
 			Add:    []string{"mcp", "add", serverName, "--", self, "mcp", "serve"},
-			Get:    []string{"mcp", "get", serverName},
+			Get:    []string{"mcp", "get", serverName, "--json"},
 			Remove: []string{"mcp", "remove", serverName}},
 	}
 }
@@ -54,10 +56,59 @@ func Assistants(home, self string) []Assistant {
 // Run executes an assistant CLI and returns its output.
 type Run func(cli string, args ...string) (string, error)
 
-// Exec runs the CLI found on PATH.
+// Exec runs the CLI found on PATH from the home folder, so a project's own
+// MCP files cannot answer for the user's entry.
 func Exec(cli string, args ...string) (string, error) {
-	out, err := exec.Command(cli, args...).CombinedOutput()
+	cmd := exec.Command(cli, args...)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	cmd.Dir = home
+	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// Entry reports whether an opsforge MCP server is configured. When one is, the
+// error is nil only if it is the user's entry and starts exactly this binary.
+func (a Assistant) Entry(run Run) (bool, error) {
+	out, err := run(a.CLI, a.Get...)
+	if err != nil {
+		return false, nil
+	}
+	var command, args, scope string
+	if a.CLI == "copilot" {
+		var v map[string]struct {
+			Source  string   `json:"source"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		}
+		// Warnings may precede the object.
+		if i := strings.Index(out, "{"); i < 0 || json.NewDecoder(strings.NewReader(out[i:])).Decode(&v) != nil {
+			return true, errors.New("cannot read the existing opsforge MCP entry")
+		}
+		e := v[serverName]
+		command, args, scope = e.Command, strings.Join(e.Args, "\x00"), e.Source
+	} else {
+		for _, line := range strings.Split(out, "\n") {
+			k, v, ok := strings.Cut(strings.TrimSpace(line), ": ")
+			if !ok {
+				continue
+			}
+			switch k {
+			case "Command":
+				command = v
+			case "Args":
+				args = strings.ReplaceAll(v, " ", "\x00")
+			case "Scope":
+				scope, _, _ = strings.Cut(strings.ToLower(v), " ")
+			}
+		}
+	}
+	if command != a.Self || args != "mcp\x00serve" || scope != "user" {
+		return true, errors.New("an MCP server named opsforge is not the user entry for this binary")
+	}
+	return true, nil
 }
 
 // Installed reports whether the CLI is on PATH.
@@ -126,12 +177,11 @@ func (a Assistant) install(run Run, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "%s: agent written to %s\n", a.CLI, path)
 	}
-	self := a.Add[len(a.Add)-3]
-	if current, err := run(a.CLI, a.Get...); err == nil {
-		if !strings.Contains(current, self) {
-			fmt.Fprintf(out, "%s: an MCP server named opsforge already points elsewhere; not changed. Remove it with `%s %s` and install again\n",
-				a.CLI, a.CLI, strings.Join(a.Remove, " "))
-		}
+	exists, err := a.Entry(run)
+	if err != nil {
+		return fmt.Errorf("%w; not changed. Remove it with `%s %s` and install again", err, a.CLI, strings.Join(a.Remove, " "))
+	}
+	if exists {
 		return nil
 	}
 	if msg, err := run(a.CLI, a.Add...); err != nil {

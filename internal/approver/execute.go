@@ -56,7 +56,7 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 	ref := func(name, sha string) { out.refs = append(out.refs, operation.KV{Name: name, Value: sha}) }
 	switch op.Name {
 	case "terraform.plan":
-		after, _, err := execution.Tree(op.Root, ".", execution.TerraformSkip)
+		after, _, err := execution.Tree(op.Root, ".", execution.TerraformSkip(v("directory")))
 		if err != nil {
 			return out, err
 		}
