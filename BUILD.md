@@ -148,7 +148,13 @@ See above.
 
 ### M7 Docker and release
 
-Exit test: release published from the public `opsforge` repository.
+Exit test: release published from the public `opsforge` repository, and an edit
+to `docs/` appears on opsforgedev.com after one site build.
+
+- **Public docs on the website, not started.** `docs/` in this repository is the
+  only source; there is no GitHub wiki. The website work is done in
+  `opsforge-website`, not here. `docs/guide.md` and `docs/reference.md` hold no
+  raw HTML and no internal plans or pricing.
 
 - Built: compose config, build, run and push operations; release script; licence
   and secret scan.

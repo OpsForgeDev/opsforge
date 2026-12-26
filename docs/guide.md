@@ -72,9 +72,8 @@ a copy in its own folder, earlier on `PATH`. For Homebrew's client:
     sudo install -o 0 -g 0 -m 755 "$(realpath /opt/homebrew/bin/docker)" /usr/local/opsforge-tools/bin/docker
     export PATH=/usr/local/opsforge-tools/bin:$PATH
 
-The copy is not updated when you upgrade Docker. These commands are the usual way
-to make such a copy; the run that was reported used this folder, and the commands
-themselves were not run by the author of this guide.
+The copy is not updated when you upgrade Docker. These commands have not been
+tested as written.
 
 Without the buildx plugin, `docker build` uses Docker's **legacy builder, which
 is deprecated**.
@@ -120,7 +119,7 @@ Keys, approvers and history are left in place.
 
 ## Not yet tested
 
-Do not rely on these until `BUILD.md` says they passed:
+Do not rely on these yet:
 
 - Terraform with any provider, and any cloud account;
 - proposals from Copilot CLI;

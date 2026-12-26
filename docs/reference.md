@@ -2,7 +2,7 @@
 
 ## Commands
 
-`BUILD.md` says which of these have been run end to end.
+The [guide](guide.md#not-yet-tested) lists what has not been tested.
 
 | Command | Does |
 |---|---|
