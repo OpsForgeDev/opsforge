@@ -33,6 +33,10 @@ approval: what was shown is what runs.
 
 ## Not protected (known limits)
 
+- Refusing an identical change set tells the proposer that a file holds exactly
+  the content it sent, without any review. An assistant that may not read a file
+  could confirm a guess this way, which matters for a short secret.
+
 - Unprotected mode (Homebrew, user folder): a program running as the user can
   replace OpsForge itself.
 - A fake `sudo` prompt can capture the password.

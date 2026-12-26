@@ -183,7 +183,7 @@ func (a *Approver) buildProject(p *prepared) error {
 		}
 		for _, f := range p.changes {
 			op.Inputs = append(op.Inputs, operation.Input{Path: f.Path, Before: f.Original, SHA256: operation.Digest([]byte(f.Content)), Files: 1})
-			if changeset.Flagged(f.Path) {
+			if changeset.Flagged(f.Path) && !f.Unchanged() {
 				op.Warnings = append(op.Warnings, f.Path+" changes how assistants or CI behave")
 			}
 		}

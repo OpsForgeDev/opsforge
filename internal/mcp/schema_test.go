@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,5 +76,14 @@ func TestDuplicateOutsideArgumentsIsAParseError(t *testing.T) {
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_list","name":"project_list"}}`)
 	if len(r) != 2 || !strings.Contains(r[0], "-32700") || !strings.Contains(r[1], "-32700") {
 		t.Fatal(r)
+	}
+}
+
+func TestProposingIdenticalContentIsRefused(t *testing.T) {
+	s, root := server(t)
+	os.WriteFile(filepath.Join(root, "a"), []byte("s3cretvalue"), 0o644)
+	r := run(t, s, call("change_propose", `{"project":"demo","files":[{"path":"a","content":"s3cretvalue"}]}`))
+	if !strings.Contains(r[0], "nothing to change") || !strings.Contains(r[0], `"isError":true`) || strings.Contains(r[0], "s3cretvalue") {
+		t.Fatal(r[0])
 	}
 }

@@ -86,6 +86,10 @@ The state directory is readable only by you.
 
 See the [threat model](threat-model.md). In addition:
 
+- A change set in which every file already has the proposed content is refused
+  by `change_propose` and at approval. In a mixed set such files are shown as
+  unchanged and not written. `change_validate` does not check this: it takes no
+  project.
 - Change sets: at most 50 text files, 256 KiB each, 1 MiB in total; ASCII paths;
   nothing under `.git` or `.terraform`; no state files; no deletions.
 - A project tree bound to Terraform, or a Docker build context, is at most 50,000

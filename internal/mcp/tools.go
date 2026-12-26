@@ -23,7 +23,7 @@ var tools = []tool{
 	{"operation_catalog", "Operations, their classes, parameters and target kind.", object([]string{}, map[string]any{})},
 	{"change_validate", "Check the format and limits of a change set. Paths are relative to the project root; content is the whole new file. Takes only files: it has no project field.",
 		object([]string{"files"}, map[string]any{"files": files})},
-	{"change_propose", "Save a file change set for the person to review. Writes nothing to the project.",
+	{"change_propose", "Save a file change set for the person to review. Writes nothing to the project. A set that changes no file is refused.",
 		object([]string{"project", "files"}, map[string]any{"project": str, "files": files})},
 	{"operation_propose", "Save one operation for the person to review. Runs nothing. Name an environment only for an operation with a target kind.",
 		object([]string{"project", "operation"}, map[string]any{"project": str, "operation": str, "environment": str,

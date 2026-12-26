@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/OpsForgeDev/opsforge/internal/audit"
@@ -147,6 +148,9 @@ func (in *Intake) ProposeChange(origin, projectName string, files []changeset.In
 			return "", &Error{CodeInvalid, "a file in the change set cannot be read"}
 		}
 		return "", invalid(err)
+	}
+	if !slices.ContainsFunc(prepared, func(f changeset.File) bool { return !f.Unchanged() }) {
+		return "", invalid(changeset.ErrNothing)
 	}
 	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.FileChange, Changes: prepared, Origin: origin})
 }

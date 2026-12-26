@@ -71,6 +71,10 @@ func (c *Client) Changes(r *Request) ([]string, error) {
 	var out []string
 	for i, f := range r.Changes {
 		title := f.Path
+		if f.Unchanged() {
+			out = append(out, "--- "+title+" (unchanged)", "")
+			continue
+		}
 		if f.Original == "" {
 			title += " (new file)"
 		}

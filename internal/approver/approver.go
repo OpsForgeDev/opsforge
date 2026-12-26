@@ -207,6 +207,10 @@ func (a *Approver) screen(p *prepared) string {
 			if f.Original == "" {
 				kind = "new file"
 			}
+			if f.Unchanged() {
+				fmt.Fprintf(&b, "\n--- %s (unchanged)\n", operation.Escape(f.Path))
+				continue
+			}
 			flag := ""
 			if changeset.Flagged(f.Path) {
 				flag = "   <- changes how assistants or CI behave"

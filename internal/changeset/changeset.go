@@ -38,6 +38,15 @@ type File struct {
 	Content  string `json:"content"`
 }
 
+// ErrNothing is returned for a change set that would change no file.
+var ErrNothing = errors.New("nothing to change: every file already has this content")
+
+// Unchanged reports that the proposed content is what the file already holds.
+// It relies on Original, which the engine computed from the file.
+func (f File) Unchanged() bool {
+	return f.Original != "" && f.Original == operation.Digest([]byte(f.Content))
+}
+
 var refused = []string{".git", ".terraform", "terraform.tfstate", "terraform.tfstate.backup", "terraform.tfstate.d",
 	".terraform.tfstate.lock.info"}
 
@@ -165,8 +174,8 @@ func Prepare(rootDir string, in []Input) ([]File, error) {
 	return out, nil
 }
 
-// Originals returns the current content of each file and fails if any differs
-// from what was recorded.
+// Originals returns the current content of each file. It fails if any differs
+// from what was recorded, or if nothing is left to change.
 func Originals(rootDir string, files []File) ([]string, error) {
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
@@ -174,6 +183,8 @@ func Originals(rootDir string, files []File) ([]string, error) {
 	}
 	defer root.Close()
 	out := make([]string, len(files))
+	var changed error
+	nothing := true
 	for i, f := range files {
 		if err := checkPath(f.Path); err != nil {
 			return nil, err
@@ -182,10 +193,18 @@ func Originals(rootDir string, files []File) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if exists != (f.Original != "") || exists && operation.Digest(data) != f.Original {
-			return nil, fmt.Errorf("%s changed since the proposal", f.Path)
+		if changed == nil && (exists != (f.Original != "") || exists && operation.Digest(data) != f.Original) {
+			changed = fmt.Errorf("%s changed since the proposal", f.Path)
 		}
+		nothing = nothing && exists && string(data) == f.Content
 		out[i] = string(data)
+	}
+	// Said first: the files may have been given this content by other means.
+	if nothing {
+		return nil, ErrNothing
+	}
+	if changed != nil {
+		return nil, changed
 	}
 	return out, nil
 }
@@ -202,6 +221,9 @@ func Apply(rootDir string, files []File) (written []string, err error) {
 	}
 	defer root.Close()
 	for _, f := range files {
+		if f.Unchanged() {
+			continue
+		}
 		if err := writeOne(root, f); err != nil {
 			return written, fmt.Errorf("%s: %w", f.Path, err)
 		}
