@@ -225,7 +225,7 @@ func (a *Approver) buildProject(p *prepared) error {
 					continue
 				}
 				if err := project.CheckVar(n, v); err != nil {
-					return err
+					return fmt.Errorf("the saved target of %s is not valid: %w; fix it with: opsforge project target %s %s", e.Name, err, proj.Name, e.Name)
 				}
 				op.Target.Vars = append(op.Target.Vars, operation.KV{Name: n, Value: v})
 				if n != project.RegistryVar {

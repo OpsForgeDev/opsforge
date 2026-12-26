@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/OpsForgeDev/opsforge/internal/operation"
@@ -99,7 +101,83 @@ func CheckVar(name, value string) error {
 			return fmt.Errorf("%s: must not contain a password", name)
 		}
 	}
+	if f := formats[name]; !f.ok(value) {
+		return fmt.Errorf("%s: must be %s", name, f.want)
+	}
 	return nil
+}
+
+var (
+	reHost    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+	reRegion  = regexp.MustCompile(`^[a-z]{2,4}(-[a-z]+)+-[0-9]{1,2}$`)
+	reProfile = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+=,:/-]{0,127}$`)
+)
+
+var formats = map[string]struct {
+	ok   func(string) bool
+	want string
+}{
+	"AWS_PROFILE":  {reProfile.MatchString, "a profile name: letters, digits and _ . @ + = , : / -, not starting with punctuation other than _"},
+	"AWS_REGION":   {reRegion.MatchString, "a region such as eu-central-1"},
+	"TF_WORKSPACE": {workspace, "a Terraform workspace name: URL-safe characters, not . or .. and not starting with -"},
+	"DOCKER_HOST":  {dockerHost, "unix:///path/to/docker.sock, tcp://host[:port] or ssh://[user@]host[:port]"},
+	RegistryVar:    {registry, "a registry host[:port] as it starts an image name, such as ghcr.io or localhost:5000"},
+}
+
+// workspace applies Terraform's own rule, a URL path segment, and also refuses
+// names that are path steps or look like a flag.
+func workspace(v string) bool {
+	return url.PathEscape(v) == v && v != "." && v != ".." && !strings.HasPrefix(v, "-")
+}
+
+func port(p string) bool {
+	n, err := strconv.ParseUint(p, 10, 16)
+	return err == nil && n > 0
+}
+
+// host accepts an IP address or a lower-case host name.
+func host(h string) bool {
+	if net.ParseIP(h) != nil {
+		return true
+	}
+	// A name whose last label is a number is a mistyped address.
+	last := h[strings.LastIndexByte(h, '.')+1:]
+	_, err := strconv.ParseUint(last, 10, 64)
+	return reHost.MatchString(h) && err != nil
+}
+
+// registry accepts what can be the first part of an image reference: without a
+// dot or a port, Docker reads that part as a Docker Hub name.
+func registry(v string) bool {
+	h, p, hasPort := strings.Cut(v, ":")
+	if hasPort && !port(p) {
+		return false
+	}
+	return host(h) && (hasPort || h == "localhost" || strings.Contains(h, "."))
+}
+
+func dockerHost(v string) bool {
+	scheme, rest, ok := strings.Cut(v, "://")
+	if !ok || strings.ContainsAny(rest, "?#") {
+		return false
+	}
+	if scheme == "unix" {
+		return len(rest) > 1 && rest[0] == '/' && filepath.Clean(rest) == rest
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.Port() != "" && !port(u.Port()) {
+		return false
+	}
+	if !host(strings.ToLower(u.Hostname())) {
+		return false
+	}
+	switch scheme {
+	case "tcp":
+		return u.User == nil && u.Path == ""
+	case "ssh":
+		return true
+	}
+	return false
 }
 
 // ResolveRoot returns the real path of a folder that may be a project.

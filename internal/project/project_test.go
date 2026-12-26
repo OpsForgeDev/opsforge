@@ -101,3 +101,41 @@ func TestRegistry(t *testing.T) {
 		t.Fatal("listed with a record under the wrong name")
 	}
 }
+
+// What each variable accepts and refuses.
+func TestCheckVarFormats(t *testing.T) {
+	for name, c := range map[string]struct{ ok, bad []string }{
+		RegistryVar: {
+			[]string{"localhost", "localhost:5000", "127.0.0.1:5055", "registry:5000", "ghcr.io", "docker.io", "registry.example.invalid", "a-b.example.com:443"},
+			[]string{"0", "registry", "0:5000", "999.1.1.1", "https://ghcr.io", "ghcr.io/org", "ghcr.io/", "GHCR.io", "a_b.io", "x.io:0", "x.io:65536", ":5000", "x.io.", "-x.io", "[::1]:5000", "u@x.io"},
+		},
+		"DOCKER_HOST": {
+			[]string{"unix:///var/run/docker.sock", "unix:///Users/a b/.colima/x/docker.sock", "tcp://127.0.0.1:2375", "tcp://docker.internal", "tcp://[::1]:2376", "ssh://host", "ssh://user@host:22", "ssh://user@host/run/docker.sock"},
+			[]string{"0", "/var/run/docker.sock", "unix://", "unix:///", "unix://relative/sock", "unix:///a/../b", "unix:///s?x=1", "unix:///s#x", "tcp://", "tcp://:2375", "tcp://h:0", "tcp://h/path", "tcp://u@h:2375", "ssh://", "fd://", "npipe:////./pipe/docker_engine", "http://h:2375", "UNIX:///s"},
+		},
+		"AWS_REGION": {
+			[]string{"us-east-1", "eu-central-1", "ap-southeast-2", "us-gov-west-1", "cn-north-1", "us-isob-east-1", "eusc-de-east-1", "mx-central-1"},
+			[]string{"0", "us-east", "useast1", "US-EAST-1", "us-east-1a", "us_east_1", "auto", "-us-east-1"},
+		},
+		"AWS_PROFILE": {
+			[]string{"default", "dev", "0", "my-org.prod_1", "AdministratorAccess-123456789012", "me@corp", "team/dev", "a+b=c,d:e"},
+			[]string{"-x", "--profile", "a b", "a;b", "$(id)", "`id`", "a\\b", "a\"b", "[x]", ".hidden", strings.Repeat("a", 129)},
+		},
+		"TF_WORKSPACE": {
+			// As Terraform 1.17.3 itself, less ".", ".." and a leading "-".
+			[]string{"default", "dev", "0", "a.b", "a_b", "a:b", "a@b", "a+b", "a=b", "a$b", "a&b", "a~b"},
+			[]string{".", "..", "-x", "a b", "a/b", "a%b", "a,b", "a?b", "a#b", "\u00fc"},
+		},
+	} {
+		for _, v := range c.ok {
+			if err := CheckVar(name, v); err != nil {
+				t.Errorf("%s refused %q: %v", name, v, err)
+			}
+		}
+		for _, v := range c.bad {
+			if CheckVar(name, v) == nil {
+				t.Errorf("%s accepted %q", name, v)
+			}
+		}
+	}
+}

@@ -444,3 +444,19 @@ func TestTerraformFlow(t *testing.T) {
 	_, err = r.a.In.Audit.Read()
 	r.must(err)
 }
+
+// A record saved before the format rules stops with a message that says how to
+// fix it. Nothing runs.
+func TestSavedTargetThatIsNoLongerValid(t *testing.T) {
+	r := newRig(t)
+	r.register()
+	p, err := r.a.In.Projects.ByName("demo")
+	r.must(err)
+	p.SetEnv(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{"DOCKER_HOST": "unix:///x.sock", "REGISTRY": "0"}})
+	r.must(r.a.In.Projects.Save(p))
+	id := r.op("docker.push", "dev", map[string]string{"image": "localhost:5000/a:v1", "build": strings.Repeat("0", 64)})
+	err = r.a.Approve(id)
+	if err == nil || !strings.Contains(err.Error(), "REGISTRY") || !strings.Contains(err.Error(), "opsforge project target demo dev") {
+		t.Fatal(err)
+	}
+}
