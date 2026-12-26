@@ -451,11 +451,24 @@ func (a *app) target(projectName, envName string) error {
 		return fmt.Errorf("unknown project %s", projectName)
 	}
 	current, _ := p.Env(envName)
-	answer, err := a.ask("is this a production target? Type no to mark it as not production [yes]: ")
+	// Only "no" marks a target not production. Enter keeps what a person
+	// confirmed; anything unconfirmed is production.
+	question := "is this a production target? Type no to mark it as not production [yes]: "
+	switch {
+	case current.Confirmed && current.Production:
+		question = "production target, now yes. Type no to mark it as not production; enter keeps it [yes]: "
+	case current.Confirmed:
+		question = "production target, now no. Type yes to mark it as production; enter keeps it [no]: "
+	}
+	answer, err := a.ask(question)
 	if err != nil {
 		return err
 	}
-	env := project.Environment{Name: envName, Production: answer != "no", Vars: map[string]string{}}
+	production := answer != "no"
+	if answer == "" && current.Confirmed {
+		production = current.Production
+	}
+	env := project.Environment{Name: envName, Production: production, Vars: map[string]string{}}
 	var names []string
 	fmt.Fprintln(a.out, "target variables; enter keeps the shown value, - removes it")
 	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {

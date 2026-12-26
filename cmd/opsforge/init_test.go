@@ -173,3 +173,41 @@ func TestTargetNoChange(t *testing.T) {
 		t.Fatal(err, c.requests(), c.out.String())
 	}
 }
+
+func TestTargetProductionValue(t *testing.T) {
+	prod := &project.Environment{Name: "dev", Confirmed: true, Production: true}
+	not := &project.Environment{Name: "dev", Confirmed: true}
+	unconfirmed := &project.Environment{Name: "dev"}
+	for _, x := range []struct {
+		name   string
+		was    *project.Environment
+		answer string
+		want   bool // production afterwards
+		shown  string
+	}{
+		{"new, enter", nil, "", true, "[yes]"},
+		{"new, no", nil, "no", false, "[yes]"},
+		{"new, other", nil, "n", true, "[yes]"},
+		{"unconfirmed, enter", unconfirmed, "", true, "[yes]"},
+		{"confirmed production, enter", prod, "", true, "now yes"},
+		{"confirmed production, no", prod, "no", false, "now yes"},
+		{"confirmed not, enter", not, "", false, "now no"},
+		{"confirmed not, yes", not, "yes", true, "now no"},
+		{"confirmed not, other", not, "nope", true, "now no"},
+	} {
+		c := newCLI(t)
+		if x.was != nil {
+			c.register(*x.was)
+		} else {
+			c.register()
+		}
+		// A profile is added so that every case is a change.
+		c.answers = append([]string{x.answer, "p"}, enters(4)...)
+		if err := c.a.target("demo", "dev"); err != nil {
+			t.Fatal(x.name, err)
+		}
+		if got := c.env("dev").Production; got != x.want || !strings.Contains(c.out.String(), x.shown) {
+			t.Errorf("%s: production=%v\n%s", x.name, got, c.out.String())
+		}
+	}
+}
