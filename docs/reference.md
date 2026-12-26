@@ -66,6 +66,9 @@ Docker is experimental.
 `project_list`, `project_inspect`, `operation_catalog`, `change_validate`,
 `change_propose`, `operation_propose`, `operation_status`, `request_cancel`.
 
+`project_list` marks a project `current` when the server was started inside its
+folder. The assistant asks if none or several are marked.
+
 `operation_status` returns `pending`, `applied`, `closed` or `expired`, and for an
 applied step the stored references (identifiers only). Command output and
 rejection reasons are never returned. At most 16 requests wait at once.

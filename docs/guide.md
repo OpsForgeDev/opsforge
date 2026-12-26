@@ -109,7 +109,7 @@ A request waits 15 minutes. An approval lasts 5.
 |---|---|
 | `something changed since the review` | A file, target or binary changed. Propose again |
 | `project files changed since the plan` | Plan again |
-| `can be changed without root` | See protected mode above |
+| `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` |
 | `audit chain broken` | Nothing runs until you deal with the log. OpsForge does not repair it |

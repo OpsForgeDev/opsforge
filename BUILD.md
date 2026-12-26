@@ -200,6 +200,33 @@ Related gaps, not changed:
   pending. In the `init` loop a rejected environment is not mentioned.
 - `init` asks for the project name once; a bad one ends the command.
 
+## Fixes after the owner's use
+
+- `project_list` marks the project of the folder the MCP server was started in.
+  Verified with a probe server: Claude Code 2.1.352 and Copilot CLI 1.0.129 both
+  start it in the folder the assistant was started in (non-interactive `-p` mode
+  only). **Not tested:** an assistant choosing the project with this build.
+- A diff prints `\ No newline at end of file`. Content lines always have a
+  prefix, so they cannot produce it; a very long line that wraps in the terminal
+  can still look like it.
+- `agent install` updates an unedited file from an earlier version. New versions
+  must be added to `internal/agent/versions.go`; a test fails otherwise.
+- A tool refused in protected mode now comes with where a root-owned copy is, or
+  how to make one. Tested with a stand-in ownership rule, not as root.
+
+## Test run at `54241a7`, 2026-12-26
+
+| Run | Result |
+|---|---|
+| `verify.sh` | passed |
+| `e2e-linux.sh arm64` | passed, 17 of 17 |
+| `e2e-linux.sh amd64` under QEMU | **hung** after 9 of 17; not retried |
+| Docker tests, buildx and classic builder | passed, no image left |
+
+The amd64 hang was at the console step: the console had redrawn and was waiting
+for a key, and `expect` neither matched it nor reached its 60 second timeout. It
+was released with `SIGQUIT`. Blaming QEMU is an inference from that state.
+
 ## Known limits
 
 **Open defect: Docker is not protected by a root-owned `docker`.** `docker` loads
