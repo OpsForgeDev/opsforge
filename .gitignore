@@ -1,0 +1,7 @@
+/bin/
+/dist/
+*.test
+.DS_Store
+opsforge-roadmap.md
+opsforge.md
+opsforge.agent.md

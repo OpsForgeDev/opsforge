@@ -1,0 +1,51 @@
+# Threat model (0.0.1)
+
+## What is protected
+
+The developer's files, infrastructure and credentials, and the meaning of an
+approval: what was shown is what runs.
+
+## Actors
+
+| Actor | Trust |
+|---|---|
+| The developer at their terminal | Trusted |
+| root | Trusted |
+| The assistant (through MCP) | Untrusted. May be prompt-injected |
+| Project files, tool output, MCP input | Untrusted data |
+| A program running as the developer | Partly: it cannot approve, see limits below |
+
+## Threats and controls
+
+| Threat | Control | Requirement |
+|---|---|---|
+| Assistant approves its own request | Signature needs presence (Secure Enclave) or a sudo password; no flag or variable | S1 |
+| Approval reused or applied to something else | Canonical operation digest, nonce, 5 minute expiry | S2 |
+| Change between review and run | Operation rebuilt and compared just before start | S3 |
+| Injection through parameters | Closed catalog, per-parameter validation, argument lists, no shell | S4 |
+| Hostile environment redirects a tool | Allowlisted child environment, confirmed targets | S5 |
+| Production treated as test | Unconfirmed is production | S6 |
+| Unreviewed artifact applied | Reference must match a successful audited step | S7 |
+| Action without a trace | Hash-chained audit; no record, no run | S8 |
+| Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |
+| Signer or key replaced | Root-owned paths checked before use | S10 |
+| Terminal escape sequences hide what is approved | All shown text is escaped, including bidirectional controls | S2 |
+
+## Not protected (known limits)
+
+- Unprotected mode (Homebrew, user folder): a program running as the user can
+  replace OpsForge itself.
+- A fake `sudo` prompt can capture the password.
+- An assistant with its own shell can act outside OpsForge.
+- With `NOPASSWD` sudo, a program running as the user can enroll its own
+  approver key. Linux approval is refused; on macOS `doctor` cannot detect it.
+- The audit chain has no external anchor: someone who can write the file can
+  rewrite the whole chain, or drop its last lines, undetected.
+- Project records are user files. A program running as the user can edit a
+  confirmed target; the value is shown again at every approval.
+- `terraform plan` and `init` run providers, modules and `external` data sources
+  chosen by the configuration. That is why they need approval.
+- A file changed during `terraform plan` and restored is not detected.
+- A tool is hashed just before start; a swap in the gap between hash and exec is
+  not detected.
+- Probing a tool's version runs that binary before the approval.
