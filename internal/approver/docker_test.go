@@ -1,11 +1,14 @@
 package approver
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/OpsForgeDev/opsforge/internal/request"
 )
 
 // Real Docker operations. Runs only when a daemon is named for the test:
@@ -51,6 +54,33 @@ func TestDockerFlow(t *testing.T) {
 		}
 		return m
 	}
+	// S3: an input changed between review and signature. Nothing runs.
+	changedAfterReview := func(name, env string, params map[string]string, change, undo func()) {
+		t.Helper()
+		id := r.op(name, env, params)
+		r.signer.before = change
+		r.stdout.Reset()
+		err := r.a.Approve(id)
+		r.signer.before = nil
+		undo()
+		if !errors.Is(err, ErrChanged) {
+			t.Fatalf("%s: %v\n%s", name, err, r.stdout)
+		}
+		if r.status(id) != request.Failed || r.stdout.Len() != 0 {
+			t.Fatalf("%s ran: %s", name, r.stdout)
+		}
+	}
+	edit := func(name, content string) (func(), func()) {
+		p := filepath.Join(r.root, name)
+		old, readErr := os.ReadFile(p)
+		return func() { os.WriteFile(p, []byte(content), 0o644) }, func() {
+			if readErr != nil {
+				os.Remove(p)
+				return
+			}
+			os.WriteFile(p, old, 0o644)
+		}
+	}
 	refused := func(name string, params map[string]string, want string) {
 		t.Helper()
 		id := r.op(name, "dev", params)
@@ -65,7 +95,20 @@ func TestDockerFlow(t *testing.T) {
 		if !strings.Contains(r.stdout.String(), "services:") {
 			t.Fatal("no compose output")
 		}
+		change, undo := edit("compose.yaml", "services:\n  app:\n    image: alpine:3.24\n    privileged: true\n")
+		changedAfterReview("docker.compose_config", "", map[string]string{"file": "compose.yaml"}, change, undo)
+		change, undo = edit(".env", "A=1\n")
+		changedAfterReview("docker.compose_config", "", map[string]string{"file": "compose.yaml"}, change, undo)
 	}
+	buildParams := map[string]string{"file": "Dockerfile", "tag": tag, "context": "."}
+	change, undo := edit("Dockerfile", "FROM alpine:3.24\nRUN id\n")
+	changedAfterReview("docker.build", "dev", buildParams, change, undo)
+	change, undo = edit("added-to-context", "x")
+	changedAfterReview("docker.build", "dev", buildParams, change, undo)
+	if out, err := docker("image", "inspect", tag); err == nil {
+		t.Fatal("a refused build produced an image", string(out))
+	}
+
 	r.stdout.Reset()
 	build := run("docker.build", "dev", map[string]string{"file": "Dockerfile", "tag": tag, "context": "."})
 	_, image, ok := strings.Cut(r.stdout.String(), "image: ")
@@ -94,6 +137,36 @@ func TestDockerFlow(t *testing.T) {
 	other := strings.Split(image, "@")[0] + "@sha256:" + strings.Repeat("a", 64)
 	refused("docker.run", map[string]string{"image": other}, "no reviewed build")
 	refused("docker.push", map[string]string{"image": tag, "build": strings.Repeat("a", 64)}, "no reviewed build")
+
+	// The image behind the tag changes between review and signature. A second
+	// tag keeps the built image while the first one points elsewhere.
+	keep := tag + "-keep"
+	t.Cleanup(func() { docker("image", "rm", "-f", keep) })
+	if out, err := docker("tag", tag, keep); err != nil {
+		t.Fatal(string(out))
+	}
+	move := func() {
+		if out, err := docker("tag", "alpine:3.24", tag); err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	restore := func() {
+		if out, err := docker("tag", keep, tag); err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	changedAfterReview("docker.push", "dev", map[string]string{"image": tag, "build": build["build"]}, move, restore)
+
+	// The image is pushed only to the confirmed registry.
+	r.target("dev", false, map[string]string{"DOCKER_HOST": host, "REGISTRY": "registry.example.invalid"})
+	refused("docker.push", map[string]string{"image": tag, "build": build["build"]}, "not the confirmed REGISTRY")
+	// Without a confirmed daemon nothing runs.
+	r.target("dev", false, map[string]string{"REGISTRY": registry})
+	refused("docker.run", map[string]string{"image": image}, "confirmed DOCKER_HOST")
+	// On another daemon address the earlier build does not count (S7).
+	r.target("dev", false, map[string]string{"DOCKER_HOST": "unix:///nonexistent.sock", "REGISTRY": registry})
+	refused("docker.run", map[string]string{"image": image}, "no reviewed build")
+	r.target("dev", false, map[string]string{"DOCKER_HOST": host, "REGISTRY": registry})
 
 	r.stdout.Reset()
 	run("docker.run", "dev", map[string]string{"image": image})
