@@ -3,11 +3,10 @@
 # Needs Go; the Linux part needs a running Docker daemon. No network is used by
 # the tests. SKIP_LINUX=1 runs the host checks only and says so.
 #
-# On an arm64 daemon, amd64 runs under Rosetta, never QEMU: under QEMU, Go
-# programs crash at random. It uses the Docker context AMD64_DOCKER_CONTEXT:
-#   colima start opsforge-rosetta --vm-type vz --vz-rosetta --activate=false
+# amd64 runs under Rosetta: see docker-arch.sh.
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/docker-arch.sh
 
 echo "== every source file is in git"
 # A file that exists here but is ignored is missing from every clone.
@@ -34,15 +33,7 @@ fi
 image=${LINUX_IMAGE:-alpine:3.24}
 for arch in arm64 amd64; do
 	echo "== test linux/$arch"
-	context= emulated=0
-	if [ "$arch" = amd64 ] && [ "$(docker version -f '{{.Server.Arch}}')" != amd64 ]; then
-		context=${AMD64_DOCKER_CONTEXT:-colima-opsforge-rosetta} emulated=1
-		docker --context "$context" version >/dev/null 2>&1 || {
-			echo "no Docker daemon at context $context for amd64 under Rosetta:" >&2
-			echo "  colima start opsforge-rosetta --vm-type vz --vz-rosetta --activate=false" >&2
-			exit 1
-		}
-	fi
+	docker_for "$arch"
 	out="bin/test-$arch"
 	rm -rf "$out"
 	mkdir -p "$out"
@@ -51,10 +42,7 @@ for arch in arm64 amd64; do
 		CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -o "$out/$(echo "$rel" | tr / _).test" "./$rel"
 	done
 	docker ${context:+--context "$context"} run --rm --platform "linux/$arch" --network none \
-		--user 1000:1000 -e HOME=/tmp -e EMULATED="$emulated" -v "$PWD:/src:ro" "$image" sh -ec '
-		if [ "$EMULATED" = 1 ] && ! grep -qi rosetta /proc/self/maps; then
-			echo "amd64 is not running under Rosetta in this daemon"; exit 1
-		fi
+		--user 1000:1000 -e HOME=/tmp -e EMULATED="$emulated" -v "$PWD:/src:ro" "$image" sh -ec "$rosetta_check"'
 		for t in /src/bin/test-'"$arch"'/*.test; do
 			name=$(basename "$t" .test)
 			cd "/src/$(echo "$name" | tr _ /)"

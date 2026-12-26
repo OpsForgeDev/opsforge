@@ -1,5 +1,7 @@
 # Runs inside the throwaway container as the test user. Drives the real binaries
 # on a pty.
+# Expect reads a braced argument on one line as a single pattern, which only
+# waits out the timeout. Write such a list with -brace.
 set timeout 60
 set password throwaway-test-only
 
@@ -38,7 +40,7 @@ proc refused {cmd want} {
     if {$rc == 0 || [string first $want $log] < 0} { die "$cmd: expected refusal '$want', got rc=$rc\n$log" }
 }
 
-must "/repo/scripts/install.sh --from /repo/dist"
+must "/repo/scripts/install.sh --from /dist"
 if {[exec stat -c %U /usr/local/libexec/opsforge-signer] ne "root"} { die "signer not root-owned" }
 if {![catch {exec sudo -n true}]} { die "a sudo ticket was left after install" }
 ok "protected install, no sudo ticket left"
@@ -101,19 +103,19 @@ if {![file exists /home/dev/demo/terraform.tfstate]} { die "no state after apply
 # The console: open the project, open the request, approve with "a". No ID typed.
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]
 spawn -noecho opsforge
-expect { "OpsForge projects" {} timeout { die "no console" } }
-sleep 0.3; send "l"; expect { "pending requests" {} timeout { die "no request list" } }
-sleep 0.3; send "l"; expect { "a approve" {} timeout { die "no review" } }
+expect -brace { "OpsForge projects" {} timeout { die "no console" } }
+sleep 0.3; send "l"; expect -brace { "pending requests" {} timeout { die "no request list" } }
+sleep 0.3; send "l"; expect -brace { "a approve" {} timeout { die "no review" } }
 sleep 0.3; send "a"
-expect { "leaves it pending: " {} timeout { die "no approver from console" } }
+expect -brace { "leaves it pending: " {} timeout { die "no approver from console" } }
 sleep 0.3; send "a\r"
-expect { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }
+expect -brace { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }
 send "$password\r"
-expect { "Type yes to sign: " {} timeout { die "no signer prompt" } }
+expect -brace { "Type yes to sign: " {} timeout { die "no signer prompt" } }
 sleep 0.3; send "yes\r"
-expect { "press enter to return" {} timeout { die "no return" } }
+expect -brace { "press enter to return" {} timeout { die "no return" } }
 sleep 0.3; send "\r"
-expect { "OpsForge projects" {} timeout { die "console did not come back" } }
+expect -brace { "OpsForge projects" {} timeout { die "console did not come back" } }
 sleep 0.3; send "q"; expect eof
 if {[status $id] ne "applied"} { die "console approval" }
 ok "console flow without typing an ID"
@@ -135,14 +137,14 @@ ok "S10: a signer others can replace is refused"
 
 # Cached sudo credentials must not count.
 spawn -noecho sh -c "sudo -v && opsforge approve $id"
-expect -re {password for dev: ?}; send "$password\r"
-expect "leaves it pending: "; sleep 0.3; send "a\r"
+expect -brace { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }; send "$password\r"
+expect -brace { "leaves it pending: " {} timeout { die "no approver" } }; sleep 0.3; send "a\r"
 expect {
     -re {password for dev: ?} {}
     "Type yes to sign: " { die "signed with cached credentials" }
     timeout { die "no prompt" }
 }
-send "$password\r"; expect "Type yes to sign: "; sleep 0.3; send "no\r"; expect eof
+send "$password\r"; expect -brace { "Type yes to sign: " {} timeout { die "no signer prompt" } }; sleep 0.3; send "no\r"; expect eof
 if {[status $id] ne "pending"} { die "answering no changed the request" }
 ok "sudo asks again each time; answering no does not sign"
 close $server
