@@ -185,6 +185,17 @@ Related gaps, not changed:
   pending. In the `init` loop a rejected environment is not mentioned.
 - `init` asks for the project name once; a bad one ends the command.
 
+## Known limits
+
+**The "nothing to change" refusal is a content check.** `change_propose` tells a
+caller whether its content equals a file, with no review and nothing recorded: a
+matching guess leaves no request and no audit entry. A wrong guess leaves a
+pending request, which the caller can cancel. It applies only to paths that
+`change_propose` may write (not `.git`, `.terraform`, state files, links or
+anything outside the project). Those paths include `.env`, `*.tfvars` and keys
+in the project, so an assistant that may not read such a file could confirm a
+short secret by guessing.
+
 ## Security requirements
 
 | # | Tests | Not covered |

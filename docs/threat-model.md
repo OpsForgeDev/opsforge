@@ -33,9 +33,14 @@ approval: what was shown is what runs.
 
 ## Not protected (known limits)
 
-- Refusing an identical change set tells the proposer that a file holds exactly
-  the content it sent, without any review. An assistant that may not read a file
-  could confirm a guess this way, which matters for a short secret.
+- **The "nothing to change" refusal is a content check.** `change_propose` tells a
+  caller whether its content equals a file, with no review and nothing recorded: a
+  matching guess leaves no request and no audit entry. A wrong guess leaves a
+  pending request, which the caller can cancel. It applies only to paths that
+  `change_propose` may write (not `.git`, `.terraform`, state files, links or
+  anything outside the project). Those paths include `.env`, `*.tfvars` and keys
+  in the project, so an assistant that may not read such a file could confirm a
+  short secret by guessing.
 
 - Unprotected mode (Homebrew, user folder): a program running as the user can
   replace OpsForge itself.
