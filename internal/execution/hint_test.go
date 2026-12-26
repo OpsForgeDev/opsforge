@@ -57,3 +57,24 @@ func TestAdviceQuotesOrdinaryPaths(t *testing.T) {
 		t.Fatalf("%q %v from %s", out, err, command)
 	}
 }
+
+// A PATH entry is printed as the folder that was checked, not as written: a
+// quote hidden before "/.." disappears from the joined path but not from the
+// entry.
+func TestAdviceUncleanedPathEntry(t *testing.T) {
+	base := t.TempDir()
+	good := filepath.Join(base, "good")
+	marker := filepath.Join(base, "injected")
+	os.MkdirAll(good, 0o755)
+	os.WriteFile(filepath.Join(good, "docker"), []byte("x"), 0o755)
+	entry := good + "/x'; touch " + marker + "; '/.."
+	msg := operation.Escape(HowToProtect("docker", "/elsewhere/docker", entry, func(string) error { return nil }))
+	_, command, ok := strings.Cut(msg, "try again: ")
+	if !ok {
+		t.Fatal(msg)
+	}
+	out, _ := exec.Command("/bin/sh", "-c", "PATH=/nowhere; "+command+`; printf %s "$PATH"`).Output()
+	if _, err := os.Stat(marker); err == nil || string(out) != good+":/nowhere" {
+		t.Fatalf("%q from %s", out, command)
+	}
+}

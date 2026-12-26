@@ -3,6 +3,7 @@ package execution
 import (
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // toolsDir is where the advice puts a root-owned copy: its own folder, so that
@@ -18,6 +19,8 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 		if real, err := Find(name, dir); err != nil || real == refused || check(p) != nil {
 			continue
 		}
+		// The folder that was checked, not the entry as written.
+		dir = filepath.Dir(p)
 		if !plain.MatchString(p) {
 			return "A root-owned copy is later on PATH, at " + p + ". Its path is unusual, so no command is printed: if it is the one you want, put its folder first on PATH yourself."
 		}
@@ -39,5 +42,6 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 // without a command.
 var plain = regexp.MustCompile(`^/[A-Za-z0-9_@%+=:,./ -]*$`)
 
-// shellQuote makes one shell word of a plain path, which holds no quote.
-func shellQuote(s string) string { return "'" + s + "'" }
+// shellQuote makes one shell word of s. Plain paths hold no quote; the
+// replacement keeps this safe on its own.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
