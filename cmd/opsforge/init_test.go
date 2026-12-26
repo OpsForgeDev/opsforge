@@ -138,3 +138,21 @@ func TestInitRegisteredFolder(t *testing.T) {
 		t.Fatal("asked to register again", c.out.String())
 	}
 }
+
+func TestInitListsEnvironmentsAndAsksBeforeEditing(t *testing.T) {
+	c := newCLI(t)
+	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{}},
+		project.Environment{Name: "live", Confirmed: true, Production: true, Vars: map[string]string{}})
+	c.answers = []string{"dev", "", ""} // pick an existing one, do not confirm the edit, finish
+	if err := c.a.init(); err != nil {
+		t.Fatal(err, c.out.String())
+	}
+	c.has("dev  not production", "live  PRODUCTION", "enter to finish", "dev is already set", "edit")
+	if c.requests() != 0 || len(c.answers) != 0 {
+		t.Fatal("an existing environment was edited without being asked", c.requests(), c.answers)
+	}
+	c.answers = append(append([]string{"dev", "edit", "yes"}, enters(5)...), "")
+	if err := c.a.init(); err != nil || !c.env("dev").Production {
+		t.Fatal(err, c.out.String())
+	}
+}

@@ -356,15 +356,47 @@ func (a *app) init() error {
 	} else {
 		fmt.Fprintf(a.out, "this folder is already registered as %s\n", name)
 	}
+	return a.environments(name)
+}
+
+// environments adds environments until the person presses enter. One that is
+// already set is changed only on request.
+func (a *app) environments(projectName string) error {
 	for {
-		env, err := a.ask("add an environment (name, or enter to finish): ")
+		p, err := a.in.Projects.ByName(projectName)
+		if err != nil {
+			return err
+		}
+		if len(p.Environments) > 0 {
+			fmt.Fprintln(a.out, "environments already set:")
+			for _, e := range p.Environments {
+				fmt.Fprintf(a.out, "  %s  %s\n", operation.Escape(e.Name), mark(e))
+			}
+		}
+		env, err := a.ask("environment to add (name, or enter to finish): ")
 		if err != nil || env == "" {
 			return err
 		}
-		if err := a.target(name, env); err != nil {
+		if _, set := p.Env(env); set {
+			answer, err := a.ask(env + " is already set. Type edit to change it [no]: ")
+			if err != nil {
+				return err
+			}
+			if answer != "edit" {
+				continue
+			}
+		}
+		if err := a.target(projectName, env); err != nil {
 			return err
 		}
 	}
+}
+
+func mark(e project.Environment) string {
+	if e.IsProduction() {
+		return "PRODUCTION"
+	}
+	return "not production"
 }
 
 // registered is the name of the project whose root is this folder, or "".
@@ -453,11 +485,7 @@ func (a *app) projects() error {
 	for _, p := range list {
 		fmt.Printf("%s  %s\n", p.Name, operation.Escape(p.Root))
 		for _, e := range p.Environments {
-			mark := "not production"
-			if e.IsProduction() {
-				mark = "PRODUCTION"
-			}
-			fmt.Printf("  %s  %s", e.Name, mark)
+			fmt.Printf("  %s  %s", e.Name, mark(e))
 			for n, v := range e.Vars {
 				fmt.Printf("  %s=%s", n, operation.Escape(v))
 			}
