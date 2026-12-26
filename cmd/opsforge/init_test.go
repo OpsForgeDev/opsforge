@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -236,4 +237,25 @@ func TestEachAnswerIsCheckedWhenTyped(t *testing.T) {
 		t.Fatal(err, c.out.String())
 	}
 	c.has("saved value", "- removes it")
+}
+
+func TestInitReportsUnsettledRegistration(t *testing.T) {
+	for verdict, state := range map[string]string{"leave": "pending", "reject": "rejected"} {
+		c := newCLI(t)
+		c.verdict, c.answers = verdict, []string{""}
+		err := c.a.init()
+		all, _ := c.a.in.Requests.List()
+		if err == nil || len(all) != 1 || !strings.Contains(err.Error(), all[0].ID) || !strings.Contains(err.Error(), state) {
+			t.Fatal(verdict, err)
+		}
+	}
+	// An approval that fails still names the request.
+	c := newCLI(t)
+	c.answers = []string{""}
+	c.a.decide = func(string) error { return errors.New("no approver is enrolled") }
+	err := c.a.init()
+	all, _ := c.a.in.Requests.List()
+	if err == nil || !strings.Contains(err.Error(), all[0].ID) || !strings.Contains(err.Error(), "no approver is enrolled") {
+		t.Fatal(err)
+	}
 }

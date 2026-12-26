@@ -27,6 +27,7 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/mcp"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/internal/project"
+	"github.com/OpsForgeDev/opsforge/internal/request"
 	"github.com/OpsForgeDev/opsforge/internal/signing"
 	"github.com/OpsForgeDev/opsforge/internal/state"
 	"github.com/OpsForgeDev/opsforge/internal/trust"
@@ -351,7 +352,7 @@ func (a *app) init() error {
 		return err
 	}
 	if name == "" {
-		if name, err = a.register(cwd); err != nil || name == "" {
+		if name, err = a.register(cwd); err != nil {
 			return err
 		}
 	} else {
@@ -437,11 +438,23 @@ func (a *app) register(cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := a.decide(id); err != nil {
-		return "", err
+	failed := a.decide(id)
+	r, err := a.in.Requests.Get(id)
+	if err != nil {
+		return "", errors.Join(failed, err)
 	}
-	if _, err := a.in.Projects.ByName(name); err != nil {
-		return "", nil // not approved
+	if r.Status != request.Applied {
+		msg := fmt.Sprintf("the project is not registered: request %s is %s", id, r.Status)
+		if r.Status == request.Pending {
+			msg += " (review it with: opsforge approve " + id + ")"
+		}
+		if failed != nil {
+			return "", fmt.Errorf("%s: %w", msg, failed)
+		}
+		return "", errors.New(msg)
+	}
+	if failed != nil {
+		return "", failed
 	}
 	return name, nil
 }
