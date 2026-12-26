@@ -1,6 +1,11 @@
 # Build state
 
-Updated 2026-12-26. Nothing has been pushed, published or changed on GitHub.
+Updated 2026-12-26. `origin` is the private repository `OpsForgeDev/opsforge`.
+The owner rewrote history to fix the commit author and set it up. Commits made
+after that are **local only**: they are pushed only when the owner asks.
+
+**`origin/main` at `fc09287` does not build.** `.gitignore` also excluded the
+embedded agent files in `internal/agent/files`. Fixed locally in `7db225e`.
 
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
@@ -10,14 +15,14 @@ run by the owner.
 
 | Step | State | What is missing |
 |---|---|---|
-| M0 Foundation | Exit test passes | Board and GitHub items: prepared below, waiting |
+| M0 Foundation | Exit test passes, see the emulator note | Board and issues |
 | M1 Engine core | **Done** | |
 | M2 Approval | Waiting | Touch ID on macOS has never run |
 | M3 File changes and MCP | Waiting | No real assistant has proposed anything |
 | M4 Console | Waiting | Passed on Linux; not run by a person on macOS |
-| M5 Install and agent | Waiting | No clean macOS install; neither assistant has listed the agent |
-| M6 Terraform | Waiting | Passes on Linux arm64; macOS approval with Touch ID not run |
-| M7 Docker and release | **Not done** | Docker untested; docs not written; nothing published |
+| M5 Install and agent | Waiting | No clean macOS install; agent not listed by a person |
+| M6 Terraform | Waiting | Passes on Linux; macOS approval with Touch ID not run |
+| M7 Docker and release | Waiting | Docker and docs done; nothing published |
 
 ## Where M6 (Terraform) stands
 
@@ -27,7 +32,7 @@ Exit test: "Real plan and apply approved on macOS and Linux."
 |---|---|
 | Linux arm64 | **Passed** in a throwaway container: protected install, real `sudo` password, root-owned signer, terraform 1.17.3, init, validate, plan, show plan, apply, each approved |
 | macOS arm64 | init to apply ran with the real terraform 1.17.3, but the signature came from a **test key**, not Touch ID. The exit test is **not** met |
-| Linux amd64 | The Terraform flow has **not** run |
+| Linux amd64 (emulated) | **Passed**, same flow as arm64 |
 
 Limits of what ran: the only resource was the built-in `terraform_data` (with a
 `local-exec` provisioner on macOS). No provider was downloaded, no remote state
@@ -55,9 +60,7 @@ Exit test: S4, S8 and tamper tests pass; an unapproved operation never runs.
 - Built: operation and digest, catalog, policy, project registry, audit log,
   request states, change sets, state directory.
 - Tested: unit tests on all three platforms.
-- Not tested directly: `internal/state`, `internal/request` and
-  `internal/project` have no tests of their own; they are covered through the
-  approver, intake and MCP tests.
+- `internal/state`, `internal/request` and `internal/project` have direct tests.
 
 ### M2 Approval
 
@@ -65,7 +68,7 @@ Exit test: S1, S2, S10 pass on both systems.
 
 - Built: approval records, approvers file, Linux signer, Swift Secure Enclave
   helper, approver.
-- Tested on Linux arm64 (end to end): enroll, sign through `sudo -k`, refusal
+- Tested on Linux arm64 and amd64 (end to end): enroll, sign through `sudo -k`, refusal
   with `NOPASSWD`, refusal of a world-writable signer, cached `sudo` credentials
   ignored, no approval without a terminal, user cannot read the key.
 - Tested on macOS: the helper compiles; it created a Secure Enclave key once.
@@ -97,10 +100,12 @@ Exit test: after a clean install both assistants list the agent.
 
 - Built: `scripts/install.sh`, Homebrew formula template, `scripts/release.sh`,
   `opsforge agent install|remove`, `doctor`.
-- Tested: protected install and uninstall on Linux (no assistants present);
-  agent install and remove against a fake CLI.
+- Tested: protected install and uninstall on Linux (no assistants present).
+  In a temporary home on this Mac: `agent install` twice, `doctor`, `agent
+  remove` against the real `claude` 2.1.352 and `copilot` 1.0.129; Claude Code
+  reported the MCP entry connected.
 - **Not tested:** `install.sh` on macOS, `--user` mode, download from a release,
-  the Homebrew formula, `agent install` against the real `claude` and `copilot`.
+  the Homebrew formula, the agent appearing inside a running assistant.
 
 ### M6 Terraform
 
@@ -112,11 +117,22 @@ Exit test: release published from the public `opsforge` repository.
 
 - Built: compose config, build, run and push operations; release script; licence
   and secret scan.
-- Tested: parameter refusals and argument templates; the scan.
-- **Not tested at all:** any Docker operation against a daemon, the buildx
-  builder check, image records, push.
-- **Not written:** user documentation.
+- Tested against the `opsforge-lab` daemon (Docker 29.5.2, containerd image
+  store), with the buildx plugin and with the classic builder: compose config,
+  build, run, push to a throwaway local registry; refusals; inputs changed after
+  review; unreviewed images; S7. Test images and containers were removed. The
+  signature came from a test key.
+- **Not tested:** the classic (non-containerd) image store, a remote daemon, a
+  registry with login, approval of a Docker operation with a real signer.
+- Written: `README.md`, `docs/guide.md`, `docs/reference.md`.
 - Not done: publication (needs you).
+
+Command:
+
+    docker run -d --rm -p 127.0.0.1:5055:5000 registry:3
+    OPSFORGE_TEST_DOCKER_HOST=unix://... OPSFORGE_TEST_REGISTRY=localhost:5055 \
+    OPSFORGE_TEST_PLUGINS=/opt/homebrew/lib/docker/cli-plugins \
+    go test -run Docker -v ./internal/approver
 
 ## Security requirements
 
@@ -128,46 +144,61 @@ Exit test: release published from the public `opsforge` repository.
 | S4 | `TestS4Refusals`, `TestS4Argv`, `TestS4LocalContext` | |
 | S5 | `TestS5Environment`, `TestS5S6Target` | |
 | S6 | `TestS6UnconfirmedIsProduction`, `TestS5S6Target` | |
-| S7 | `TestTerraformFlow` (apply) | Docker run and push |
+| S7 | `TestTerraformFlow` (apply), `TestDockerFlow` (run, push) | |
 | S8 | `TestS8Concurrent`, `TestS8Tamper`, `TestUnapprovedNeverRuns/broken_audit`, `TestUnrecordedOutcomeIsUnknown` | |
 | S9 | `TestS9AuditHasNoSecrets`, `TestS9NoValuesToAssistant`, `TestS9SummaryHasNoValues` | |
 | S10 | `TestS10Check`, `TestSigner`, Linux run | |
 
-## Open findings (not fixed)
+## Review findings
 
-From the automated commit review, in this order of work:
+The four open findings are fixed, each with a test (`Finding` in the name) that
+fails on the code before the fix: duplicate JSON key, skipped directories,
+assistant taken from a project folder, Unicode spellings of refused names. The
+fixes were written before these tests; the failure was shown afterwards against
+`df29483`, the commit before the first of the fixes.
 
-1. A `.tf.json` file with a duplicated key can hide a provisioner from the warning.
-2. The provisioner scan skips some directories Terraform could load files from.
-3. `doctor` and `agent install` start `claude` and `copilot` from an unfiltered `PATH`.
-4. Refused names (`.git`, state files) are compared with `ToLower`, which misses
-   some Unicode spellings that a case-insensitive filesystem treats as equal.
+A later review found that a link named like configuration, inside the provider
+cache, could be left out of the scan. Fixed in `810aee2`.
 
-Also open: `internal_agent` failed once under emulated amd64. It did not recur in
-100 isolated runs or 3 full runs, and the output of that failure was not kept.
+## Open: segfaults under emulated amd64
+
+A test binary sometimes dies with `Segmentation fault` before any test starts.
+Reproduced: the old `internal_agent` test 3 times in 300 runs, the current one 0
+in 300; the whole amd64 suite failed 4 times in 40 runs, each time a different
+package. A Go program that only prints a line died 19 times in 3000 under
+`qemu-x86_64` 7.0.0, and 0 times in 3000 as native arm64. So the fault is in the
+emulation, not in OpsForge. The output of the first `internal_agent` failure was
+not kept, so that it was the same fault is an inference.
+
+Effect: `verify.sh` can fail on linux/amd64 for no reason. Rerun it; a real
+failure prints test output. The script does not retry by itself. The fix is to
+run amd64 on real hardware (CI) or a newer emulator.
 
 ## Your checks, in order
 
 Run from the repository folder. Stop at the first failure.
 
-1. **Git identity.** Commits are authored as the placeholder `_username_`.
-
-       git config user.name "Your Name"
-       git config user.email "you@example.com"
-       git rebase -r --root --exec 'git commit --amend --no-edit --reset-author'
-
-2. **Old approvers file.** `/etc/opsforge/approvers` already exists in a format
+1. **Old approvers file.** `/etc/opsforge/approvers` already exists in a format
    OpsForge does not read, so enrolling is refused until it is moved.
 
-       sudo mv /etc/opsforge/approvers /etc/opsforge/approvers.old
+       sudo mv -n /etc/opsforge/approvers /etc/opsforge/approvers.old
 
-3. **Install (M5).** Protected install, plus a root-owned copy of terraform.
-   `install.sh` also adds the agent to your Claude Code and Copilot settings.
+2. **Install (M5).** Protected install. `install.sh` also adds the agent to your
+   Claude Code and Copilot settings.
 
        sh scripts/release.sh
        sh scripts/install.sh --from dist
+
+3. **Terraform copy.** Look first; do not overwrite what is there.
+
+       ls -l /usr/local/bin/terraform
+
+   On 2026-12-26 it existed: root-owned, 1.17.3, darwin_arm64. Keep it. Only if
+   it is missing:
+
        sudo install -o 0 -g 0 -m 755 "$(realpath /opt/homebrew/bin/terraform)" /usr/local/bin/terraform
-       export PATH=/usr/local/bin:$PATH
+
+   Then `export PATH=/usr/local/bin:$PATH`.
 
 4. **Touch ID (M2).**
 
@@ -175,48 +206,50 @@ Run from the repository folder. Stop at the first failure.
        opsforge approver enroll <id printed by create>
        opsforge doctor
 
-5. **Both assistants list the agent (M5).**
+5. **Both assistants have the agent (M5).**
 
-       claude mcp get opsforge
-       claude agents --help   # then check /agents inside claude
-       copilot mcp get opsforge
+       claude --agent opsforge
+       copilot --agent opsforge
 
 6. **Real assistant, console and Terraform (M3, M4, M6).**
 
        mkdir -p ~/opsforge-check && cd ~/opsforge-check
-       opsforge init          # environment dev, answer "no" to production
-       claude                 # "Use the opsforge agent: add a terraform_data resource in main.tf"
-       opsforge               # open the project, review, press a, use Touch ID
+       opsforge init                # environment dev, answer "no" to production
+       claude --agent opsforge      # "add a terraform_data resource in main.tf"
+       opsforge                     # open the project, review, press a, use Touch ID
 
    Then ask the agent for init, validate, plan, show plan and apply, approving
-   each in `opsforge`. Also check: cancel the Touch ID prompt once and confirm
-   nothing runs. End with `opsforge audit verify`. Repeat the proposal with
-   `copilot`.
+   each in `opsforge`. Cancel the Touch ID prompt once and confirm nothing runs.
+   End with `opsforge audit verify`. Repeat the proposal with
+   `copilot --agent opsforge`.
 
 7. **Docker (M7).** The CLI does not see Homebrew's compose and buildx plugins.
    Add to `~/.docker/config.json`:
 
        "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
 
-   Set `DOCKER_HOST` for an environment with
-   `opsforge project target <project> dev` to
-   `unix://$HOME/.colima/opsforge-lab/docker.sock` (type the path in full).
+   Set `DOCKER_HOST` with `opsforge project target <project> dev` to
+   `unix:///Users/<you>/.colima/opsforge-lab/docker.sock`. Protected mode also
+   needs a root-owned `docker`; check `ls -l /usr/local/bin/docker` first.
 
 8. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
-   Pro pricing) and the two agent source files go into the repository; they are
-   not committed.
+   Pro pricing) and the two agent source files at the root go into the
+   repository; they are not committed. The embedded copies of the agent files
+   are.
 
 ## Board and GitHub items (M0, waiting for your approval)
 
-None of these has been done.
+None of these has been done by me.
 
-1. Create the private repository `OpsForgeDev/opsforge-next`; add it as remote.
-2. Create a board with columns To do, In progress, Waiting for owner, Done.
-3. Create one issue for each step M0 to M7, with its exit test.
-4. Create one issue for each open finding above.
-5. Protect `main`: pull requests only.
-6. At M7: move to the public `opsforge` repository, enable immutable releases,
+1. Create a board with columns To do, In progress, Waiting for owner, Done.
+2. Create one issue for each step M0 to M7, with its exit test, and one for the
+   emulator segfaults. The rules want an issue before each change; the work so
+   far has none.
+3. At M7: make the repository public, enable immutable releases, protect `main`,
    publish 0.0.1 with the archives and `SHA256SUMS`, then the Homebrew tap.
+
+Branch protection is not listed for now: the organization is on the free plan and
+GitHub refuses it for a private repository.
 
 ## Commands
 
@@ -226,5 +259,4 @@ None of these has been done.
 
 ## Next step
 
-Fix the four open findings, then test the Docker operations against the local
-daemon, then write the user documentation.
+The owner checks above. Then push when asked, and publication.

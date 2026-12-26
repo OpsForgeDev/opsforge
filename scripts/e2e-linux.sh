@@ -1,11 +1,19 @@
 #!/bin/sh
 # End to end on a throwaway Linux container: install, enroll, init, MCP, approve
-# through sudo, real terraform, console. Builds a test image (needs network once).
+# through sudo, real terraform, console. Builds a test image (needs network). The other
+# architecture needs docker buildx.
 #   sh scripts/e2e-linux.sh [arm64|amd64]
 set -eu
 cd "$(dirname "$0")/.."
 arch=${1:-arm64}
 case $arch in arm64 | amd64) ;; *) echo "arm64 or amd64"; exit 2 ;; esac
+# Without buildx the classic builder cannot assemble an image for another
+# architecture from two stages. Say so before spending minutes.
+native=$(docker version -f '{{.Server.Arch}}')
+if [ "$arch" != "$native" ] && ! docker buildx version >/dev/null 2>&1; then
+	echo "$arch on a $native daemon needs the docker buildx plugin (cliPluginsExtraDirs in the Docker config)" >&2
+	exit 1
+fi
 PLATFORMS=linux/$arch sh scripts/release.sh >/dev/null
 docker build -q --pull --platform "linux/$arch" -t "opsforge-e2e:$arch" scripts/e2e >/dev/null
 docker run --rm --platform "linux/$arch" --network none -h e2e --add-host e2e:127.0.0.1 -v "$PWD:/repo:ro" "opsforge-e2e:$arch" \

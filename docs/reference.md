@@ -2,6 +2,8 @@
 
 ## Commands
 
+`BUILD.md` says which of these have been run end to end.
+
 | Command | Does |
 |---|---|
 | `opsforge` | Console: projects, requests, review, approve, reject, history |
