@@ -253,16 +253,29 @@ func Tree(rootDir, rel string, skip func(path string, dir bool) bool) (string, i
 	return hex.EncodeToString(h.Sum(nil)), files, nil
 }
 
-// TerraformSkip leaves out version control, provider binaries (Terraform checks
-// them against the lock file) and state, which apply itself changes.
+// TerraformSkip leaves out only what Terraform and git themselves write, matched
+// by whole path components: the repository's .git (and those inside fetched
+// modules), provider binaries (checked against the lock file) and state, which
+// apply changes. Anything else a configuration could read is bound.
 func TerraformSkip(p string, dir bool) bool {
-	base := filepath.Base(p)
+	parts := strings.Split(p, "/")
+	n := len(parts)
+	base := parts[n-1]
 	if dir {
-		return base == ".git" || strings.HasSuffix(p, ".terraform/providers")
+		return p == ".git" ||
+			base == ".git" && strings.Contains("/"+p, "/.terraform/modules/") ||
+			base == "providers" && n > 1 && parts[n-2] == ".terraform"
 	}
-	if p == ".terraform/terraform.tfstate" || strings.HasSuffix(p, "/.terraform/terraform.tfstate") {
-		return false // the backend configuration: where state lives
+	// .terraform/terraform.tfstate is the backend configuration: it says where
+	// state lives, so it is bound.
+	if n > 1 && parts[n-2] == ".terraform" {
+		return false
 	}
-	return strings.HasSuffix(base, ".tfstate") || strings.HasSuffix(base, ".tfstate.backup") ||
-		base == ".terraform.tfstate.lock.info" || base == ".DS_Store"
+	switch base {
+	case "terraform.tfstate", "terraform.tfstate.backup", ".terraform.tfstate.lock.info", ".DS_Store":
+		return true
+	}
+	// Workspace state: terraform.tfstate.d/<workspace>/terraform.tfstate is
+	// covered by the names above.
+	return false
 }

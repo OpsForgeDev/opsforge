@@ -60,10 +60,14 @@ func TestTree(t *testing.T) {
 	write("terraform.tfstate", "s")
 	write(".terraform/providers/x/p", "bin")
 	write(".git/index", "g")
+	write("mod/.terraform/providers/x", "bin")
+	write("terraform.tfstate.d/dev/terraform.tfstate", "s")
+	write(".terraform/modules/m/.git/index", "g")
 	if digest() != base {
 		t.Fatal("state or provider binaries changed the digest")
 	}
-	for _, p := range []string{"modules/m/x.tf", ".terraform/modules/m/y.tf", ".terraform/terraform.tfstate", "a.auto.tfvars"} {
+	for _, p := range []string{"modules/m/x.tf", ".terraform/modules/m/y.tf", ".terraform/terraform.tfstate", "a.auto.tfvars",
+		"x.terraform/providers/p.tf", "vendor/.git/y.tf", "data.tfstate", "a.tfstate.backup"} {
 		before := digest()
 		write(p, "z")
 		if digest() == before {
@@ -87,10 +91,23 @@ func TestS9SummaryHasNoValues(t *testing.T) {
 	if err != nil || s.Counts != (Counts{Create: 1, Replace: 1}) || len(s.Changes) != 2 || strings.Contains(s.String(), "hunter2") {
 		t.Fatal(s, err)
 	}
-	for _, bad := range []string{`{"format_version":"2.0"}`, `{"format_version":"1.2","errored":true}`,
+	for _, bad := range []string{`{"format_version":"2.0"}`,
+		`{"format_version":"1.2","action_invocations":[{"x":1}]}`,
+		`{"format_version":"1.2","deferred_changes":[{}]}`,
+		`{"format_version":"1.2","something_new":[1]}`, `{"format_version":"1.2","errored":true}`,
 		`{"format_version":"1.2","resource_changes":[{"address":"a","change":{"actions":["zap"]}}]}`} {
 		if _, err := Summarize([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+// A provisioner runs commands at apply: the reviewer must see it.
+func TestSummaryShowsProvisioners(t *testing.T) {
+	s, err := Summarize([]byte(`{"format_version":"1.2","configuration":{"root_module":{"resources":[
+	{"address":"x.a","provisioners":[{"type":"local-exec"}]}],
+	"module_calls":{"m":{"module":{"resources":[{"address":"y.b","provisioners":[{"type":"remote-exec"}]}]}}}}}}`))
+	if err != nil || !slices.Equal(s.Provisioners, []string{"module.m.y.b provisioner remote-exec", "x.a provisioner local-exec"}) {
+		t.Fatal(s, err)
 	}
 }

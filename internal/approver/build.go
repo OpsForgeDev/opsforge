@@ -368,6 +368,9 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 		c := sum.Summary.Counts
 		op.Reviewed = []operation.KV{{Name: "plan", Value: v("plan")}, {Name: "summary", Value: v("summary")},
 			{Name: "changes", Value: fmt.Sprintf("create %d, update %d, delete %d, replace %d", c.Create, c.Update, c.Delete, c.Replace)}}
+		if n := len(sum.Summary.Provisioners); n > 0 {
+			op.Warnings = append(op.Warnings, fmt.Sprintf("apply runs commands: %d provisioner(s)", n))
+		}
 		if c.Delete+c.Replace > 0 {
 			op.Warnings = append(op.Warnings, fmt.Sprintf("this plan DELETES %d and REPLACES %d resources", c.Delete, c.Replace))
 		}
