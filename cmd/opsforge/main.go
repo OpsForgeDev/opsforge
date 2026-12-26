@@ -68,6 +68,13 @@ type app struct {
 	self      string
 	home      string
 	protected bool
+
+	// The person at the terminal. Set in setup and replaced only by tests:
+	// no flag or variable reaches them.
+	out      io.Writer
+	ask      func(question string) (string, error)
+	terminal func() error
+	decide   func(id string) error
 }
 
 // setup locates OpsForge itself and opens the state directory.
@@ -91,7 +98,10 @@ func setup() (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil}, nil
+	a := &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil,
+		out: os.Stdout, ask: ask, terminal: needTerminal}
+	a.decide = a.approve
+	return a, nil
 }
 
 func run(args []string) error {
@@ -322,12 +332,12 @@ func (a *app) approver(args []string) error {
 
 func (a *app) warnOverrides(root string) {
 	for _, w := range agent.Overrides(root) {
-		fmt.Println("WARNING:", w)
+		fmt.Fprintln(a.out, "WARNING:", w)
 	}
 }
 
 func (a *app) init() error {
-	if err := needTerminal(); err != nil {
+	if err := a.terminal(); err != nil {
 		return err
 	}
 	cwd, err := os.Getwd()
@@ -336,7 +346,7 @@ func (a *app) init() error {
 	}
 	a.warnOverrides(cwd)
 	def := strings.ToLower(filepath.Base(cwd))
-	name, err := ask(fmt.Sprintf("project name [%s]: ", operation.Escape(def)))
+	name, err := a.ask(fmt.Sprintf("project name [%s]: ", operation.Escape(def)))
 	if err != nil {
 		return err
 	}
@@ -347,14 +357,14 @@ func (a *app) init() error {
 	if err != nil {
 		return err
 	}
-	if err := a.approve(id); err != nil {
+	if err := a.decide(id); err != nil {
 		return err
 	}
 	if _, err := a.in.Projects.ByName(name); err != nil {
 		return nil // not approved
 	}
 	for {
-		env, err := ask("add an environment (name, or enter to finish): ")
+		env, err := a.ask("add an environment (name, or enter to finish): ")
 		if err != nil || env == "" {
 			return err
 		}
@@ -365,7 +375,7 @@ func (a *app) init() error {
 }
 
 func (a *app) target(projectName, envName string) error {
-	if err := needTerminal(); err != nil {
+	if err := a.terminal(); err != nil {
 		return err
 	}
 	p, err := a.in.Projects.ByName(projectName)
@@ -373,15 +383,15 @@ func (a *app) target(projectName, envName string) error {
 		return fmt.Errorf("unknown project %s", projectName)
 	}
 	current, _ := p.Env(envName)
-	answer, err := ask("is this a production target? Type no to mark it as not production [yes]: ")
+	answer, err := a.ask("is this a production target? Type no to mark it as not production [yes]: ")
 	if err != nil {
 		return err
 	}
 	env := project.Environment{Name: envName, Production: answer != "no", Vars: map[string]string{}}
 	var names []string
-	fmt.Println("target variables; enter keeps the shown value, - removes it")
+	fmt.Fprintln(a.out, "target variables; enter keeps the shown value, - removes it")
 	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
-		v, err := ask(fmt.Sprintf("  %s [%s]: ", n, operation.Escape(current.Vars[n])))
+		v, err := a.ask(fmt.Sprintf("  %s [%s]: ", n, operation.Escape(current.Vars[n])))
 		if err != nil {
 			return err
 		}
@@ -397,7 +407,7 @@ func (a *app) target(projectName, envName string) error {
 	if err != nil {
 		return err
 	}
-	return a.approve(id)
+	return a.decide(id)
 }
 
 func (a *app) projects() error {
