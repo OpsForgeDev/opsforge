@@ -5,6 +5,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+echo "== every source file is in git"
+# A file that exists here but is ignored is missing from every clone.
+ignored=$(git ls-files --others --ignored --exclude-standard -- cmd internal sdk helper scripts docs)
+[ -z "$ignored" ] || { echo "ignored source files:"; echo "$ignored"; exit 1; }
+
 echo "== format"
 out=$(gofmt -l cmd internal sdk 2>/dev/null || true)
 [ -z "$out" ] || { echo "not gofmt clean: $out"; exit 1; }
