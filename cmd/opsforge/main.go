@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -469,6 +470,10 @@ func (a *app) target(projectName, envName string) error {
 			env.Vars[n] = v
 			names = append(names, n)
 		}
+	}
+	if current.Confirmed && current.Production == env.Production && maps.Equal(current.Vars, env.Vars) {
+		fmt.Fprintf(a.out, "no change to %s: no request created\n", env.Name)
+		return nil
 	}
 	id, err := a.in.ProposeTarget("cli", projectName, env, names)
 	if err != nil {

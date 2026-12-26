@@ -156,3 +156,20 @@ func TestInitListsEnvironmentsAndAsksBeforeEditing(t *testing.T) {
 		t.Fatal(err, c.out.String())
 	}
 }
+
+func TestTargetNoChange(t *testing.T) {
+	c := newCLI(t)
+	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{"AWS_PROFILE": "dev"}})
+	c.answers = append([]string{""}, enters(5)...)
+	c.answers[0] = "no"
+	if err := c.a.target("demo", "dev"); err != nil || c.requests() != 0 {
+		t.Fatal(err, c.requests(), c.out.String())
+	}
+	c.has("no change")
+	// An unconfirmed environment is confirmed by a request even if nothing differs.
+	c.register(project.Environment{Name: "dev", Production: true, Vars: map[string]string{}})
+	c.answers = append([]string{""}, enters(5)...)
+	if err := c.a.target("demo", "dev"); err != nil || c.requests() != 1 {
+		t.Fatal(err, c.requests(), c.out.String())
+	}
+}
