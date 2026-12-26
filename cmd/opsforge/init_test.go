@@ -272,3 +272,19 @@ func TestTargetKeepsLookupError(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProjectListSortsVariables(t *testing.T) {
+	c := newCLI(t)
+	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{
+		"TF_WORKSPACE": "w", "REGISTRY": "ghcr.io", "AWS_REGION": "eu-central-1", "DOCKER_HOST": "ssh://h", "AWS_PROFILE": "p"}})
+	for range 20 {
+		c.out.Reset()
+		if err := c.a.projects(); err != nil {
+			t.Fatal(err)
+		}
+		c.has("  AWS_PROFILE=p  AWS_REGION=eu-central-1  DOCKER_HOST=ssh://h  REGISTRY=ghcr.io  TF_WORKSPACE=w\n")
+		if t.Failed() {
+			return
+		}
+	}
+}

@@ -548,13 +548,13 @@ func (a *app) projects() error {
 		return err
 	}
 	for _, p := range list {
-		fmt.Printf("%s  %s\n", p.Name, operation.Escape(p.Root))
+		fmt.Fprintf(a.out, "%s  %s\n", p.Name, operation.Escape(p.Root))
 		for _, e := range p.Environments {
-			fmt.Printf("  %s  %s", e.Name, mark(e))
-			for n, v := range e.Vars {
-				fmt.Printf("  %s=%s", n, operation.Escape(v))
+			fmt.Fprintf(a.out, "  %s  %s", e.Name, mark(e))
+			for _, n := range slices.Sorted(maps.Keys(e.Vars)) {
+				fmt.Fprintf(a.out, "  %s=%s", n, operation.Escape(e.Vars[n]))
 			}
-			fmt.Println()
+			fmt.Fprintln(a.out)
 		}
 	}
 	return nil
