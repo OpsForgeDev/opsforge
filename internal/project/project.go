@@ -1,0 +1,197 @@
+// Package project keeps the registry of projects, their roots, environments and
+// confirmed targets.
+package project
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"github.com/OpsForgeDev/opsforge/internal/state"
+	"github.com/OpsForgeDev/opsforge/internal/strictjson"
+)
+
+// Target variable names. Registry is a checked fact, never passed to a child.
+var (
+	TerraformVars = []string{"AWS_PROFILE", "AWS_REGION", "TF_WORKSPACE"}
+	DockerVars    = []string{"DOCKER_HOST"}
+)
+
+const RegistryVar = "REGISTRY"
+
+var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// Environment holds the facts a person confirmed about one target.
+type Environment struct {
+	Name       string            `json:"name"`
+	Confirmed  bool              `json:"confirmed"`
+	Production bool              `json:"production"`
+	Vars       map[string]string `json:"vars"`
+}
+
+// IsProduction is true unless a person confirmed otherwise.
+func (e Environment) IsProduction() bool { return !e.Confirmed || e.Production }
+
+// Project is one registered folder. Deny only restricts the compiled rules.
+type Project struct {
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Root         string        `json:"root"`
+	Environments []Environment `json:"environments"`
+	Deny         []string      `json:"deny"`
+}
+
+// Env returns the named environment.
+func (p *Project) Env(name string) (Environment, bool) {
+	for _, e := range p.Environments {
+		if e.Name == name {
+			return e, true
+		}
+	}
+	return Environment{}, false
+}
+
+// SetEnv adds or replaces an environment.
+func (p *Project) SetEnv(e Environment) {
+	for i := range p.Environments {
+		if p.Environments[i].Name == e.Name {
+			p.Environments[i] = e
+			return
+		}
+	}
+	p.Environments = append(p.Environments, e)
+}
+
+// NewID returns a random project identifier.
+func NewID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// CheckName validates a project or environment name.
+func CheckName(n string) error {
+	if !reName.MatchString(n) {
+		return errors.New("name must be 1-63 characters of a-z, 0-9, _ or -, starting with a letter or digit")
+	}
+	return nil
+}
+
+// CheckVar validates one target fact.
+func CheckVar(name, value string) error {
+	if name != RegistryVar && !slices.Contains(TerraformVars, name) && !slices.Contains(DockerVars, name) {
+		return fmt.Errorf("unknown target variable %s", operation.Escape(name))
+	}
+	if value == "" || len(value) > 256 || operation.Escape(value) != value || strings.TrimSpace(value) != value {
+		return fmt.Errorf("%s: empty, too long or contains non-printing characters", name)
+	}
+	if u, err := url.Parse(value); err == nil && u.User != nil {
+		if _, has := u.User.Password(); has {
+			return fmt.Errorf("%s: must not contain a password", name)
+		}
+	}
+	return nil
+}
+
+// ResolveRoot returns the real path of a folder that may be a project.
+// forbidden is the state directory.
+func ResolveRoot(path, forbidden string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	fi, err := os.Stat(real)
+	if err != nil || !fi.IsDir() {
+		return "", errors.New("project root must be a directory")
+	}
+	home, _ := os.UserHomeDir()
+	if h, err := filepath.EvalSymlinks(home); err == nil {
+		home = h
+	}
+	if real == "/" || real == home || within(real, forbidden) || within(forbidden, real) {
+		return "", errors.New("this folder cannot be a project: it is /, your home or holds OpsForge state")
+	}
+	return real, nil
+}
+
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// Registry reads and writes projects/<id>.json.
+type Registry struct{ Dir *state.Dir }
+
+// List returns every project, sorted by name. One unreadable record fails all.
+func (r Registry) List() ([]Project, error) {
+	entries, err := os.ReadDir(r.Dir.Path("projects"))
+	if err != nil {
+		return nil, err
+	}
+	var out []Project
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok {
+			continue
+		}
+		p, err := r.Get(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	slices.SortFunc(out, func(a, b Project) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// Get loads one project by ID.
+func (r Registry) Get(id string) (*Project, error) {
+	if !reName.MatchString(id) {
+		return nil, state.ErrNotFound
+	}
+	b, err := r.Dir.Read("projects", id+".json")
+	if err != nil {
+		return nil, err
+	}
+	var p Project
+	if err := strictjson.Unmarshal(b, &p); err != nil || p.ID != id {
+		return nil, fmt.Errorf("project record %s is unreadable", id)
+	}
+	return &p, nil
+}
+
+// ByName finds a project.
+func (r Registry) ByName(name string) (*Project, error) {
+	all, err := r.List()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range all {
+		if p.Name == name {
+			return &p, nil
+		}
+	}
+	return nil, state.ErrNotFound
+}
+
+// Save writes a project.
+func (r Registry) Save(p *Project) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return r.Dir.Write(b, "projects", p.ID+".json")
+}

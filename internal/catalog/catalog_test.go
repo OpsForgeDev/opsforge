@@ -1,0 +1,51 @@
+package catalog
+
+import (
+	"strings"
+	"testing"
+)
+
+// S4: unknown operations, parameters and flags are refused.
+func TestS4Refusals(t *testing.T) {
+	for _, n := range []string{"terraform.destroy", "shell.exec", "terraform.apply ", FileChange, ProjectTarget, ""} {
+		if _, ok := Lookup(n); ok {
+			t.Errorf("%q is proposable", n)
+		}
+	}
+	d := strings.Repeat("a", 64)
+	bad := []struct {
+		op     string
+		params map[string]string
+		flags  []string
+	}{
+		{"terraform.plan", nil, []string{"-destroy"}},
+		{"terraform.plan", map[string]string{"var": "a=b"}, nil},
+		{"terraform.plan", map[string]string{"directory": "../x"}, nil},
+		{"terraform.plan", map[string]string{"directory": "/etc"}, nil},
+		{"terraform.plan", map[string]string{"directory": "-chdir=x"}, nil},
+		{"terraform.apply", map[string]string{"plan": d}, nil},
+		{"terraform.apply", map[string]string{"plan": "-auto-approve", "summary": d}, nil},
+		{"docker.build", map[string]string{"file": "Dockerfile", "tag": "--privileged", "context": "."}, nil},
+		{"docker.run", map[string]string{"image": "alpine:latest"}, nil},
+		{"docker.run", map[string]string{"image": "-v/:/h@sha256:" + d}, nil},
+	}
+	for _, c := range bad {
+		s, _ := Lookup(c.op)
+		if _, err := s.Check(c.params, c.flags); err == nil {
+			t.Errorf("accepted %+v", c)
+		}
+	}
+}
+
+// S4: the argument list is exactly the template; values stay one argument.
+func TestS4Argv(t *testing.T) {
+	s, _ := Lookup("docker.build")
+	p, err := s.Check(map[string]string{"file": "a b;rm -rf x", "tag": "app:1", "context": "."}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, _ := Argv(s.Name, p, "")
+	if len(argv) != 6 || argv[2] != "a b;rm -rf x" {
+		t.Fatalf("%q", argv)
+	}
+}
