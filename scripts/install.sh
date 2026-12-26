@@ -36,6 +36,17 @@ else
 	bin=$HOME/.local/bin
 fi
 
+# No earlier sudo ticket may be used by anything this script starts.
+sudo_forget() { command -v sudo >/dev/null 2>&1 && sudo -k || true; }
+sudo_forget
+
+# A directory root installs into must not be replaceable by anyone else.
+root_only() {
+	[ -d "$1" ] && [ ! -L "$1" ] || return 1
+	if [ "$os" = darwin ]; then info=$(stat -f '%u %Lp' "$1"); else info=$(stat -c '%u %a' "$1"); fi
+	[ "${info% *}" = 0 ] && [ $((0${info#* } & 022)) -eq 0 ]
+}
+
 if [ "$uninstall" = 1 ]; then
 	[ ! -x "$bin/opsforge" ] || "$bin/opsforge" agent remove || echo "agent removal failed; continuing"
 	if [ "$mode" = protected ]; then
@@ -45,12 +56,19 @@ if [ "$uninstall" = 1 ]; then
 		rm -f "${HOME:?}/.local/bin/opsforge" "${HOME:?}/.local/libexec/opsforge-helper"
 		[ "$os" != linux ] || sudo rm -f /usr/local/libexec/opsforge-signer
 	fi
+	sudo_forget
 	echo "removed. Approvers, keys (/etc/opsforge) and your OpsForge state are left in place."
 	exit 0
 fi
 
 tmp=$(mktemp -d)
-trap 'rm -rf "${tmp:?}"' EXIT
+stage=
+cleanup() {
+	[ -z "$stage" ] || sudo rm -rf "${stage:?}"
+	rm -rf "${tmp:?}"
+	sudo_forget
+}
+trap cleanup EXIT
 archive=opsforge_${version}_${os}_${arch}.tar.gz
 for f in "$archive" SHA256SUMS; do
 	if [ -n "$from" ]; then
@@ -59,37 +77,51 @@ for f in "$archive" SHA256SUMS; do
 		curl --proto '=https' --tlsv1.2 -fsSL "$base/$f" -o "$tmp/$f"
 	fi
 done
-line=$(awk -v f="$archive" '$2 == f' "$tmp/SHA256SUMS")
-[ -n "$line" ] || { echo "no checksum for $archive"; exit 1; }
-if command -v sha256sum >/dev/null; then
-	(cd "$tmp" && printf '%s\n' "$line" | sha256sum -c -)
-else
-	(cd "$tmp" && printf '%s\n' "$line" | shasum -a 256 -c -)
+# Read once: the expected digest is not re-read from a file later.
+want=$(awk -v f="$archive" '$2 == f {print $1}' "$tmp/SHA256SUMS")
+[ -n "$want" ] || { echo "no checksum for $archive"; exit 1; }
+digest() {
+	if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
+}
+
+# Root installs only bytes it verified in a directory only root can change.
+needs_root=0
+[ "$mode" != protected ] && [ "$os" != linux ] || needs_root=1
+if [ "$needs_root" = 1 ]; then
+	for d in /usr/local /usr/local/bin /usr/local/libexec; do
+		[ -e "$d" ] || sudo install -d -o 0 -g 0 -m 755 "$d"
+		root_only "$d" || { echo "$d is not owned by root only; refusing to install there"; exit 1; }
+	done
+	stage=$(sudo mktemp -d)
+	sudo cp "$tmp/$archive" "$stage/a.tar.gz"
+	if command -v sha256sum >/dev/null; then got=$(sudo sha256sum "$stage/a.tar.gz"); else got=$(sudo shasum -a 256 "$stage/a.tar.gz"); fi
+	[ "${got%% *}" = "$want" ] || { echo "checksum mismatch for $archive"; exit 1; }
+	sudo mkdir "$stage/x"
+	sudo tar --no-same-owner -C "$stage/x" -xzf "$stage/a.tar.gz"
 fi
-mkdir "$tmp/x"
-tar -C "$tmp/x" -xzf "$tmp/$archive"
+[ "$(digest "$tmp/$archive")" = "$want" ] || { echo "checksum mismatch for $archive"; exit 1; }
 
 if [ "$mode" = protected ]; then
-	sudo install -d -m 755 /usr/local/bin /usr/local/libexec
-	sudo install -o 0 -g 0 -m 755 "$tmp/x/opsforge" "$bin/opsforge"
+	sudo install -o 0 -g 0 -m 755 "$stage/x/opsforge" "$bin/opsforge"
 	if [ "$os" = linux ]; then
-		sudo install -o 0 -g 0 -m 755 "$tmp/x/opsforge-signer" "$signer"
+		sudo install -o 0 -g 0 -m 755 "$stage/x/opsforge-signer" "$signer"
 	else
-		sudo install -o 0 -g 0 -m 755 "$tmp/x/opsforge-helper" "$helper"
+		sudo install -o 0 -g 0 -m 755 "$stage/x/opsforge-helper" "$helper"
 	fi
 else
 	echo "UNPROTECTED install: a program running as you can replace OpsForge."
-	mkdir -p "$bin"
+	mkdir -p "$tmp/x" "$bin"
+	tar -C "$tmp/x" -xzf "$tmp/$archive"
 	install -m 755 "$tmp/x/opsforge" "$bin/opsforge"
 	if [ "$os" = linux ]; then
 		# The signer and its key are root-owned wherever opsforge is (S10).
-		sudo install -d -m 755 /usr/local/libexec
-		sudo install -o 0 -g 0 -m 755 "$tmp/x/opsforge-signer" "$signer"
+		sudo install -o 0 -g 0 -m 755 "$stage/x/opsforge-signer" "$signer"
 	else
 		mkdir -p "$HOME/.local/libexec"
 		install -m 755 "$tmp/x/opsforge-helper" "$HOME/.local/libexec/opsforge-helper"
 	fi
 fi
+sudo_forget
 "$bin/opsforge" agent install
 cat <<TEXT
 installed $bin/opsforge

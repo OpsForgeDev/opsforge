@@ -517,7 +517,7 @@ func (a *app) doctor(out io.Writer) error {
 		exists, err := as.Entry(run)
 		line(exists && err == nil, "%s MCP entry: %s", as.CLI, orErr(map[bool]string{true: "points to this opsforge", false: "missing"}[exists], err))
 	}
-	if cwd, err := os.Getwd(); err == nil {
+	if cwd, err := os.Getwd(); err == nil && cwd != a.home {
 		for _, w := range agent.Overrides(cwd) {
 			line(false, "%s", w)
 		}

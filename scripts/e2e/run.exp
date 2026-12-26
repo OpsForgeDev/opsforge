@@ -40,7 +40,8 @@ proc refused {cmd want} {
 
 must "/repo/scripts/install.sh --from /repo/dist"
 if {[exec stat -c %U /usr/local/libexec/opsforge-signer] ne "root"} { die "signer not root-owned" }
-ok "protected install"
+if {![catch {exec sudo -n true}]} { die "a sudo ticket was left after install" }
+ok "protected install, no sudo ticket left"
 
 must "opsforge approver create"
 must "opsforge approver enroll"

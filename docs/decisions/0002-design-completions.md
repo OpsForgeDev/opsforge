@@ -39,3 +39,6 @@ Each closes a gap; the owner may overturn any of them.
     configuration, which the plan summary shows as deletes.
 12. **The embedded agent files differ from the supplied text in two bullets**,
     because of D1: references come from `operation_status`, not from pasting.
+13. **Change sets accept ASCII paths only.** A case-insensitive filesystem can
+    treat other letters and ligatures as ASCII ones, which would get past the
+    refused names.

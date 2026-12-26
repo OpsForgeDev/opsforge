@@ -46,13 +46,20 @@ func ProvisionerFiles(rootDir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		name := strings.ToLower(p)
-		isJSON := strings.HasSuffix(name, ".tf.json")
-		if d.IsDir() || !isJSON && !strings.HasSuffix(name, ".tf") {
+		if d.IsDir() {
 			return nil
 		}
 		if !d.Type().IsRegular() {
-			out = append(out, p) // a link: not read, so not ruled out
+			// A link may lead to configuration that is not read here, so it is
+			// not ruled out. Provider caches are links by design.
+			if !strings.Contains("/"+p, "/.terraform/providers/") {
+				out = append(out, p)
+			}
+			return nil
+		}
+		name := strings.ToLower(p)
+		isJSON := strings.HasSuffix(name, ".tf.json")
+		if !isJSON && !strings.HasSuffix(name, ".tf") {
 			return nil
 		}
 		data, err := root.ReadFile(p)

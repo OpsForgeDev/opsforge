@@ -33,3 +33,15 @@ func TestProvisionerFiles(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestProvisionerScanReportsLinks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(root, ".terraform/providers"), 0o755)
+	os.Symlink(outside, filepath.Join(root, ".git/mod"))
+	os.Symlink(outside, filepath.Join(root, ".terraform/providers/cached"))
+	got, err := ProvisionerFiles(root)
+	if err != nil || !slices.Equal(got, []string{".git/mod"}) {
+		t.Fatal(got, err)
+	}
+}

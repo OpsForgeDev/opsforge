@@ -137,13 +137,19 @@ func sudo(stdin []byte, args ...string) error {
 	return err
 }
 
+// signerAsRoot runs a signer subcommand, only if no one but root can have
+// replaced the signer.
+func (m Manager) signerAsRoot(args ...string) error {
+	if err := m.Trust.Check(SignerPath); err != nil {
+		return fmt.Errorf("install the signer as root first: %w", err)
+	}
+	return sudo(nil, append([]string{"-k", SignerPath}, args...)...)
+}
+
 // Create makes a new key. It is not trusted until enrolled.
 func (m Manager) Create() (string, error) {
 	if runtime.GOOS == "linux" {
-		if err := m.Trust.Check(SignerPath); err != nil {
-			return "", fmt.Errorf("install the signer as root first: %w", err)
-		}
-		return "", sudo(nil, "-k", SignerPath, "create")
+		return "", m.signerAsRoot("create")
 	}
 	tmp := m.Dir.Path("tmp", "new.blob")
 	os.Remove(tmp)
@@ -164,7 +170,7 @@ func (m Manager) Create() (string, error) {
 // Enroll writes the public key to the root-owned approvers file.
 func (m Manager) Enroll(id string) error {
 	if runtime.GOOS == "linux" {
-		return sudo(nil, "-k", SignerPath, "enroll")
+		return m.signerAsRoot("enroll")
 	}
 	data, err := m.Dir.Read("keys", filepath.Base(id)+".pub")
 	if err != nil {
@@ -189,7 +195,7 @@ func (m Manager) Enroll(id string) error {
 // Remove unenrolls an approver.
 func (m Manager) Remove(id string) error {
 	if runtime.GOOS == "linux" {
-		return sudo(nil, "-k", SignerPath, "remove", id)
+		return m.signerAsRoot("remove", id)
 	}
 	keys, err := approval.Load(m.Path, m.Trust)
 	if err != nil {

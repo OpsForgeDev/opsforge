@@ -38,23 +38,6 @@ type File struct {
 	Content  string `json:"content"`
 }
 
-// fold maps a name to the form a case-insensitive filesystem compares. macOS
-// treats some non-ASCII letters as ASCII ones (U+017F as s, U+212A as k), which
-// strings.ToLower does not.
-func fold(s string) string {
-	return strings.Map(func(r rune) rune {
-		low := r
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			low = min(low, f)
-		}
-		return low
-	}, s)
-}
-
-func foldsTo(part string, names ...string) bool {
-	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(part, n) })
-}
-
 var refused = []string{".git", ".terraform", "terraform.tfstate", "terraform.tfstate.backup", "terraform.tfstate.d",
 	".terraform.tfstate.lock.info"}
 
@@ -64,7 +47,7 @@ var flaggedDirs = []string{".claude", ".github", ".mcp.json"}
 // Flagged reports whether a change deserves a second look.
 func Flagged(p string) bool {
 	for _, part := range strings.Split(p, "/") {
-		if foldsTo(part, flaggedDirs...) {
+		if slices.Contains(flaggedDirs, strings.ToLower(part)) {
 			return true
 		}
 	}
@@ -76,10 +59,15 @@ func checkPath(p string) error {
 		strings.Contains(p, `\`) || operation.Escape(p) != p {
 		return errors.New("path must be a clean relative path without non-printing characters")
 	}
+	// A case-insensitive filesystem treats some other letters and ligatures as
+	// ASCII ones, so only ASCII names can be compared reliably.
+	if strings.IndexFunc(p, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
+		return errors.New("only ASCII paths can be changed")
+	}
 	for _, part := range strings.Split(p, "/") {
 		// Writing here would plant code that a later tool runs unreviewed, or
 		// replace state.
-		if foldsTo(part, refused...) {
+		if slices.Contains(refused, strings.ToLower(part)) {
 			return fmt.Errorf("changes to %s are refused", strings.ToLower(part))
 		}
 	}
@@ -98,7 +86,7 @@ func Validate(in []Input) error {
 			return fmt.Errorf("file %d: %w", i+1, err)
 		}
 		for _, s := range seen {
-			a, b := fold(f.Path), fold(s)
+			a, b := strings.ToLower(f.Path), strings.ToLower(s)
 			if a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/") {
 				return fmt.Errorf("file %d: path repeats or nests another", i+1)
 			}

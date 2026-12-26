@@ -75,11 +75,11 @@ func TestDiffEscapes(t *testing.T) {
 	}
 }
 
-func TestFolding(t *testing.T) {
-	if !Flagged(".git\u017f") && !Flagged(".CLAUDE/x") {
-		t.Error("folded spelling not flagged")
-	}
-	if Validate([]Input{{Path: "s"}, {Path: "\u017f"}}) == nil || Validate([]Input{{Path: "k/a"}, {Path: "\u212a"}}) == nil {
-		t.Error("two spellings of one file accepted")
+// No other spelling of a refused name, or of another file, gets through.
+func TestOnlyASCIIPaths(t *testing.T) {
+	for _, p := range []string{"terraform.tf\ufb06ate", ".\u212a", "terraform.tf\u017ftate", "caf\u00e9.tf"} {
+		if Validate([]Input{{Path: p}}) == nil {
+			t.Errorf("accepted %q", p)
+		}
 	}
 }
