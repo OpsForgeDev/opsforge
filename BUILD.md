@@ -1,11 +1,9 @@
 # Build state
 
-Updated 2026-12-26. `origin` is the private repository `OpsForgeDev/opsforge`.
-The owner rewrote history to fix the commit author and set it up. Commits made
-after that are **local only**: they are pushed only when the owner asks.
-
-**`origin/main` at `fc09287` does not build.** `.gitignore` also excluded the
-embedded agent files in `internal/agent/files`. Fixed locally in `7db225e`.
+Updated 2026-12-26. `origin` is the private repository `OpsForgeDev/opsforge`,
+with history rewritten by the owner to fix the commit author. The local tracking
+ref shows `origin/main` at `35ee79f`. Later commits are **local only**: they are
+pushed only when the owner asks.
 
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
@@ -15,14 +13,28 @@ run by the owner.
 
 | Step | State | What is missing |
 |---|---|---|
-| M0 Foundation | Exit test passes, see the emulator note | Board and issues |
+| M0 Foundation | Exit test passes, see the emulator section | Board and issues |
 | M1 Engine core | **Done** | |
-| M2 Approval | Waiting | Touch ID on macOS has never run |
-| M3 File changes and MCP | Waiting | No real assistant has proposed anything |
-| M4 Console | Waiting | Passed on Linux; not run by a person on macOS |
-| M5 Install and agent | Waiting | No clean macOS install; agent not listed by a person |
-| M6 Terraform | Waiting | Passes on Linux; macOS approval with Touch ID not run |
+| M2 Approval | **Done** | |
+| M3 File changes and MCP | **Done** | |
+| M4 Console | Waiting | Passed on Linux; no console run reported on macOS |
+| M5 Install and agent | Waiting | Copilot has not listed the agent |
+| M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | Docker and docs done; nothing published |
+
+## Owner checks on macOS, 2026-12-26
+
+Run and reported by the owner; not observed by the agent that writes this file.
+
+- Protected install. Approver enrolled with Touch ID.
+- The Claude Code `opsforge` agent proposed `main.tf` without writing it.
+- A rejected request could not be approved.
+- A cancelled Touch ID prompt wrote nothing.
+- Terraform 1.17.3: init, validate, plan, show plan and apply, each approved
+  with Touch ID, on `terraform_data` only.
+- `opsforge audit verify` was ok at 43 events.
+
+No provider and no cloud account was tested.
 
 ## Where M6 (Terraform) stands
 
@@ -31,11 +43,11 @@ Exit test: "Real plan and apply approved on macOS and Linux."
 | Platform | Result |
 |---|---|
 | Linux arm64 | **Passed** in a throwaway container: protected install, real `sudo` password, root-owned signer, terraform 1.17.3, init, validate, plan, show plan, apply, each approved |
-| macOS arm64 | init to apply ran with the real terraform 1.17.3, but the signature came from a **test key**, not Touch ID. The exit test is **not** met |
 | Linux amd64 (emulated) | **Passed**, same flow as arm64 |
+| macOS arm64 | **Passed**, reported by the owner: the same five steps, each approved with Touch ID |
 
 Limits of what ran: the only resource was the built-in `terraform_data` (with a
-`local-exec` provisioner on macOS). No provider was downloaded, no remote state
+`local-exec` provisioner in the macOS test-key run). No provider was downloaded, no remote state
 backend, no cloud account, no workspace other than default. The linux container
 tests skip `TestTerraformFlow` because they have no terraform.
 
@@ -71,9 +83,11 @@ Exit test: S1, S2, S10 pass on both systems.
 - Tested on Linux arm64 and amd64 (end to end): enroll, sign through `sudo -k`, refusal
   with `NOPASSWD`, refusal of a world-writable signer, cached `sudo` credentials
   ignored, no approval without a terminal, user cannot read the key.
-- Tested on macOS: the helper compiles; it created a Secure Enclave key once.
-- **Not tested on macOS:** signing, the Touch ID prompt, verification of a real
-  Enclave signature, `approver create`, `enroll`, `remove` (they need `sudo`).
+- Tested on macOS by the owner: protected install, enrolment with Touch ID,
+  approvals with Touch ID, a cancelled prompt writes nothing, a rejected request
+  cannot be approved.
+- **Not tested on macOS:** `approver remove`; approving with the password
+  instead of the fingerprint.
 
 ### M3 File changes and MCP
 
@@ -81,8 +95,9 @@ Exit test: a proposal from a real assistant is approved and written.
 
 - Built: change sets, saved requests, MCP server with the eight tools of
   contract v1, both protocol eras.
-- Tested: unit tests; a scripted client over a pipe in the Linux run.
-- **Not tested:** Claude Code or Copilot CLI calling any tool.
+- Tested: unit tests; a scripted client over a pipe in the Linux run; the owner's
+  run with the Claude Code `opsforge` agent proposing `main.tf`.
+- **Not tested:** Copilot CLI calling any tool.
 
 ### M4 Console
 
@@ -92,7 +107,7 @@ Exit test: the whole flow runs in the console with no ID typed.
   history, help, register a folder, SDK.
 - Tested: model tests; on Linux, open project, open request, approve with `a`.
 - **Not tested on a real terminal:** reject, history and register from the
-  console; anything on macOS.
+  console. No console run on macOS has been reported.
 
 ### M5 Install and agent
 
@@ -104,8 +119,11 @@ Exit test: after a clean install both assistants list the agent.
   In a temporary home on this Mac: `agent install` twice, `doctor`, `agent
   remove` against the real `claude` 2.1.352 and `copilot` 1.0.129; Claude Code
   reported the MCP entry connected.
-- **Not tested:** `install.sh` on macOS, `--user` mode, download from a release,
-  the Homebrew formula, the agent appearing inside a running assistant.
+- Tested by the owner: protected install on macOS; the Claude Code `opsforge`
+  agent working.
+- **Open:** Copilot listing the agent.
+- **Not tested:** `--user` mode, download from a release, the Homebrew formula,
+  uninstall on macOS.
 
 ### M6 Terraform
 
@@ -203,52 +221,19 @@ run amd64 on real hardware (CI) or a newer emulator.
 
 Run from the repository folder. Stop at the first failure.
 
-1. **Old approvers file.** `/etc/opsforge/approvers` already exists in a format
-   OpsForge does not read, so enrolling is refused until it is moved.
+1. **Copilot lists the agent (M5).**
 
-       sudo mv -n /etc/opsforge/approvers /etc/opsforge/approvers.old
-
-2. **Install (M5).** Protected install. `install.sh` also adds the agent to your
-   Claude Code and Copilot settings.
-
-       sh scripts/release.sh
-       sh scripts/install.sh --from dist
-
-3. **Terraform copy.** Look first; do not overwrite what is there.
-
-       ls -l /usr/local/bin/terraform
-
-   On 2026-12-26 it existed: root-owned, 1.17.3, darwin_arm64. Keep it. Only if
-   it is missing:
-
-       sudo install -o 0 -g 0 -m 755 "$(realpath /opt/homebrew/bin/terraform)" /usr/local/bin/terraform
-
-   Then `export PATH=/usr/local/bin:$PATH`.
-
-4. **Touch ID (M2).**
-
-       opsforge approver create
-       opsforge approver enroll <id printed by create>
-       opsforge doctor
-
-5. **Both assistants have the agent (M5).**
-
-       claude --agent opsforge
        copilot --agent opsforge
 
-6. **Real assistant, console and Terraform (M3, M4, M6).**
+2. **Console on macOS (M4),** if the approvals so far did not go through it: run
+   `opsforge` in a registered folder, open a request, press `a`, use Touch ID.
+   Also reject one and open the history.
 
-       mkdir -p ~/opsforge-check && cd ~/opsforge-check
-       opsforge init                # environment dev, answer "no" to production
-       claude --agent opsforge      # "add a terraform_data resource in main.tf"
-       opsforge                     # open the project, review, press a, use Touch ID
+3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
+   registered folder, edit an environment, and check that pressing enter
+   throughout says "no change".
 
-   Then ask the agent for init, validate, plan, show plan and apply, approving
-   each in `opsforge`. Cancel the Touch ID prompt once and confirm nothing runs.
-   End with `opsforge audit verify`. Repeat the proposal with
-   `copilot --agent opsforge`.
-
-7. **Docker (M7).** The CLI does not see Homebrew's compose and buildx plugins.
+4. **Docker (M7).** The CLI does not see Homebrew's compose and buildx plugins.
    Add to `~/.docker/config.json`:
 
        "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
@@ -257,7 +242,7 @@ Run from the repository folder. Stop at the first failure.
    `unix:///Users/<you>/.colima/opsforge-lab/docker.sock`. Protected mode also
    needs a root-owned `docker`; check `ls -l /usr/local/bin/docker` first.
 
-8. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
+5. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
    Pro pricing) and the two agent source files at the root go into the
    repository; they are not committed. The embedded copies of the agent files
    are.

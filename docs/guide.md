@@ -1,13 +1,14 @@
 # Guide
 
-This guide follows what has been run: a protected install on Linux (arm64, and
-amd64 under emulation) in a container. The code for macOS exists, but installing
-there and approving with Touch ID have **not** been run. See "Not yet tested".
+This guide follows what has been run: a protected install on macOS (Apple
+silicon) with Touch ID, and on Linux (arm64, and amd64 under emulation) in a
+container. Terraform has been run with the built-in `terraform_data` resource
+only: **no provider and no cloud account has been tested.**
 
 ## Install
 
 There is no release yet, so build the archives and install from them. This needs
-Go 1.27.
+Go 1.27, and on macOS the Xcode command line tools.
 
     sh scripts/release.sh
     sh scripts/install.sh --from dist
@@ -23,12 +24,15 @@ first on your `PATH`.
 An approver is the key that proves a person was present.
 
     opsforge approver create
-    opsforge approver enroll
+    opsforge approver enroll <id>     # macOS: the id that create printed
+    opsforge approver enroll          # Linux: no id
     opsforge doctor
 
-The key is root-only. Each approval asks for your `sudo` password, shows the
-operation again, and waits for `yes`. If `sudo` does not ask for a password
-(`NOPASSWD`), approval is refused.
+- macOS: the key lives in the Secure Enclave. Enrolling and approving use Touch
+  ID. Cancelling the prompt approves nothing.
+- Linux: the key is root-only. Each approval asks for your `sudo` password, shows
+  the operation again, and waits for `yes`. If `sudo` does not ask for a password
+  (`NOPASSWD`), approval is refused.
 
 Enrolling writes `/etc/opsforge/approvers` with `sudo`. If that file exists in a
 format OpsForge does not read, OpsForge refuses to touch it. Move it aside first.
@@ -61,13 +65,14 @@ your daemon.
 
 ## A change, end to end
 
-1. An MCP client proposes a file change and receives a request ID. So far this
-   has been a scripted client, not an assistant.
-2. Run `opsforge approve <request_id>`. Or run `opsforge`, open the project and
-   the request, and press `a`.
+1. Ask your assistant to use the `opsforge` agent and state the goal. This has
+   been run with Claude Code, not yet with Copilot CLI.
+2. It proposes a change without writing it and returns a request ID. Run
+   `opsforge approve <request_id>`. Or run `opsforge`, open the project and the
+   request, and press `a`.
 3. Read what is shown. Every value that will be bound is listed, and files are
    shown as a diff.
-4. Approve with `sudo`.
+4. Approve with Touch ID or `sudo`.
 
 Terraform is one request and one approval per step: `init`, `validate`, `plan`,
 `show_plan`, `apply`. `apply` runs only a plan whose summary you reviewed, and
@@ -98,8 +103,9 @@ Keys, approvers and history are left in place.
 
 Do not rely on these until `BUILD.md` says they passed:
 
-- installing on macOS, enrolling and approving with Touch ID;
-- proposals from Claude Code or Copilot CLI;
+- Terraform with any provider, and any cloud account;
+- proposals from Copilot CLI;
 - the `--user` (unprotected) install, the Homebrew formula, downloading a release;
 - `opsforge project target`, `approver list` and `approver remove` as commands;
-- rejecting, history and registering from the console on a real terminal.
+- rejecting, history and registering from the console on a real terminal;
+- uninstalling on macOS.
