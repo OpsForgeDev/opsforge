@@ -222,18 +222,53 @@ Related gaps, not changed:
 | `e2e-linux.sh amd64` under QEMU | **hung** after 9 of 17; not retried |
 | Docker tests, buildx and classic builder | passed, no image left |
 
-The amd64 hang was at the console step: the console had redrawn and was waiting
-for a key, and `expect` neither matched it nor reached its 60 second timeout. It
-was released with `SIGQUIT`. Blaming QEMU is an inference from that state.
+**Correction, 2026-12-27: that hang was our test script, not QEMU.** Expect reads
+a braced argument on one line as a single pattern. The eight console steps in
+`run.exp` were written that way, so each matched nothing, ran no failure branch
+and waited out the 60 s timeout. The console was waiting for a key that had not
+been sent yet. The same happened natively on arm64: one run took 501 s. So the
+console steps in every earlier end-to-end pass asserted nothing; only the final
+`applied` status was checked. Fixed with `expect -brace`. A copy with a wrong
+pattern now fails at "no review".
+
+## Test run on 2026-12-27
+
+| Check | Result |
+|---|---|
+| `e2e-linux.sh amd64` under Rosetta, at `d40bada` | passed, 17 of 17, 36 s |
+| `e2e-linux.sh arm64`, at `99c2a79` | passed, 17 of 17, 19 s |
+| `verify.sh`, at `99c2a79` | passed |
+| `dist/` after each end-to-end run | unchanged |
+| Missing amd64 context | refused with the command to start it |
+| Docker tests | not rerun; last run at `6578894`, passed |
+
+Two amd64 attempts stopped before any check, both from how I ran them: `dist/`
+held no amd64 archive, and a temporary Docker config named no context. `d40bada`
+differs from `99c2a79` by a document only.
+
+## Security review of origin/main..HEAD, 2026-12-27
+
+Scope: every non-test Go and script change up to `99c2a79`, read by the author of
+the changes, so not an independent review. Test files and documents were not
+reviewed. The automatic review of commit `6578894` did not run (the API rejected
+its credentials); it changes a test only. Nothing below is fixed yet.
+
+| Severity | File | Finding |
+|---|---|---|
+| High, older than this range | `internal/approver/build.go`, `internal/execution/execution.go` | A root-owned `docker` runs user plugins, also before approval, and credential helpers from `PATH`. [0003](docs/decisions/0003-docker-in-protected-mode.md) |
+| Medium | `internal/execution/hint.go` | For `docker`, it advises making a root-owned copy without saying that the copy still runs those programs |
+| Low | `internal/mcp/refusal.go` | A call with a repeated argument is answered as a tool error even when `jsonrpc` is not `2.0`. Nothing runs. Confirmed with one call |
+| Low, accepted | `internal/intake/intake.go` | The content check described under "Known limits" |
+
+No new injection or approval bypass found in the other changes.
 
 ## Known limits
 
-**Open defect: Docker is not protected by a root-owned `docker`.** `docker` loads
-CLI plugins and settings from the user's `~/.docker`, which any program running
-as the user can write. Verified on 2026-12-26: a planted
-`~/.docker/cli-plugins/docker-buildx` ran on `docker build` with only `HOME`
-set. OpsForge also runs `docker buildx version` while preparing the review, so a
-planted plugin can run before approval. Waiting for the owner's decision.
+**Open defect: Docker is not protected by a root-owned `docker`.** It loads
+plugins and settings from `~/.docker` and finds credential helpers and `ssh` on a
+`PATH` that keeps user-writable folders. Planted plugins and helpers ran. See
+[decision record 0003](docs/decisions/0003-docker-in-protected-mode.md), which
+waits for the owner.
 
 **The "nothing to change" refusal is a content check.** `change_propose` tells a
 caller whether its content equals a file, with no review and nothing recorded: a
@@ -296,8 +331,8 @@ amd64 daemon it runs natively.
     colima start opsforge-rosetta --vm-type vz --vz-rosetta --activate=false
 
 Limits: Rosetta is also a translation, so amd64 on real hardware has not been
-run. `e2e-linux.sh amd64` still uses the current daemon, which means QEMU here,
-and can crash for this reason.
+run. `e2e-linux.sh amd64` uses the same Rosetta context as `verify.sh` and needs
+the `buildx` plugin in the Docker config.
 
 ## Your checks, in order
 
@@ -341,7 +376,7 @@ GitHub refuses it for a private repository.
 
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
                                        # needs the opsforge-rosetta profile
-    sh scripts/e2e-linux.sh [arm64]    # end to end in a throwaway container
+    sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step

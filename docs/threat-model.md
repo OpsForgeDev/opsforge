@@ -36,7 +36,10 @@ approval: what was shown is what runs.
 - **Docker, even in protected mode.** `docker` loads plugins and settings from
   `~/.docker`, which a program running as you can write. A planted plugin runs
   with your approval, and can run while the review is being prepared. A
-  root-owned `docker` binary does not prevent this.
+  root-owned `docker` binary does not prevent this. It also runs
+  `docker-credential-*` helpers, and `ssh` for an `ssh://` host, from a `PATH`
+  that keeps folders you can write. See
+  [decision record 0003](decisions/0003-docker-in-protected-mode.md).
 - Terraform also reads settings from your home folder (`~/.terraformrc`), which
   can redirect providers. Not tested.
 - **The "nothing to change" refusal is a content check.** `change_propose` tells a
