@@ -1,0 +1,495 @@
+// Command opsforge is the console, the approver, the MCP server and the setup
+// commands. There is no option that approves without a person.
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"golang.org/x/sys/unix"
+	"golang.org/x/term"
+
+	"github.com/OpsForgeDev/opsforge/internal/agent"
+	"github.com/OpsForgeDev/opsforge/internal/approval"
+	"github.com/OpsForgeDev/opsforge/internal/approver"
+	"github.com/OpsForgeDev/opsforge/internal/buildinfo"
+	"github.com/OpsForgeDev/opsforge/internal/console"
+	"github.com/OpsForgeDev/opsforge/internal/execution"
+	"github.com/OpsForgeDev/opsforge/internal/intake"
+	"github.com/OpsForgeDev/opsforge/internal/mcp"
+	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"github.com/OpsForgeDev/opsforge/internal/project"
+	"github.com/OpsForgeDev/opsforge/internal/signing"
+	"github.com/OpsForgeDev/opsforge/internal/state"
+	"github.com/OpsForgeDev/opsforge/internal/trust"
+	"github.com/OpsForgeDev/opsforge/sdk"
+)
+
+const usage = `opsforge                         open the console
+opsforge init                    register this folder
+opsforge approve <id>            review and approve one request
+opsforge approver create         make an approver key
+opsforge approver enroll <id>    trust it (needs sudo)
+opsforge approver remove <id>    stop trusting it (needs sudo)
+opsforge approver list
+opsforge project list
+opsforge project target <project> <environment>
+opsforge mcp serve               MCP server for your assistant (stdio)
+opsforge agent install|remove
+opsforge audit verify
+opsforge doctor
+opsforge version
+`
+
+var errUsage = errors.New("usage")
+
+func main() {
+	err := run(os.Args[1:])
+	switch {
+	case errors.Is(err, errUsage):
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	case err != nil:
+		fmt.Fprintln(os.Stderr, "opsforge:", operation.Escape(err.Error()))
+		os.Exit(1)
+	}
+}
+
+// app is what every command needs.
+type app struct {
+	in        *intake.Intake
+	self      string
+	home      string
+	protected bool
+}
+
+// setup locates OpsForge itself and opens the state directory.
+func setup() (*app, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		return nil, err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	root, err := state.DefaultRoot()
+	if err != nil {
+		return nil, err
+	}
+	d, err := state.Open(root)
+	if err != nil {
+		return nil, err
+	}
+	return &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil}, nil
+}
+
+func run(args []string) error {
+	cmd := strings.Join(args, " ")
+	if cmd == "version" {
+		fmt.Println("opsforge", buildinfo.Version)
+		return nil
+	}
+	if cmd == "help" || cmd == "--help" || cmd == "-h" {
+		fmt.Print(usage)
+		return nil
+	}
+	// Under sudo, HOME may be the user's: never leave root-owned files there.
+	if os.Geteuid() == 0 {
+		return errors.New("run opsforge as your own user, not as root")
+	}
+	a, err := setup()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 0:
+		return console.Run(sdk.New(a.in), !a.protected, a.self)
+	case cmd == "init":
+		return a.init()
+	case len(args) == 2 && args[0] == "approve":
+		return a.approve(args[1])
+	case len(args) >= 2 && args[0] == "approver":
+		return a.approver(args[1:])
+	case cmd == "project list":
+		return a.projects()
+	case len(args) == 4 && args[0] == "project" && args[1] == "target":
+		return a.target(args[2], args[3])
+	case cmd == "mcp serve":
+		return (&mcp.Server{In: a.in, Version: buildinfo.Version}).Serve(os.Stdin, os.Stdout)
+	case cmd == "agent install":
+		return agent.Install(agent.Assistants(a.home, a.self), agent.Installed, agent.Exec, os.Stdout)
+	case cmd == "agent remove":
+		return agent.Remove(agent.Assistants(a.home, a.self), agent.Installed, agent.Exec, os.Stdout)
+	case cmd == "audit verify":
+		events, err := a.in.Audit.Read()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("audit log ok: %d events\n", len(events))
+		return nil
+	case cmd == "doctor":
+		return a.doctor(os.Stdout)
+	}
+	return errUsage
+}
+
+func needTerminal() error {
+	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
+		return errors.New("this needs a person at a terminal")
+	}
+	return nil
+}
+
+var stdin = bufio.NewReader(os.Stdin)
+
+// ask reads one line typed after the question was shown.
+func ask(question string) (string, error) {
+	fmt.Print(question)
+	// Drop anything typed ahead: it did not answer this question.
+	if err := flushInput(); err != nil {
+		return "", err
+	}
+	stdin.Reset(os.Stdin)
+	s, err := stdin.ReadString('\n')
+	return strings.TrimSpace(s), err
+}
+
+func flushInput() error {
+	fd := int(os.Stdin.Fd())
+	if runtime.GOOS == "darwin" {
+		// TIOCFLUSH takes a pointer to FREAD (1).
+		return unix.IoctlSetPointerInt(fd, ioctlFlush, 1)
+	}
+	return unix.IoctlSetInt(fd, ioctlFlush, 0) // TCIFLUSH
+}
+
+type prompt struct{ app *app }
+
+func (p prompt) Review(screen string) (approver.Decision, string, error) {
+	fmt.Println()
+	fmt.Print(screen)
+	fmt.Println()
+	// Repeat what matters most: the top may have scrolled away.
+	if !p.app.protected {
+		fmt.Println("  UNPROTECTED MODE")
+	}
+	if strings.Contains(screen, "PRODUCTION TARGET") {
+		fmt.Println("  THIS IS A PRODUCTION TARGET")
+	}
+	answer, err := ask("a approve, r reject, anything else leaves it pending: ")
+	if err != nil {
+		return approver.Quit, "", err
+	}
+	switch answer {
+	case "a":
+		return approver.Approve, "", nil
+	case "r":
+		reason, err := ask("reason: ")
+		return approver.Reject, reason, err
+	}
+	return approver.Quit, "", nil
+}
+
+func (a *app) helper() (string, error) {
+	installed := filepath.Join("/usr/local/libexec", signing.HelperName)
+	candidates := []string{installed}
+	if !a.protected {
+		dir := filepath.Dir(a.self)
+		candidates = []string{filepath.Join(dir, signing.HelperName), filepath.Join(dir, "..", "libexec", signing.HelperName)}
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err != nil {
+			continue
+		}
+		if a.protected {
+			if err := (trust.Policy{}).Check(c); err != nil {
+				return "", fmt.Errorf("the helper is not protected: %w", err)
+			}
+		}
+		return c, nil
+	}
+	return "", fmt.Errorf("%s is not installed", signing.HelperName)
+}
+
+func (a *app) manager() (signing.Manager, error) {
+	m := signing.Manager{Dir: a.in.Dir, Path: approval.DefaultPath}
+	if runtime.GOOS != "darwin" {
+		return m, nil
+	}
+	var err error
+	m.Helper, err = a.helper()
+	return m, err
+}
+
+func (a *app) keys() ([]approval.Key, error) {
+	return approval.Load(approval.DefaultPath, trust.Policy{})
+}
+
+func (a *app) signer() (signing.Signer, error) {
+	switch runtime.GOOS {
+	case "linux":
+		return signing.Sudo{}, nil
+	case "darwin":
+		m, err := a.manager()
+		if err != nil {
+			return nil, err
+		}
+		blob, err := m.LocalBlob()
+		if err != nil {
+			return nil, err
+		}
+		return signing.Enclave{Helper: m.Helper, Blob: blob}, nil
+	}
+	return nil, errors.New("approval is supported on macOS and Linux only")
+}
+
+func (a *app) approve(id string) error {
+	if err := needTerminal(); err != nil {
+		return err
+	}
+	keys, err := a.keys()
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return errors.New("no approver is enrolled: run `opsforge approver create`, then `opsforge approver enroll <id>`")
+	}
+	return (&approver.Approver{
+		In: a.in, Signer: a.signer, Keys: a.keys, Protected: a.protected,
+		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home},
+		UI:   prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
+	}).Approve(id)
+}
+
+func (a *app) approver(args []string) error {
+	if len(args) == 1 && args[0] == "list" {
+		keys, err := a.keys()
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			fmt.Println(k.ID)
+		}
+		if len(keys) == 0 {
+			fmt.Println("no approver is enrolled")
+		}
+		return nil
+	}
+	if err := needTerminal(); err != nil {
+		return err
+	}
+	m, err := a.manager()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 1 && args[0] == "create":
+		id, err := m.Create()
+		if err == nil && id != "" {
+			fmt.Printf("created approver %s\nnow trust it: opsforge approver enroll %s\n", id, id)
+		} else if err == nil {
+			fmt.Println("now trust it: opsforge approver enroll <id>")
+		}
+		return err
+	case len(args) == 2 && args[0] == "enroll":
+		return m.Enroll(args[1])
+	case len(args) == 2 && args[0] == "remove":
+		return m.Remove(args[1])
+	}
+	return errUsage
+}
+
+func (a *app) warnOverrides(root string) {
+	for _, w := range agent.Overrides(root) {
+		fmt.Println("WARNING:", w)
+	}
+}
+
+func (a *app) init() error {
+	if err := needTerminal(); err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	a.warnOverrides(cwd)
+	def := strings.ToLower(filepath.Base(cwd))
+	name, err := ask(fmt.Sprintf("project name [%s]: ", operation.Escape(def)))
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		name = def
+	}
+	id, err := a.in.ProposeRegister("cli", name, cwd)
+	if err != nil {
+		return err
+	}
+	if err := a.approve(id); err != nil {
+		return err
+	}
+	if _, err := a.in.Projects.ByName(name); err != nil {
+		return nil // not approved
+	}
+	for {
+		env, err := ask("add an environment (name, or enter to finish): ")
+		if err != nil || env == "" {
+			return err
+		}
+		if err := a.target(name, env); err != nil {
+			return err
+		}
+	}
+}
+
+func (a *app) target(projectName, envName string) error {
+	if err := needTerminal(); err != nil {
+		return err
+	}
+	p, err := a.in.Projects.ByName(projectName)
+	if err != nil {
+		return fmt.Errorf("unknown project %s", projectName)
+	}
+	current, _ := p.Env(envName)
+	answer, err := ask("is this a production target? Type no to mark it as not production [yes]: ")
+	if err != nil {
+		return err
+	}
+	env := project.Environment{Name: envName, Production: answer != "no", Vars: map[string]string{}}
+	var names []string
+	fmt.Println("target variables; enter keeps the shown value, - removes it")
+	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
+		v, err := ask(fmt.Sprintf("  %s [%s]: ", n, operation.Escape(current.Vars[n])))
+		if err != nil {
+			return err
+		}
+		if v == "" {
+			v = current.Vars[n]
+		}
+		if v != "" && v != "-" {
+			env.Vars[n] = v
+			names = append(names, n)
+		}
+	}
+	id, err := a.in.ProposeTarget("cli", projectName, env, names)
+	if err != nil {
+		return err
+	}
+	return a.approve(id)
+}
+
+func (a *app) projects() error {
+	list, err := a.in.Projects.List()
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		fmt.Printf("%s  %s\n", p.Name, operation.Escape(p.Root))
+		for _, e := range p.Environments {
+			mark := "not production"
+			if e.IsProduction() {
+				mark = "PRODUCTION"
+			}
+			fmt.Printf("  %s  %s", e.Name, mark)
+			for n, v := range e.Vars {
+				fmt.Printf("  %s=%s", n, operation.Escape(v))
+			}
+			fmt.Println()
+		}
+	}
+	return nil
+}
+
+// doctor reports what would stop an approval or weaken it.
+func (a *app) doctor(out io.Writer) error {
+	problems := 0
+	line := func(ok bool, format string, args ...any) {
+		mark := "ok  "
+		if !ok {
+			mark, problems = "WARN", problems+1
+		}
+		fmt.Fprintf(out, "%s %s\n", mark, operation.Escape(fmt.Sprintf(format, args...)))
+	}
+	line(true, "opsforge %s at %s", buildinfo.Version, a.self)
+	line(a.protected, "install: %s", map[bool]string{true: "protected (root-owned)",
+		false: "UNPROTECTED: a program running as you can replace OpsForge"}[a.protected])
+	keys, err := a.keys()
+	switch {
+	case err != nil:
+		line(false, "approvers: %v", err)
+	default:
+		line(len(keys) > 0, "approvers enrolled: %d", len(keys))
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		h, err := a.helper()
+		line(err == nil, "Touch ID helper: %s", orErr(h, err))
+	case "linux":
+		err := trust.Policy{}.Check(signing.SignerPath)
+		line(err == nil, "signer: %s", orErr(signing.SignerPath+" is root-owned", err))
+		if err == nil {
+			open, err := signing.PasswordlessSudo()
+			line(err == nil && !open, "sudo asks for a password: %v (approval is refused with NOPASSWD)", err == nil && !open)
+		}
+	}
+	safe := execution.SafePath(os.Getenv("PATH"), a.in.Dir.Root)
+	for _, name := range []string{"terraform", "docker"} {
+		path, err := execution.Find(name, safe)
+		if err != nil {
+			line(false, "%s: not found", name)
+			continue
+		}
+		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, nil))
+		if err != nil {
+			line(false, "%s: %v", name, err)
+			continue
+		}
+		owned := trust.Policy{}.Check(path) == nil
+		note := ""
+		if !owned {
+			note = ", can be changed without root"
+			if a.protected {
+				note += ": protected mode will not run it"
+			}
+		}
+		line(owned || !a.protected, "%s %s at %s%s", name, tool.Version, path, note)
+	}
+	for _, as := range agent.Assistants(a.home, a.self) {
+		if !agent.Installed(as.CLI) {
+			line(true, "%s: not installed", as.CLI)
+			continue
+		}
+		s, err := as.State()
+		line(err == nil && s == "installed", "%s agent file: %s", as.CLI, orErr(s, err))
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		for _, w := range agent.Overrides(cwd) {
+			line(false, "%s", w)
+		}
+	}
+	events, err := a.in.Audit.Read()
+	line(err == nil, "audit log: %s", orErr(fmt.Sprintf("%d events", len(events)), err))
+	if problems > 0 {
+		fmt.Fprintf(out, "%d warning(s)\n", problems)
+	}
+	return nil
+}
+
+func orErr(s string, err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	return s
+}
