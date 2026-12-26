@@ -655,6 +655,9 @@ func (a *app) doctor(out io.Writer) error {
 			continue
 		}
 		s, err := as.State()
+		if s == "outdated" {
+			s = "outdated: run `opsforge agent install`"
+		}
 		line(err == nil && s == "installed", "%s agent file: %s", as.CLI, orErr(s, err))
 		exists, err := as.Entry(run)
 		line(exists && err == nil, "%s MCP entry: %s", as.CLI, orErr(map[bool]string{true: "points to this opsforge", false: "missing"}[exists], err))

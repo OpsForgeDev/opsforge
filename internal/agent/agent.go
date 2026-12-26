@@ -1,10 +1,12 @@
 // Package agent installs the instruction files and the MCP entry for Claude
-// Code and Copilot CLI, for the current user. It never overwrites a changed file.
+// Code and Copilot CLI, for the current user. It never overwrites a file the user changed.
 package agent
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -131,9 +134,11 @@ func shipped(name string) []byte {
 	return b
 }
 
-// State of an installed agent file: "installed", "changed" or "missing".
+// State of an installed agent file: "installed", "outdated" (an earlier version,
+// unedited), "changed" or "missing".
 func (a Assistant) State() (string, error) {
-	got, err := os.ReadFile(filepath.Join(a.Dir, a.File))
+	path := filepath.Join(a.Dir, a.File)
+	got, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "missing", nil
@@ -142,7 +147,34 @@ func (a Assistant) State() (string, error) {
 	case bytes.Equal(got, shipped(a.File)):
 		return "installed", nil
 	}
+	// Only a plain file is replaced: a link is the user's arrangement.
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(got)
+	if fi.Mode().IsRegular() && slices.Contains(versions[a.File], hex.EncodeToString(sum[:])) {
+		return "outdated", nil
+	}
 	return "changed", nil
+}
+
+// replace puts content at path in one step.
+func replace(path string, content []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), ".opsforge-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			os.Remove(f.Name())
+		}
+	}()
+	_, err = f.Write(content)
+	if err = errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // Install writes the agent file and adds the MCP server.
@@ -171,6 +203,12 @@ func (a Assistant) install(run Run, out io.Writer) error {
 	}
 	if state == "changed" {
 		fmt.Fprintf(out, "%s: %s was changed and is not overwritten\n", a.CLI, path)
+	}
+	if state == "outdated" {
+		if err := replace(path, shipped(a.File)); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s: %s was an earlier version and is updated\n", a.CLI, path)
 	}
 	if state == "missing" {
 		if err := os.MkdirAll(a.Dir, 0o755); err != nil {
@@ -211,7 +249,7 @@ func Remove(list []Assistant, have func(string) bool, run Run, out io.Writer) er
 		}
 		path := filepath.Join(a.Dir, a.File)
 		switch state {
-		case "installed":
+		case "installed", "outdated":
 			if err := os.Remove(path); err != nil {
 				errs = append(errs, err)
 			}

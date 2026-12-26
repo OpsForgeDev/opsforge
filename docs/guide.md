@@ -37,6 +37,10 @@ An approver is the key that proves a person was present.
 Enrolling writes `/etc/opsforge/approvers` with `sudo`. If that file exists in a
 format OpsForge does not read, OpsForge refuses to touch it. Move it aside first.
 
+`opsforge agent install` adds the agent file and the MCP entry for Claude Code
+and Copilot CLI. After upgrading OpsForge run it again: a file from an earlier
+version that you did not edit is updated, and one you edited is left alone.
+
 ## Register a project
 
 In the project folder:
