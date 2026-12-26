@@ -1,0 +1,109 @@
+package approver
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+
+	"github.com/OpsForgeDev/opsforge/internal/catalog"
+	"github.com/OpsForgeDev/opsforge/internal/changeset"
+	"github.com/OpsForgeDev/opsforge/internal/execution"
+	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"github.com/OpsForgeDev/opsforge/internal/project"
+)
+
+type outcome struct {
+	refs    []operation.KV
+	written []string
+}
+
+func (a *Approver) execute(p *prepared) (outcome, error) {
+	out := outcome{refs: []operation.KV{}, written: []string{}}
+	op := p.op
+	switch op.Name {
+	case catalog.FileChange:
+		written, err := changeset.Apply(op.Root, p.changes)
+		out.written = append(out.written, written...)
+		return out, err
+	case catalog.ProjectRegister:
+		return out, a.In.Projects.Save(&project.Project{ID: op.ProjectID, Name: op.ProjectName, Root: op.Root,
+			Environments: []project.Environment{}, Deny: []string{}})
+	case catalog.ProjectTarget:
+		env, err := targetFromParams(op.Params)
+		if err != nil {
+			return out, err
+		}
+		p.project.SetEnv(env)
+		return out, a.In.Projects.Save(p.project)
+	}
+
+	plan := a.planPath(p.req)
+	if op.Name == "terraform.plan" {
+		if err := os.Remove(plan); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return out, err
+		}
+		defer os.Remove(plan) // gone after Adopt; removes a rejected plan
+	}
+	capture := op.Name == "terraform.show_plan"
+	stdout, err := execution.Run(op.Argv[0], op.Argv[1:], op.WorkDir, p.env, capture, a.Stdout, a.Stderr)
+	if err != nil {
+		return out, err
+	}
+
+	store := a.artifacts()
+	v := func(n string) string { return catalog.Value(op.Params, n) }
+	ref := func(name, sha string) { out.refs = append(out.refs, operation.KV{Name: name, Value: sha}) }
+	switch op.Name {
+	case "terraform.plan":
+		after, _, err := execution.Tree(op.Root, ".", execution.TerraformSkip)
+		if err != nil {
+			return out, err
+		}
+		if after != op.Inputs[0].SHA256 {
+			return out, errors.New("project files changed while planning; the plan was discarded")
+		}
+		sha, err := store.Adopt(plan)
+		if err != nil {
+			return out, err
+		}
+		info, err := store.PutJSON(planInfo{Project: op.ProjectID, Environment: op.Environment, Directory: v("directory"),
+			Tree: after, Target: targetDigest(op.Target), ToolSHA: op.Tool.SHA256, Plan: sha})
+		if err != nil {
+			return out, err
+		}
+		ref("plan", sha)
+		ref("info", info)
+	case "terraform.show_plan":
+		summary, err := execution.Summarize(stdout)
+		if err != nil {
+			return out, err
+		}
+		var info planInfo
+		if err := store.GetJSON(v("info"), &info); err != nil {
+			return out, err
+		}
+		sha, err := store.PutJSON(summaryRecord{Plan: v("plan"), Info: v("info"), Project: op.ProjectID,
+			Environment: info.Environment, Summary: summary})
+		if err != nil {
+			return out, err
+		}
+		fmt.Fprint(a.Stdout, "\nplan summary: "+summary.String())
+		ref("plan", v("plan"))
+		ref("summary", sha)
+	case "docker.build":
+		id, err := a.imageID(p, v("tag"))
+		if err != nil {
+			return out, err
+		}
+		sha, err := store.PutJSON(buildRecord{Project: op.ProjectID, Environment: op.Environment, Tag: v("tag"), ImageID: id,
+			Context: op.Inputs[1].SHA256, Dockerfile: op.Inputs[0].SHA256,
+			Daemon: operation.Digest([]byte(catalog.Value(op.Target.Vars, "DOCKER_HOST")))})
+		if err != nil {
+			return out, err
+		}
+		fmt.Fprintf(a.Stdout, "image: %s@%s\n", repository(v("tag")), id)
+		ref("build", sha)
+	}
+	return out, nil
+}

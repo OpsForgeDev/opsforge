@@ -88,6 +88,12 @@ var specs = []Spec{
 	{"docker.push", 4, "docker", "docker", []Param{pImage, pBuild}},
 }
 
+// Domain is the part of the name before the dot.
+func (s Spec) Domain() string {
+	d, _, _ := strings.Cut(s.Name, ".")
+	return d
+}
+
 // List returns the operations an assistant may propose.
 func List() []Spec { return slices.Clone(specs) }
 

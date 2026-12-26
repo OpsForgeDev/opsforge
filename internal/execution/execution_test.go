@@ -1,0 +1,96 @@
+package execution
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/OpsForgeDev/opsforge/internal/operation"
+)
+
+// S5: the child sees PATH, HOME and confirmed target variables, nothing else.
+func TestS5Environment(t *testing.T) {
+	t.Setenv("TF_CLI_ARGS", "-auto-approve")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "s")
+	t.Setenv("DOCKER_HOST", "tcp://evil")
+	root := t.TempDir()
+	root, _ = filepath.EvalSymlinks(root)
+	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+	p := SafePath(strings.Join([]string{"", ".", "bin", filepath.Join(root, "bin"), "/bin"}, ":"), root)
+	if p != "/bin" {
+		t.Fatal(p)
+	}
+	env := Env(Host{Home: "/h"}, p, []operation.KV{{Name: "AWS_PROFILE", Value: "dev"}})
+	if !slices.Equal(env, []string{"AWS_PROFILE=dev", "HOME=/h", "PATH=/bin"}) {
+		t.Fatal(env)
+	}
+	out, err := Output("/usr/bin/env", nil, "/", env)
+	if err != nil || strings.Contains(string(out), "TF_CLI_ARGS") || strings.Contains(string(out), "SECRET") || strings.Contains(string(out), "evil") {
+		t.Fatal(string(out), err)
+	}
+}
+
+func TestFindRefusesProjectBinary(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	root, _ = filepath.EvalSymlinks(root)
+	os.WriteFile(filepath.Join(root, "tool"), []byte("#!/bin/sh\n"), 0o755)
+	os.Symlink(filepath.Join(root, "tool"), filepath.Join(bin, "tool"))
+	if _, err := Find("tool", bin, root); err == nil {
+		t.Fatal("found a binary that lives in the project")
+	}
+}
+
+func TestTree(t *testing.T) {
+	root := t.TempDir()
+	write := func(p, s string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+		os.WriteFile(filepath.Join(root, p), []byte(s), 0o644)
+	}
+	digest := func() string {
+		d, _, err := Tree(root, ".", TerraformSkip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	write("main.tf", "a")
+	base := digest()
+	write("terraform.tfstate", "s")
+	write(".terraform/providers/x/p", "bin")
+	write(".git/index", "g")
+	if digest() != base {
+		t.Fatal("state or provider binaries changed the digest")
+	}
+	for _, p := range []string{"modules/m/x.tf", ".terraform/modules/m/y.tf", ".terraform/terraform.tfstate", "a.auto.tfvars"} {
+		before := digest()
+		write(p, "z")
+		if digest() == before {
+			t.Errorf("%s is not bound", p)
+		}
+	}
+	os.Symlink("/etc/hosts", filepath.Join(root, "link.tf"))
+	if _, _, err := Tree(root, ".", TerraformSkip); err == nil {
+		t.Fatal("followed a link")
+	}
+}
+
+// S9: a summary keeps addresses and actions, never values.
+func TestS9SummaryHasNoValues(t *testing.T) {
+	const plan = `{"format_version":"1.2","resource_changes":[
+	{"address":"x.a","change":{"actions":["create"],"after":{"password":"hunter2"}}},
+	{"address":"x.b","change":{"actions":["delete","create"],"before":{"password":"hunter2"}}},
+	{"address":"x.c","change":{"actions":["no-op"]}}],
+	"output_changes":{"o":{"actions":["create"],"after":"hunter2"}}}`
+	s, err := Summarize([]byte(plan))
+	if err != nil || s.Counts != (Counts{Create: 1, Replace: 1}) || len(s.Changes) != 2 || strings.Contains(s.String(), "hunter2") {
+		t.Fatal(s, err)
+	}
+	for _, bad := range []string{`{"format_version":"2.0"}`, `{"format_version":"1.2","errored":true}`,
+		`{"format_version":"1.2","resource_changes":[{"address":"a","change":{"actions":["zap"]}}]}`} {
+		if _, err := Summarize([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
