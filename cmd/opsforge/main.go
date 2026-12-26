@@ -633,7 +633,8 @@ func (a *app) doctor(out io.Writer) error {
 		owned := trust.Policy{}.Check(path) == nil
 		// Reading the version runs the binary: not one protected mode refuses.
 		if !owned && a.protected {
-			line(false, "%s at %s can be changed without root: protected mode will not run it", name, path)
+			line(false, "%s at %s can be changed without root: protected mode will not run it. %s", name, path,
+				execution.HowToProtect(name, path, safe, trust.Policy{}.Check))
 			continue
 		}
 		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, nil))

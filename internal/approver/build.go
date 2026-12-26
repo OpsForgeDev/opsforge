@@ -245,7 +245,8 @@ func (a *Approver) buildProject(p *prepared) error {
 	}
 	if err := a.Trust.Check(tool); err != nil {
 		if a.Protected {
-			return fmt.Errorf("%s can be changed without root, so protected mode does not run it: %v", tool, err)
+			return fmt.Errorf("%s can be changed without root, so protected mode does not run it: %v. %s", tool, err,
+				execution.HowToProtect(spec.Tool, tool, safe, a.Trust.Check))
 		}
 		op.Warnings = append(op.Warnings, tool+" can be changed without root")
 	}
