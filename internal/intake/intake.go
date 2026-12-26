@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 
@@ -66,21 +67,46 @@ type Environment struct {
 	Confirmed  bool   `json:"confirmed"`
 }
 
-// Project as shown to callers: names, environments and designations.
+// Project as shown to callers: names, environments and designations. Current
+// says the caller was started in the project's folder; no path is shown.
 type Project struct {
 	Name         string        `json:"name"`
+	Current      bool          `json:"current"`
 	Environments []Environment `json:"environments"`
 }
 
-// ProjectList returns the registered projects.
-func (in *Intake) ProjectList() ([]Project, error) {
+// within reports whether dir is root or below it. Folders are compared as files,
+// so links and the letter case of a case-insensitive filesystem do not matter.
+func within(dir, root string) bool {
+	want, err := os.Stat(root)
+	if err != nil || dir == "" {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	for {
+		if got, err := os.Stat(real); err == nil && os.SameFile(want, got) {
+			return true
+		}
+		parent := filepath.Dir(real)
+		if parent == real {
+			return false
+		}
+		real = parent
+	}
+}
+
+// ProjectList returns the registered projects and marks those that hold dir.
+func (in *Intake) ProjectList(dir string) ([]Project, error) {
 	all, err := in.Projects.List()
 	if err != nil {
 		return nil, err
 	}
 	out := []Project{}
 	for _, p := range all {
-		v := Project{Name: p.Name, Environments: []Environment{}}
+		v := Project{Name: p.Name, Current: within(dir, p.Root), Environments: []Environment{}}
 		for _, e := range p.Environments {
 			v.Environments = append(v.Environments, Environment{e.Name, e.IsProduction(), e.Confirmed})
 		}

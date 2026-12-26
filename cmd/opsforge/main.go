@@ -138,7 +138,10 @@ func run(args []string) error {
 	case len(args) == 4 && args[0] == "project" && args[1] == "target":
 		return a.target(args[2], args[3])
 	case cmd == "mcp serve":
-		return (&mcp.Server{In: a.in, Version: buildinfo.Version}).Serve(os.Stdin, os.Stdout)
+		// Claude Code and Copilot CLI start the server in the folder they were
+		// started in. Without it no project is marked.
+		dir, _ := os.Getwd()
+		return (&mcp.Server{In: a.in, Version: buildinfo.Version, Dir: dir}).Serve(os.Stdin, os.Stdout)
 	case cmd == "agent install":
 		have, run, err := a.assistants()
 		if err != nil {

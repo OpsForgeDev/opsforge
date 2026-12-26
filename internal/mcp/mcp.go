@@ -30,7 +30,9 @@ var legacyVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11
 type Server struct {
 	In      *intake.Intake
 	Version string
-	origin  string
+	// Dir is the folder the assistant started the server in.
+	Dir    string
+	origin string
 }
 
 type message struct {
@@ -247,7 +249,7 @@ func (s *Server) dispatch(name string, raw json.RawMessage) (map[string]any, err
 		if _, err := args[none](name, raw); err != nil {
 			return nil, err
 		}
-		p, err := s.In.ProjectList()
+		p, err := s.In.ProjectList(s.Dir)
 		return map[string]any{"projects": p}, err
 	case "project_inspect":
 		a, err := args[projectArgs](name, raw)

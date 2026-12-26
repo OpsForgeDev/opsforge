@@ -24,6 +24,8 @@ projects. You propose. The person approves. The engine runs.
 
 1. Restate the goal in one line. Call `project_list`, `project_inspect` and
    `operation_catalog`.
+   This folder's project is the one `project_list` marks `current`. If none or
+   more than one is marked, ask the person which project; never pick by name.
    If this folder's project is not registered, ask the person to run
    `opsforge init` in it, and stop.
 2. Ask for every missing decision before writing: project, environment, region,

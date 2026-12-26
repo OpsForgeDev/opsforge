@@ -18,7 +18,7 @@ var (
 
 // tools is MCP contract v1.
 var tools = []tool{
-	{"project_list", "Registered projects, their environments and whether each is production.", object([]string{}, map[string]any{})},
+	{"project_list", "Registered projects, their environments and whether each is production. current is true when this session was started inside that project's folder; if none or more than one is current, ask the person which project.", object([]string{}, map[string]any{})},
 	{"project_inspect", "Health code of one project.", object([]string{"project"}, map[string]any{"project": str})},
 	{"operation_catalog", "Operations, their classes, parameters and target kind.", object([]string{}, map[string]any{})},
 	{"change_validate", "Check the format and limits of a change set, nothing else: it takes only files, has no project field and does not read any project. Paths are relative to the project root; content is the whole new file.",
