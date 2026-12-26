@@ -250,6 +250,18 @@ Two amd64 attempts stopped before any check, both from how I ran them: `dist/`
 held no amd64 archive, and a temporary Docker config named no context. `d40bada`
 differs from `99c2a79` by a document only.
 
+## Test run at c3d61ba, after refusing Docker in protected mode
+
+| Check | Result |
+|---|---|
+| `verify.sh` | passed |
+| `e2e-linux.sh arm64` and `amd64` under Rosetta | passed, 18 of 18; the new check is the refusal on a real protected install |
+| Docker tests, buildx and classic builder, unprotected approver with a test key | passed, no container left |
+| `dist/` | unchanged |
+
+Not run: an unprotected install with Docker from end to end; `doctor` and the
+agent files of this build with a real assistant.
+
 ## Security review of origin/main..HEAD, 2026-12-27
 
 Scope: every non-test Go and script change up to `99c2a79`, read by the author of
