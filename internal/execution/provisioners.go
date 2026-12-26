@@ -33,19 +33,27 @@ func jsonNames(data []byte, name string) bool {
 	}
 }
 
-// binariesOnly reports whether what a link points to holds no configuration and
-// no further link. Only names are read.
+// configName reports whether Terraform could load a file of this name.
+func configName(p string) bool {
+	name := strings.ToLower(p)
+	return strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")
+}
+
+// binariesOnly reports whether a link leads to a directory, as provider cache
+// links do, that holds no configuration and no further link. Only names are
+// read.
 func binariesOnly(link string) bool {
 	target, err := filepath.EvalSymlinks(link)
 	if err != nil {
 		return false
 	}
+	if fi, err := os.Stat(target); err != nil || !fi.IsDir() {
+		return false
+	}
 	seen := 0
 	return filepath.WalkDir(target, func(p string, d fs.DirEntry, err error) error {
-		name := strings.ToLower(p)
 		seen++
-		if err != nil || seen > 1000 || d.Type()&fs.ModeSymlink != 0 ||
-			!d.IsDir() && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
+		if err != nil || seen > 1000 || d.Type()&fs.ModeSymlink != 0 || !d.IsDir() && configName(p) {
 			return fs.ErrInvalid
 		}
 		return nil
@@ -72,16 +80,15 @@ func ProvisionerFiles(rootDir string) ([]string, error) {
 		if !d.Type().IsRegular() {
 			// A link may lead to configuration that is not read here, so it is
 			// not ruled out. Provider caches are links by design.
-			if !strings.Contains("/"+p, "/.terraform/providers/") || !binariesOnly(filepath.Join(rootDir, p)) {
+			if !strings.Contains("/"+p, "/.terraform/providers/") || configName(p) || !binariesOnly(filepath.Join(rootDir, p)) {
 				out = append(out, p)
 			}
 			return nil
 		}
-		name := strings.ToLower(p)
-		isJSON := strings.HasSuffix(name, ".tf.json")
-		if !isJSON && !strings.HasSuffix(name, ".tf") {
+		if !configName(p) {
 			return nil
 		}
+		isJSON := strings.HasSuffix(strings.ToLower(p), ".tf.json")
 		data, err := root.ReadFile(p)
 		if err != nil {
 			return err
