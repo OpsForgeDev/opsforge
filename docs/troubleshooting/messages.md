@@ -3,8 +3,8 @@
 OpsForge fails closed: when it cannot be sure, nothing runs. `opsforge doctor` shows what would stop or weaken an approval.
 
 Messages marked † were read from the code and not triggered. The others were
-triggered, most on Linux arm64 in a container; the two about the agent file and
-MCP entry on macOS in a temporary home folder.
+triggered, most on Linux arm64 in a container; those about the agent file and
+MCP entry on macOS in temporary home folders.
 
 ## Approving
 
@@ -50,5 +50,11 @@ MCP entry on macOS in a temporary home folder.
 | `OpsForge accepts no more proposals from assistants` | The audit log is nearly full. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `this operation has no target; do not name an environment` | Propose it again without an environment |
 | `... was changed and is not overwritten` | You edited the agent file; it is left as it is. To get the shipped one, move yours away and run `opsforge agent install` |
-| `an MCP server named opsforge is not the user entry for this binary` | Run the removal command in the message, then `opsforge agent install`. If `claude` finds no user entry, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge` |
-| `... not the user entry for this binary; left in place` (`agent remove`) | The entry was not removed. If you want it gone, run the command in the message |
+| `an MCP server named opsforge is not the user entry for this binary; not changed` (`agent install`) | Remove the entry as the message says, then `opsforge agent install` |
+| `... not the user entry for this binary; left in place` (`agent remove`) | The entry was not removed. If you want it gone, do what the message says |
+| `your user MCP entry is not checked` | An entry of your home folder hides it, or the output is not one OpsForge knows. Remove the hiding entry as the message says, then run `opsforge agent remove` again |
+| `MCP entry not checked: ... failed` | Run the named command in your home folder and repair what it reports |
+| `MCP entry not checked: cannot read ...` | The file must be readable and hold a JSON object. `claude` replaces some damaged files when it runs: check that your servers are still in it |
+| `MCP entry not checked: ... has an opsforge entry that claude does not show` | Correct or delete `mcpServers.opsforge` in that file |
+| `not on PATH; MCP entry not checked` | Expected for an assistant you do not use. Otherwise put its CLI on your `PATH` and run `opsforge agent remove` again |
+| `removing the MCP server failed: ...` or `... but an opsforge entry is still shown` † | The entry is still there. Remove it with the assistant's own command |

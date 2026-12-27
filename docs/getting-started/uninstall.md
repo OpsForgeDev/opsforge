@@ -16,8 +16,11 @@ For Homebrew, remove the agent first, then the formula:
     brew uninstall opsforge
 
 Keys, approvers and history are left in place. `opsforge agent remove`, which the
-script runs too, leaves an `opsforge` MCP entry that is not your user entry for
-that binary, and names the command to remove it.
+script runs too, leaves an `opsforge` MCP entry that is not the one it adds, and
+says how to remove it. It exits with an error where it says `not checked`, which
+includes every assistant whose CLI is not on your `PATH`. The script then reports
+that the agent removal is not complete and goes on: once the binary is gone,
+remove a leftover entry with the assistant's own command.
 
 **Uninstalling the protected install on macOS has not been tested**, and neither
 has removing the agent from a Homebrew install.

@@ -582,9 +582,19 @@ Not pushed. The version is still `0.0.2-dev`.
 - R2: without figures the screen says `Figures and alerts not available`.
 - [#6](https://github.com/OpsForgeDev/opsforge/issues/6), the two `agent` fixes
   (commits `97a60e9`, `aa12f0a`):
-- `agent remove` leaves an `opsforge` MCP entry that is not the user entry for
-  this binary. A `claude` entry of the home folder hides the user entry, so
-  then both stay; checked with the real `claude` 2.1.352.
+- A review of the branch found that an HTTP entry with headers named `Command`
+  and `Args` passed as this binary's, that `agent remove` could leave an entry and
+  say nothing, that the printed removal command could target another entry, and
+  that it could say `removed` for a file still there. Fixed, tests first: the
+  whole output of the CLI must match the entry `install` adds; a failed lookup, a
+  missing CLI or an unreadable config says `not checked` and fails; `removed`
+  follows a second lookup. 48 checks with the real `claude` 2.1.352 and `copilot`
+  1.0.129 in temporary home folders passed.
+- Two things only the real CLIs showed: `claude mcp get` replaces a config that
+  is `[]` or `"x"` with a fresh one, so the file is read before the CLI runs; and
+  `copilot` prints its untrusted-folder warning after the entry.
+- A machine with one assistant only: `agent remove` exits with an error for the
+  other, as the owner's rule for a missing CLI requires.
 - The errors of `agent install` and `remove` are each on their own line.
 - Expiry messages: six expiry paths were run through the approver with a moved
   clock and a stand-in signer, and each left the request as the page says. Two
