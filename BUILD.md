@@ -568,9 +568,29 @@ against the code of `v0.0.1`. New since the last record:
 - macOS, temporary home folder: `--user` install and uninstall from a local
   build; `agent install` and `remove` with the real `claude` and `copilot`.
 - `release.sh` on Linux needs `PLATFORMS`; the guide says so now.
-- Seen, not changed: `agent install` prints two joined errors with a literal
-  `\n` between them; `agent remove` removes an `opsforge` MCP entry that points
-  elsewhere.
+- Seen then, fixed on 2026-12-27 (see the last section): `agent install` printed
+  two joined errors with a literal `\n` between them; `agent remove` removed an
+  `opsforge` MCP entry that pointed elsewhere.
+
+## 0.0.2 fixes after the review of the console, 2026-12-27
+
+Branch `fix/0.0.2-review` from `d3ada5c`, asked for by the owner, tests first.
+Not pushed. The version is still `0.0.2-dev`.
+
+- R1: the theme hint left the footer. The key hints, then a message, make way
+  before a named alert becomes a count.
+- R2: without figures the screen says `Figures and alerts not available`.
+- `agent remove` leaves an `opsforge` MCP entry that is not the user entry for
+  this binary. A `claude` entry of the home folder hides the user entry, so
+  then both stay; checked with the real `claude` 2.1.352.
+- The errors of `agent install` and `remove` are each on their own line.
+- Expiry messages: six expiry paths were run through the approver with a moved
+  clock and a stand-in signer. Each message is on the troubleshooting page, and
+  the request is left as the page says. Not triggered: `the request expired`,
+  which needs the clock to pass the limit between two reads; it is not on the
+  page. No test ties the page to the code.
+- R3 (`PRODUCTION` is faint in some themes) is a draft issue, not published.
+- N2 and the Homebrew checks moved to 0.0.3.
 
 ## Known limits
 
