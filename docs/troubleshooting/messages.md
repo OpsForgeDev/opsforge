@@ -30,6 +30,7 @@ MCP entry on macOS in a temporary home folder.
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `Docker works only in unprotected mode` | Expected in 0.0.1 on a protected install. Do not work around it |
+| `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
 | `audit chain broken` | Nothing runs while the log is broken, and OpsForge does not repair it. Keep a copy as evidence and move `audit.log` out of the [state folder](../reference/files-and-limits.md). A new log starts, and earlier plans and builds no longer count: plan or build again |

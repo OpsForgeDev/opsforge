@@ -24,6 +24,7 @@ echo "== test host (race)"
 go test -race -count=1 ./...
 echo "== scripts"
 sh scripts/test-docker-arch.sh
+sh scripts/test-install-dev.sh
 echo "== secret and licence scan"
 sh scripts/scan.sh
 

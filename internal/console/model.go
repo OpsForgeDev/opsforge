@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/OpsForgeDev/opsforge/internal/buildinfo"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/sdk"
 )
@@ -51,6 +52,7 @@ type Model struct {
 	scroll        int
 	width         int
 	colour        bool
+	version       string
 	now           func() time.Time
 	figures       *sdk.Overview // nil: figuresErr says why
 	figuresErr    error
@@ -68,7 +70,7 @@ type Model struct {
 
 // NewModel starts on the project list, after the unprotected alert if needed.
 func NewModel(c *sdk.Client, unprotected bool, cwd string) *Model {
-	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, now: time.Now}
+	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, now: time.Now, version: buildinfo.Version}
 	if unprotected {
 		m.screen = alert
 	}

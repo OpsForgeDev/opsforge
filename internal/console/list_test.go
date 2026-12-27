@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OpsForgeDev/opsforge/internal/buildinfo"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/project"
 	"github.com/OpsForgeDev/opsforge/sdk"
@@ -24,6 +25,10 @@ func fixture(t *testing.T, width int) *Model {
 	m := NewModel(sdk.New(in), false, "/")
 	m.now = func() time.Time { return noon }
 	m.width = width
+	if m.version != buildinfo.Version {
+		t.Fatal("the header would show another version")
+	}
+	m.version = "0.0.1" // the snapshots do not change with each release
 	plan := &sdk.Request{ID: "r1", ProjectID: "p1", ProjectName: "shop-infra", Operation: "terraform.plan", Environment: "dev", Status: "pending", Expires: noon.Add(4 * time.Minute).Unix()}
 	apply := &sdk.Request{ID: "r2", ProjectID: "p2", ProjectName: "website", Operation: "terraform.apply", Environment: "prod", Status: "pending", Expires: noon.Add(11 * time.Minute).Unix()}
 	reg := &sdk.Request{ID: "r3", ProjectID: "p3", ProjectName: "billing", Operation: "project.register", Status: "pending", Expires: noon.Add(11 * time.Minute).Unix()}

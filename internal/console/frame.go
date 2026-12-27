@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpsForgeDev/opsforge/internal/buildinfo"
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/sdk"
@@ -113,7 +112,7 @@ func (m *Model) header() []string {
 	if m.unprotected {
 		mode = "install: UNPROTECTED"
 	}
-	title := "OpsForge " + buildinfo.Version + " [" + waiting + "]"
+	title := "OpsForge " + m.version + " [" + waiting + "]"
 	out := []string{box("╭", "─", "╮", w)}
 	if m.isWide() {
 		out = append(out, "│ "+pad(title, w-4-len(mode))+mode+" │")
