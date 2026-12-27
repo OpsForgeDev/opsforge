@@ -50,6 +50,7 @@ var next = map[Status][]Status{
 
 var (
 	ErrLimit = errors.New("limit: too many requests are waiting")
+	ErrBound = errors.New("there are more saved requests than are read for this")
 	ErrState = errors.New("request is not in a state that allows this")
 	reID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
@@ -208,6 +209,33 @@ func (s Store) Get(id string) (r *Request, err error) {
 func (s Store) List() (out []*Request, err error) {
 	err = s.locked(func() error { out, err = s.list(); return err })
 	return out, err
+}
+
+// Within reports ErrBound if there are more than count records, or more than
+// size bytes of them. It opens none.
+func (s Store) Within(count int, size int64) error {
+	return s.locked(func() error {
+		entries, err := os.ReadDir(s.Dir.Path("requests"))
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if !strings.HasSuffix(e.Name(), ".json") {
+				continue
+			}
+			fi, err := e.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if count, size = count-1, size-fi.Size(); count < 0 || size < 0 {
+				return ErrBound
+			}
+		}
+		return nil
+	})
 }
 
 // Transition moves a request from one status to another under the queue lock.
