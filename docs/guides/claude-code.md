@@ -16,9 +16,10 @@ An entry is OpsForge's only if `claude mcp get opsforge` shows exactly the one a
 |---|---|
 | your user entry | `claude mcp remove --scope user opsforge` |
 | local to your home folder, or in its `.mcp.json` | `cd ~ && claude mcp remove --scope local opsforge` (or `project`) |
+| in a `.mcp.json` above your home folder | none: the message names the file |
 | anything else | none: edit it by hand |
 
-A `.mcp.json` in a folder above your home folder is also shown as project scope. The command then changes nothing: edit that file by hand.
+`claude` reads `.mcp.json` in your home folder and in every folder above it, and shows the nearest entry it accepts. `claude mcp remove --scope project`, run in your home folder, edits only the file there, so for an entry from a file above, the message names that file. If no file matches what `claude` shows, for example with a `${NAME:-default}` value, the message names every `.mcp.json` that has an `opsforge` entry.
 
 `agent remove` says `removed` only after `claude` no longer shows the entry. It says `not checked` and exits with an error when it could not look: the lookup failed, `.claude.json` cannot be read, or an entry of your home folder hides your user entry. The same when `claude` is not on your `PATH` but its agent file or `.claude.json` is there; with neither, `claude` is skipped. `agent install` adds nothing when the lookup failed or the file cannot be read, and skips an assistant that is not installed.
 
@@ -30,7 +31,7 @@ Start Claude Code in the project folder, ask it to use the `opsforge` agent and 
 
 ## What has been run
 
-- `agent install` and `remove` against `claude` 2.1.352 and 2.1.358, in temporary home folders: the entry `install` adds; HTTP and environment entries; local and project entries of the home folder; corrupt, unreadable and wrong-shaped configs; `FORCE_COLOR=1`; no CLI on `PATH`, with and without files left behind. 2.1.358 was run from a separate folder, not as an installed package.
+- `agent install` and `remove` against `claude` 2.1.352 and 2.1.358, in temporary home folders: the entry `install` adds; HTTP and environment entries; local and project entries of the home folder; `.mcp.json` entries from folders above it; corrupt, unreadable and wrong-shaped configs; `FORCE_COLOR=1`; no CLI on `PATH`, with and without files left behind. 2.1.358 was run from a separate folder, not as an installed package.
 - **Not tested:** with a signed-in account, which may make `claude` print more.
 - macOS: the agent proposed `main.tf` without writing it (reported by the owner).
 - **Not tested:** an in-place upgrade of the agent file outside tests, and use from a Homebrew install.

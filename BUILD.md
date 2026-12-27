@@ -601,9 +601,13 @@ Not pushed. The version is still `0.0.2-dev`.
   file or MCP config; otherwise it is skipped quietly (the owner's decision).
   74 checks passed with `claude` 2.1.352 and again with 2.1.358, with `copilot`
   1.0.129.
+- `claude mcp remove --scope project` edits only the home folder's `.mcp.json`,
+  so the command is printed only when the entry shown is that file's; otherwise
+  the file that holds it is named. A broken `opsforge` entry there is skipped by
+  `claude mcp get` and deleted by `remove`, so the key alone does not count. 19
+  checks passed with `claude` 2.1.352 and again with 2.1.358.
 - Open, as drafts and not published: a disabled or altered entry of this binary
-  is described as someone else's; the removal command does nothing for a
-  `.mcp.json` above the home folder.
+  is described as someone else's; the real-CLI checks are not in the repository.
 - The errors of `agent install` and `remove` are each on their own line.
 - Expiry messages: six expiry paths were run through the approver with a moved
   clock and a stand-in signer, and each left the request as the page says. Two
