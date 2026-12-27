@@ -1,0 +1,15 @@
+\e[2m╭──────────────────────────────────────────────────────────────────────────────╮\e[22m
+\e[2m│\e[22m OpsForge 0.0.1 [3 waiting]                                install: protected \e[2m│\e[22m
+\e[2m╰──────────────────────────────────────────────────────────────────────────────╯\e[22m
+ Projects          Waiting           Applied today     Failed today
+ 2                 3                 1                 1
+\e[2m┌─────────────────────────────┬─────────┬──────────────────────┬───────────────┐\e[22m
+\e[2m│\e[22m Project                     \e[2m│\e[22m Waiting \e[2m│\e[22m Last operation       \e[2m│\e[22m Status        \e[2m│\e[22m
+\e[2m├─────────────────────────────┼─────────┼──────────────────────┼───────────────┤\e[22m
+\e[2m│\e[22m   shop-infra                \e[2m│\e[22m       1 \e[2m│\e[22m terraform.plan       \e[2m│\e[22m pending       \e[2m│\e[22m
+\e[2m│\e[22m\e[1m > \e[31mPRODUCTION\e[39m website        \e[22m\e[2m│\e[22m\e[1m       1 \e[22m\e[2m│\e[22m\e[1m terraform.apply      \e[22m\e[2m│\e[22m\e[1m pending       \e[22m\e[2m│\e[22m
+\e[2m│\e[22m   billing                   \e[2m│\e[22m       1 \e[2m│\e[22m project.register     \e[2m│\e[22m pending       \e[2m│\e[22m
+\e[2m└─────────────────────────────┴─────────┴──────────────────────┴───────────────┘\e[22m
+\e[2m┃\e[22m ! terraform.plan in shop-infra expires in 4 min                              \e[2m┃\e[22m
+\e[2m┃\e[22m ! \e[31mPRODUCTION\e[39m terraform.apply in website failed at 10:02                      \e[2m┃\e[22m
+\e[2m enter open  n register  H history  ? help  q quit\e[22m

@@ -254,7 +254,9 @@ func (m *Model) render(p page, height int) string {
 	}
 	if m.input != nil {
 		foot = indent(wrap(plain(m.input.prompt+": "+string(m.input.text)), m.width-1))
-	} else {
+	}
+	said := len(foot) // what follows is the keys
+	if m.input == nil {
 		foot = append(foot, m.footer(p.keys)...)
 	}
 	empty := []string{}
@@ -283,16 +285,21 @@ func (m *Model) render(p page, height int) string {
 	}
 
 	var out []string
-	for _, part := range [][]string{head, figures, crumb, empty} {
-		out = append(out, part...)
+	add := func(style string, lines []string) {
+		for _, l := range lines {
+			out = append(out, m.paint(cut(l, m.width), style))
+		}
 	}
-	out = append(out, m.table(p, max(0, room()), border > 0)...)
-	out = append(append(out, strip...), foot...)
+	add("", head)
+	add("", figures)
+	add("", crumb)
+	add("", empty)
+	add("", m.table(p, max(0, room()), border > 0))
+	add("", strip)
+	add("", foot[:min(len(foot), said)])
+	add(dim, foot[min(len(foot), said):])
 	if len(out) > height {
 		out = out[len(out)-max(1, height):]
-	}
-	for i := range out {
-		out[i] = cut(out[i], m.width)
 	}
 	return strings.Join(out, "\n") + "\n"
 }
@@ -526,4 +533,56 @@ func (m *Model) helpPage() page {
 		p.rows, p.columns = helpNarrow, []column{{"Key", 7, false}, {"Does", 26, false}}
 	}
 	return p
+}
+
+// Styles, as SGR codes. 22 ends both.
+const (
+	bold = "1"
+	dim  = "2"
+)
+
+// useColour follows no-color.org. A terminal of unknown type gets none.
+func useColour(getenv func(string) string) bool {
+	return getenv("NO_COLOR") == "" && getenv("TERM") != "" && getenv("TERM") != "dumb"
+}
+
+// paint colours a finished line: borders dim, the selected row bold, the
+// production mark red. Values are plain ASCII by now, so a border character is
+// never part of one.
+func (m *Model) paint(l, style string) string {
+	if !m.colour || l == "" {
+		return l
+	}
+	if strings.HasPrefix(l, "│ > ") {
+		style = bold
+	}
+	text := func(s string) string {
+		if mark := strings.TrimSpace(m.mark()); strings.Contains(s, mark+" ") {
+			s = strings.Replace(s, mark, "\x1b[31m"+mark+"\x1b[39m", 1)
+		}
+		if style != "" && strings.TrimSpace(s) != "" {
+			s = "\x1b[" + style + "m" + s + "\x1b[22m"
+		}
+		return s
+	}
+	var b strings.Builder
+	for l != "" {
+		border := func(r rune) bool { return strings.ContainsRune("╭╮╰╯─│┌┬┐├┼┤└┴┘┃", r) }
+		n := strings.IndexFunc(l, func(r rune) bool { return !border(r) })
+		if n < 0 {
+			n = len(l)
+		}
+		if n > 0 {
+			b.WriteString("\x1b[2m" + l[:n] + "\x1b[22m")
+			l = l[n:]
+		}
+		if n = strings.IndexFunc(l, border); n < 0 {
+			n = len(l)
+		}
+		if n > 0 {
+			b.WriteString(text(l[:n]))
+			l = l[n:]
+		}
+	}
+	return b.String()
 }

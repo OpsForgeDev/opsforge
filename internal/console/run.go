@@ -170,6 +170,7 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 		return err
 	}
 	m := NewModel(c, unprotected, cwd)
+	m.colour = useColour(os.Getenv)
 	s, err := enterScreen(fd)
 	if err != nil {
 		return err

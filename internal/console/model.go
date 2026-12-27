@@ -50,6 +50,7 @@ type Model struct {
 	top           int      // first row on screen
 	scroll        int
 	width         int
+	colour        bool
 	now           func() time.Time
 	figures       *sdk.Overview // nil: figuresErr says why
 	figuresErr    error
