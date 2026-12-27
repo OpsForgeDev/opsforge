@@ -135,8 +135,8 @@ func copilotJSON(command string) string {
 	return `{"opsforge":{"tools":["*"],"source":"user","command":"` + command + `","args":["mcp","serve"],"enabled":true}}`
 }
 
-// Without the assistants' CLIs their MCP entries are not looked at, and that is
-// not success.
+// Without an assistant's CLI its MCP entry is not looked at. That matters only
+// if it left an agent file or a config behind.
 func TestAgentEntriesNotChecked(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("opsforge refuses to run as root")
@@ -152,15 +152,22 @@ func TestAgentEntriesNotChecked(t *testing.T) {
 		err := cmd.Run()
 		return out.String(), errOut.String(), err
 	}
-	_, stderr, err := run("agent", "remove")
-	const skipped = ": not on PATH; MCP entry not checked\n"
-	if err == nil || stderr != "opsforge: claude"+skipped+"opsforge: copilot"+skipped {
-		t.Errorf("remove: %v %q", err, stderr)
+	if out, stderr, err := run("agent", "remove"); err != nil || out+stderr != "" {
+		t.Errorf("remove, nothing there: %v %q %q", err, out, stderr)
 	}
 	out, _, _ := run("doctor")
-	for _, cli := range []string{"claude", "copilot"} {
-		if want := cli + ": not installed; MCP entry not checked"; !strings.Contains(out, want) {
-			t.Errorf("doctor: no %q in %q", want, out)
-		}
+	if !strings.Contains(out, "claude: not installed\n") || strings.Contains(out, "not checked") {
+		t.Errorf("doctor, nothing there: %q", out)
+	}
+
+	os.WriteFile(filepath.Join(home, ".claude.json"), []byte("{}"), 0o600)
+	_, stderr, err := run("agent", "remove")
+	if err == nil || stderr != "opsforge: claude: not on PATH; MCP entry not checked\n" {
+		t.Errorf("remove, a claude config: %v %q", err, stderr)
+	}
+	out, _, _ = run("doctor")
+	if !strings.Contains(out, "WARN claude: not installed; MCP entry not checked\n") ||
+		!strings.Contains(out, "ok   copilot: not installed\n") {
+		t.Errorf("doctor, a claude config: %q", out)
 	}
 }

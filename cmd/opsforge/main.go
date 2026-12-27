@@ -671,7 +671,11 @@ func (a *app) doctor(out io.Writer) error {
 	have, run := agent.Locate(func(name string) (string, error) { return execution.Find(name, safe, exclude...) }, safe)
 	for _, as := range agent.Assistants(a.home, a.self) {
 		if !have(as.CLI) {
-			line(true, "%s: not installed; MCP entry not checked", as.CLI)
+			if as.Present() {
+				line(false, "%s: not installed; MCP entry not checked", as.CLI)
+			} else {
+				line(true, "%s: not installed", as.CLI)
+			}
 			continue
 		}
 		s, err := as.State()

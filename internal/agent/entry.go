@@ -14,23 +14,21 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/strictjson"
 )
 
-// The patterns are the output of claude 2.1.352 and copilot 1.0.129. Output
+// The patterns are the output of claude 2.1.352 and 2.1.358 and of copilot
+// 1.0.129. An entry is on stdout; "not found" and warnings are on stderr. Output
 // they do not cover is another entry, or a lookup that gave no answer.
 var (
-	// One line: the sentence, then a hint that varies with the other servers.
-	claudeAbsent = regexp.MustCompile("^No MCP server named \"opsforge\"\\.(?: [^\n]*)?\n?$")
-	claudeScope  = regexp.MustCompile("^opsforge:\n  Scope: (User|Local|Project) config \\([^\n]*\\)\n")
+	notFound = map[string]*regexp.Regexp{
+		// One line: the sentence, then a hint that varies with the other servers.
+		"claude": regexp.MustCompile("^No MCP server named \"opsforge\"\\.(?: [^\n]*)?\n?$"),
+		"copilot": regexp.MustCompile("^Error: Server \"opsforge\" not found\\.\n" +
+			"(?:\nAvailable servers:\n(?:  [^\n]*\n?)*)?$"),
+	}
+	warningLine = regexp.MustCompile("(?m)^Warning: [^\n]*\n?")
+	claudeScope = regexp.MustCompile("^opsforge:\n  Scope: (User|Local|Project) config \\([^\n]*\\)\n")
 	// The two lines that depend on whether the server started just now.
-	claudeStatus  = regexp.MustCompile("^(opsforge:\n  Scope: [^\n]*\n)  Status: [^\n]*\n(?:  Issue: [^\n]*\n)?")
-	copilotAbsent = regexp.MustCompile("^Error: Server \"opsforge\" not found\\.\n" +
-		"(?:\nAvailable servers:\n(?:  [^\n]*\n?)*)?$")
-	// copilot says this when the home folder has a .mcp.json it does not trust:
-	// before "not found", and after the entry.
-	copilotUntrusted = regexp.MustCompile("^" + untrustedLine + "\n|\n" + untrustedLine + "\n?$")
+	claudeStatus = regexp.MustCompile("^(opsforge:\n  Scope: [^\n]*\n)  Status: [^\n]*\n(?:  Issue: [^\n]*\n)?")
 )
-
-const untrustedLine = "Warning: Skipped workspace MCP servers \\(\\.mcp\\.json\\) " +
-	"because the folder \"[^\n]*\" is not trusted\\. [^\n]*"
 
 var errOther = errors.New("an MCP server named opsforge is not the user entry for this binary")
 
@@ -56,17 +54,13 @@ func (a Assistant) Entry(run Run) (bool, error) {
 func (a Assistant) lookup(run Run) (entry, error) {
 	// Read before the CLI runs: claude replaces some damaged files.
 	damaged := a.checkConfig()
-	out, err := run(a.CLI, a.Get...)
+	out, errOut, err := run(a.CLI, a.Get...)
 	if err == nil {
 		e := entry{exists: true, ours: a.ours(out)}
 		e.scope, e.file = a.reported(out)
 		return e, nil
 	}
-	absent := claudeAbsent.MatchString(out)
-	if a.CLI == "copilot" {
-		absent = copilotAbsent.MatchString(copilotUntrusted.ReplaceAllString(out, ""))
-	}
-	if !absent {
+	if !a.absent(out, errOut) {
 		// The CLI's words are not repeated: they are not ours to vouch for.
 		return entry{}, fmt.Errorf("not checked: `%s %s` failed; run it in your home folder to see why",
 			a.CLI, strings.Join(a.Get, " "))
@@ -74,7 +68,20 @@ func (a Assistant) lookup(run Run) (entry, error) {
 	return entry{}, damaged
 }
 
-// ours reports whether the whole output is that of the entry Install adds.
+// absent reports whether the CLI answered that it has no such server: nothing
+// on stdout, and on stderr "not found", with or without warnings. A warning that
+// names the server is about its entry, so then there is no answer.
+func (a Assistant) absent(stdout, stderr string) bool {
+	rest := warningLine.ReplaceAllStringFunc(stderr, func(line string) string {
+		if strings.Contains(line, `"`+serverName+`"`) {
+			return line
+		}
+		return ""
+	})
+	return strings.TrimSpace(stdout) == "" && notFound[a.CLI].MatchString(rest)
+}
+
+// ours reports whether the whole of stdout is the entry Install adds.
 func (a Assistant) ours(out string) bool {
 	if a.CLI == "copilot" {
 		var v map[string]struct {
@@ -84,7 +91,7 @@ func (a Assistant) ours(out string) bool {
 			Args    []string `json:"args"`
 			Enabled bool     `json:"enabled"`
 		}
-		if strictjson.Unmarshal([]byte(copilotUntrusted.ReplaceAllString(out, "")), &v) != nil || len(v) != 1 {
+		if strictjson.Unmarshal([]byte(out), &v) != nil || len(v) != 1 {
 			return false
 		}
 		e := v[serverName]
@@ -112,7 +119,7 @@ func (a Assistant) reported(out string) (scope, file string) {
 		Source     string `json:"source"`
 		SourcePath string `json:"sourcePath"`
 	}
-	if json.Unmarshal([]byte(copilotUntrusted.ReplaceAllString(out, "")), &v) != nil || len(v) != 1 {
+	if json.Unmarshal([]byte(out), &v) != nil || len(v) != 1 {
 		return "", ""
 	}
 	return v[serverName].Source, v[serverName].SourcePath
@@ -121,7 +128,8 @@ func (a Assistant) reported(out string) (scope, file string) {
 // checkConfig tells what a "not found" does not: claude reads some damaged files
 // as empty and says nothing about them.
 func (a Assistant) checkConfig() error {
-	if a.Config == "" {
+	// copilot reports a damaged file itself.
+	if a.CLI != "claude" {
 		return nil
 	}
 	b, err := os.ReadFile(a.Config)

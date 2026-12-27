@@ -31,14 +31,14 @@ func TestInstallUpdatesAnEarlierVersion(t *testing.T) {
 	a := Assistants(t.TempDir(), "/x/opsforge")[0]
 	a.Dir = t.TempDir()
 	path := filepath.Join(a.Dir, a.File)
-	notFound := func(cli string, _ ...string) (string, error) { return absent(cli), errExit }
-	ok := func(string, ...string) (string, error) { return "", nil }
+	notFound := func(cli string, _ ...string) (string, string, error) { return "", absent(cli), errExit }
+	ok := func(string, ...string) (string, string, error) { return "", "", nil }
 	var out bytes.Buffer
 	install := func() {
 		t.Helper()
 		out.Reset()
 		// The MCP entry is added: "get" fails, "add" works.
-		if err := a.install(func(cli string, args ...string) (string, error) {
+		if err := a.install(func(cli string, args ...string) (string, string, error) {
 			if args[1] == "get" {
 				return notFound(cli, args...)
 			}

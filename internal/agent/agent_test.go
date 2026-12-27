@@ -18,19 +18,19 @@ func TestInstallRemove(t *testing.T) {
 	t.Setenv("COPILOT_HOME", "")
 	list := Assistants(home, "/opt/opsforge")
 	entries := map[string]string{}
-	run := func(cli string, args ...string) (string, error) {
+	run := func(cli string, args ...string) (string, string, error) {
 		switch args[1] {
 		case "get":
 			if _, ok := entries[cli]; ok {
-				return entryOutput(cli, "/opt/opsforge", "user"), nil
+				return entryOutput(cli, "/opt/opsforge", "user"), "", nil
 			}
-			return absent(cli), errExit
+			return "", absent(cli), errExit
 		case "add":
 			entries[cli] = strings.Join(args, " ")
 		case "remove":
 			delete(entries, cli)
 		}
-		return "", nil
+		return "", "", nil
 	}
 	var out bytes.Buffer
 	for range 2 {
@@ -89,7 +89,7 @@ func TestLocate(t *testing.T) {
 	if have("claude") {
 		t.Fatal("present")
 	}
-	if _, err := run("claude", "mcp", "list"); err == nil {
+	if _, _, err := run("claude", "mcp", "list"); err == nil {
 		t.Fatal("ran")
 	}
 }
@@ -153,7 +153,7 @@ func assistant(t *testing.T, cli string) Assistant {
 }
 
 // fake answers each get with the next of gets, the last one again after that,
-// and records what else was run.
+// and records what else was run. A get that fails prints on stderr.
 type fake struct {
 	gets      []string
 	getFails  []bool
@@ -161,22 +161,22 @@ type fake struct {
 	ran       []string
 }
 
-func (f *fake) run(_ string, args ...string) (string, error) {
+func (f *fake) run(_ string, args ...string) (string, string, error) {
 	if args[1] != "get" {
 		f.ran = append(f.ran, args[1])
 		if f.removeErr != nil {
-			return "refused\n", f.removeErr
+			return "", "refused\n", f.removeErr
 		}
-		return "", nil
+		return "", "", nil
 	}
 	out, fails := f.gets[0], f.getFails[0]
 	if len(f.gets) > 1 {
 		f.gets, f.getFails = f.gets[1:], f.getFails[1:]
 	}
 	if fails {
-		return out, errExit
+		return "", out, errExit
 	}
-	return out, nil
+	return out, "", nil
 }
 
 func found(outputs ...string) *fake {
@@ -208,7 +208,6 @@ func TestEntry(t *testing.T) {
 		{"claude", "a line after", ours + "Warning: something\n", false},
 		{"claude", "only the path", "/opt/opsforge", false},
 		{"copilot", "ours", mine, true},
-		{"copilot", "ours, untrusted home", mine + untrusted, true},
 		{"copilot", "a line before", "Warning: something\n" + mine, false},
 		{"copilot", "a line after", mine + "Warning: something\n", false},
 		{"copilot", "http", strings.Replace(mine, `"enabled"`, `"type": "http", "url": "http://x", "enabled"`, 1), false},
@@ -240,6 +239,7 @@ func TestEntryNotChecked(t *testing.T) {
 		{"claude", "not found, then another line", absent("claude") + "Error: something\n", false},
 		{"copilot", "not found", absent("copilot"), true},
 		{"copilot", "not found, untrusted home", untrusted + absent("copilot"), true},
+		{"copilot", "not found, warnings after", absent("copilot") + untrusted, true},
 		{"claude", "corrupt", "Claude configuration file at /x is corrupted: JSON Parse error\n", false},
 		{"claude", "unreadable", "Claude Code can't read /x because of its permissions.\n" + absent("claude"), false},
 		{"claude", "empty", "Claude configuration file at /x was empty.\n" + absent("claude"), false},
@@ -287,9 +287,9 @@ func TestDamagedClaudeConfig(t *testing.T) {
 func TestConfigReadBeforeClaudeRewritesIt(t *testing.T) {
 	a := assistant(t, "claude")
 	os.WriteFile(a.Config, []byte(`[]`), 0o600)
-	run := func(string, ...string) (string, error) {
+	run := func(string, ...string) (string, string, error) {
 		os.WriteFile(a.Config, []byte(`{}`), 0o600)
-		return absent("claude"), errExit
+		return "", absent("claude"), errExit
 	}
 	if exists, err := a.Entry(run); exists || err == nil {
 		t.Errorf("exists %v, %v", exists, err)
@@ -339,7 +339,10 @@ func TestRemoveNotChecked(t *testing.T) {
 		for what, have := range map[string]bool{"no CLI": false, "lookup failed": true} {
 			f := &fake{gets: []string{"Error: broken\n"}, getFails: []bool{true}}
 			var out bytes.Buffer
-			err := Remove([]Assistant{assistant(t, cli)}, func(string) bool { return have }, f.run, &out)
+			a := assistant(t, cli)
+			os.MkdirAll(a.Dir, 0o755)
+			os.WriteFile(filepath.Join(a.Dir, a.File), []byte("mine"), 0o600)
+			err := Remove([]Assistant{a}, func(string) bool { return have }, f.run, &out)
 			if err == nil || !strings.Contains(err.Error(), cli+": ") || !strings.Contains(err.Error(), "not checked") {
 				t.Errorf("%s, %s: %v", cli, what, err)
 			}

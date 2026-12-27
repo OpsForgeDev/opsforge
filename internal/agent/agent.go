@@ -29,7 +29,7 @@ type Assistant struct {
 	File   string // embedded file name
 	Dir    string // agents directory
 	Self   string // the opsforge binary the MCP entry must start
-	Config string // claude's file of user MCP servers
+	Config string // the file that holds the user's MCP servers
 	Add    []string
 	Get    []string
 	Remove []string
@@ -52,6 +52,7 @@ func Assistants(home, self string) []Assistant {
 			Get:    []string{"mcp", "get", serverName},
 			Remove: []string{"mcp", "remove", "--scope", "user", serverName}},
 		{CLI: "copilot", Self: self, File: "opsforge.agent.md", Dir: filepath.Join(dir("COPILOT_HOME", ".copilot"), "agents"),
+			Config: filepath.Join(dir("COPILOT_HOME", ".copilot"), "mcp-config.json"),
 			Add:    []string{"mcp", "add", serverName, "--", self, "mcp", "serve"},
 			Get:    []string{"mcp", "get", serverName, "--json"},
 			Remove: []string{"mcp", "remove", serverName}},
@@ -75,29 +76,49 @@ func stable(self string) string {
 	return opt
 }
 
-// Run executes an assistant CLI and returns its output.
-type Run func(cli string, args ...string) (string, error)
+// Run executes an assistant CLI and returns what it wrote to each stream.
+type Run func(cli string, args ...string) (stdout, stderr string, err error)
 
 // Locate returns a presence check and a runner that only use the CLIs find
 // returns, so a project cannot supply its own "claude" or "copilot".
 func Locate(find func(name string) (string, error), safePath string) (func(string) bool, Run) {
 	have := func(cli string) bool { _, err := find(cli); return err == nil }
-	run := func(cli string, args ...string) (string, error) {
+	run := func(cli string, args ...string) (string, string, error) {
 		path, err := find(cli)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		cmd := exec.Command(path, args...)
 		// From the home folder, so a project's MCP files cannot answer for the
 		// user's entry.
 		if cmd.Dir, err = os.UserHomeDir(); err != nil {
-			return "", err
+			return "", "", err
 		}
-		cmd.Env = append(os.Environ(), "PATH="+safePath)
-		out, err := cmd.CombinedOutput()
-		return string(out), err
+		// The answers are read as text, so without colour codes.
+		cmd.Env = append(os.Environ(), "PATH="+safePath, "FORCE_COLOR=0")
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err = cmd.Run()
+		return stdout.String(), stderr.String(), err
 	}
 	return have, run
+}
+
+// printed is everything a CLI wrote, to show why a command failed.
+func printed(stdout, stderr string) string {
+	return strings.TrimSpace(strings.TrimSpace(stdout) + "\n" + strings.TrimSpace(stderr))
+}
+
+// Present reports whether the assistant has an agent file or an MCP config,
+// which is what is left to look after without its CLI. What cannot be looked at
+// counts as there.
+func (a Assistant) Present() bool {
+	for _, path := range []string{filepath.Join(a.Dir, a.File), a.Config} {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // Installed reports whether the CLI is on PATH.
@@ -211,23 +232,27 @@ func (a Assistant) install(run Run, out io.Writer) error {
 	if e.exists {
 		return nil
 	}
-	if msg, err := run(a.CLI, a.Add...); err != nil {
-		return fmt.Errorf("adding the MCP server failed: %s", strings.TrimSpace(msg))
+	if stdout, stderr, err := run(a.CLI, a.Add...); err != nil {
+		return fmt.Errorf("adding the MCP server failed: %s", printed(stdout, stderr))
 	}
 	fmt.Fprintf(out, "%s: MCP server opsforge added\n", a.CLI)
 	return nil
 }
 
 // Remove deletes unchanged agent files, and the MCP entry that is the one
-// Install adds. It leaves any other one. What it could not look at is an error.
+// Install adds. It leaves any other one. What it could not look at is an error,
+// except for an assistant that left nothing behind and has no CLI.
 func Remove(list []Assistant, have func(string) bool, run Run, out io.Writer) error {
 	var errs []error
 	for _, a := range list {
+		present := a.Present() // before the agent file goes
 		if err := a.removeFile(out); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", a.CLI, err))
 		}
 		if !have(a.CLI) {
-			errs = append(errs, fmt.Errorf("%s: not on PATH; MCP entry not checked", a.CLI))
+			if present {
+				errs = append(errs, fmt.Errorf("%s: not on PATH; MCP entry not checked", a.CLI))
+			}
 			continue
 		}
 		if err := a.removeEntry(run, out); err != nil {
@@ -265,8 +290,8 @@ func (a Assistant) removeEntry(run Run, out io.Writer) error {
 	seen := !e.exists || e.scope == "user"
 	if e.ours {
 		command := a.CLI + " " + strings.Join(a.Remove, " ")
-		if msg, err := run(a.CLI, a.Remove...); err != nil {
-			return fmt.Errorf("removing the MCP server failed: %s", strings.TrimSpace(msg))
+		if stdout, stderr, err := run(a.CLI, a.Remove...); err != nil {
+			return fmt.Errorf("removing the MCP server failed: %s", printed(stdout, stderr))
 		}
 		if e, err = a.lookup(run); err != nil {
 			return fmt.Errorf("ran `%s`; MCP entry %w", command, err)
