@@ -18,14 +18,14 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 │   billing                   │       1 │ project.register     │ pending       │
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
-┃ ! 1 request expires within 5 min                                             ┃
+┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
  enter open  n register  H history  ? help  q quit
 ```
 
 - **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
-- **Alerts.** First the requests whose outcome is unknown, then the failures of the last 24 hours: at most three of the two, then a count. Below them, one line says how many requests expire within 5 minutes, marked `PRODUCTION` if any of them is on production.
+- **Alerts.** First the requests whose outcome is unknown, then the failures of the last 24 hours: at most three of the two, then a count. Below them, one line is for requests that expire within 5 minutes. One request is named, with its operation, project and minutes left; on a narrow screen the words shorten, such as `expires: terraform.plan shop-infra` or `4m: PROD terraform.apply website`, and a long project name is cut. Two or more are counted, marked `PRODUCTION` if any of them is on production.
 - **An unknown outcome stays for 7 days.** Nothing clears it sooner: a later run that succeeds does not say what the unknown one did. Check the real state yourself. After 7 days it is still in the history, but no longer an alert.
 - **"The audit log is nearly full; assistants cannot propose"** is shown below the alerts and does not take the place of one. See [below](#when-the-audit-log-is-nearly-full).
 - **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does. Alerts that do not fit become one line, such as `! unknown 1, failed 1, expiring 3`. Only a window with a single line for them and the selected row shows the row alone, and below 38 columns the line is cut.

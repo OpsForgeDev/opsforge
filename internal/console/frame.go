@@ -163,13 +163,16 @@ func (m *Model) when(t time.Time) string {
 	return t.Format("01-02 15:04")
 }
 
-// expiry rounds up: a request that still has seconds left is not "in 0 min".
+// minutesLeft rounds up: a request that still has seconds left is not "in 0 min".
+func (m *Model) minutesLeft(at time.Time) int {
+	return int((at.Sub(m.now()) + time.Minute - 1) / time.Minute)
+}
+
 func (m *Model) expiry(at time.Time) string {
-	left := at.Sub(m.now())
-	if left <= 0 {
+	if !at.After(m.now()) {
 		return "expired"
 	}
-	return fmt.Sprintf("in %d min", (left+time.Minute-1)/time.Minute)
+	return fmt.Sprintf("in %d min", m.minutesLeft(at))
 }
 
 func (m *Model) alertText(a sdk.Alert) string {
@@ -198,20 +201,48 @@ func (m *Model) marked(s string) []string {
 	return out
 }
 
-// expiring counts the requests that are about to expire and have not yet, and
-// says whether any is on production.
-func (m *Model) expiring() (n int, production bool) {
+// expiring lists the requests that are about to expire and have not yet.
+func (m *Model) expiring() (out []sdk.Alert) {
 	for _, a := range m.figures.Alerts {
 		if a.Kind == "expiring" && a.At.After(m.now()) {
-			n, production = n+1, production || a.Production
+			out = append(out, a)
 		}
 	}
-	return n, production
+	return out
+}
+
+// expiringLine says in one line of the strip what is about to expire: one
+// request by its operation and project, more by their number. The words for one
+// shorten as the line does, and only then is the project cut.
+func (m *Model) expiringLine(soon []sdk.Alert) string {
+	room := m.width - 6 // of the strip, as marked draws it
+	if len(soon) == 1 {
+		a := soon[0]
+		op, project := plain(a.Operation), plain(a.Project)
+		if a.Production {
+			op = m.mark() + op
+		}
+		if s := op + " in " + project + " expires " + m.expiry(a.At); len(s) <= room {
+			return s
+		}
+		if s := "expires: " + op + " " + project; len(s) <= room {
+			return s
+		}
+		return cut(fmt.Sprintf("%dm: %s %s", m.minutesLeft(a.At), op, project), room)
+	}
+	s := fmt.Sprintf("%d requests expire within 5 min", len(soon))
+	if !m.isWide() {
+		s = fmt.Sprintf("%d expiring within 5 min", len(soon))
+	}
+	if slices.ContainsFunc(soon, func(a sdk.Alert) bool { return a.Production }) {
+		s = m.mark() + s
+	}
+	return s
 }
 
 // strip lists what needs a look; it is empty when nothing does. Unknown and
 // failed requests are listed; those about to expire, which proposals alone can
-// make, take one line together.
+// make, take one line.
 func (m *Model) strip() []string {
 	var out []string
 	if m.figures == nil {
@@ -234,18 +265,8 @@ func (m *Model) strip() []string {
 	if more > 0 {
 		out = append(out, "┃ "+pad(fmt.Sprintf("  and %d more", more), m.width-4)+" ┃")
 	}
-	if n, production := m.expiring(); n > 0 {
-		s := fmt.Sprintf("%d requests expire within 5 min", n)
-		switch {
-		case !m.isWide():
-			s = fmt.Sprintf("%d expiring within 5 min", n)
-		case n == 1:
-			s = "1 request expires within 5 min"
-		}
-		if production {
-			s = m.mark() + s
-		}
-		out = append(out, m.marked(s)...)
+	if soon := m.expiring(); len(soon) > 0 {
+		out = append(out, m.marked(m.expiringLine(soon))...)
 	}
 	return out
 }
@@ -256,8 +277,7 @@ func (m *Model) summary() []string {
 	for _, a := range m.figures.Alerts {
 		count[a.Kind]++
 	}
-	n, _ := m.expiring()
-	return []string{fmt.Sprintf("! unknown %d, failed %d, expiring %d", count["unknown"], count["failed"], n)}
+	return []string{fmt.Sprintf("! unknown %d, failed %d, expiring %d", count["unknown"], count["failed"], len(m.expiring()))}
 }
 
 // stopped says that assistants cannot propose. It is not one of the alerts: an

@@ -145,8 +145,9 @@ Decided by the owner, 2026-12-27:
 - Changed after the security review: an unknown alert stays 7 days and nothing
   clears it. The earlier rules that did are removed.
 - At most 3 unknown and failed alerts, then "and N more". Requests about to
-  expire take one line, with a count. In a window too small for the strip, one
-  line counts unknown, failed and expiring. Tables scroll to keep the selection
+  expire take one line: one request is named by operation and project, two or
+  more are counted. In a window too small for the strip, one line counts
+  unknown, failed and expiring. Tables scroll to keep the selection
   visible at any terminal height.
 
 Result, 2026-12-27:
@@ -201,8 +202,10 @@ Medium, four Low. Fixed, tests first:
 
 Not fixed, by the owner's decision: M3, an assistant can slow approve and reject
 (`docs/security/known-limits.md`; also in 0.0.1). Its issue is drafted, not
-published. The roadmap's "Console design" still says at most 3 alerts of all
-kinds.
+published.
+
+Changed by the owner after that, test first: a single request about to expire is
+named again. The roadmap's "Console design" was brought up to these rules.
 
 **The audit log can no longer be filled by an assistant**, approved by the owner
 2026-12-27, tests first:

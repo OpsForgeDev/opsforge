@@ -16,6 +16,6 @@
 ┃ ! terraform.init in website failed   ┃
 ┃   at 12-26 16:00                     ┃
 ┃   and 1 more                         ┃
-┃ ! 1 expiring within 5 min            ┃
+┃ ! expires: terraform.plan shop-infra ┃
  enter open  n register  H history
  ? help  q quit

@@ -11,6 +11,6 @@
 \e[2m└────────────────┴─────────┴───────────┘\e[22m
 \e[2m┃\e[22m ! \e[31mPROD\e[39m terraform.apply in website    \e[2m┃\e[22m
 \e[2m┃\e[22m   failed at 10:02                    \e[2m┃\e[22m
-\e[2m┃\e[22m ! 1 expiring within 5 min            \e[2m┃\e[22m
+\e[2m┃\e[22m ! expires: terraform.plan shop-infra \e[2m┃\e[22m
 \e[2m enter open  n register  H history\e[22m
 \e[2m ? help  q quit\e[22m

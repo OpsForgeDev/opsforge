@@ -11,5 +11,5 @@
 │   billing                   │       1 │ project.register     │ pending       │
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
-┃ ! 1 request expires within 5 min                                             ┃
+┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
  enter open  n register  H history  ? help  q quit

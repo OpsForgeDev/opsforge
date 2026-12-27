@@ -22,7 +22,7 @@ func withAlerts(t *testing.T, width, n int) *Model {
 
 func TestExpiringTakesOneLine(t *testing.T) {
 	for _, w := range []int{40, 80} {
-		for _, n := range []int{1, 3, 16} {
+		for _, n := range []int{2, 3, 16} {
 			m := withAlerts(t, w, n)
 			m.figures.Alerts[1].Production = true
 			v := checkFits(t, m, w, 40)
@@ -38,6 +38,44 @@ func TestExpiringTakesOneLine(t *testing.T) {
 			if lines != 1 || !strings.Contains(v, "outcome") || !strings.Contains(v, "failed") || strings.Contains(v, "more") {
 				t.Errorf("%d columns, %d expiring:\n%s", w, n, v)
 			}
+		}
+	}
+}
+
+// One request about to expire is named, in words that fit one line.
+func TestOneExpiringIsNamed(t *testing.T) {
+	long := strings.Repeat("a", 63) // the longest project name
+	for _, c := range []struct {
+		width       int
+		op, project string
+		production  bool
+		want        string
+	}{
+		{80, "terraform.plan", "shop-infra", false, "! terraform.plan in shop-infra expires in 4 min "},
+		{80, "terraform.apply", "website", true, "! PRODUCTION terraform.apply in website expires in 4 min "},
+		{80, "terraform.apply", long, true, "! 4m: PRODUCTION terraform.apply " + long[:42] + "… "},
+		{40, "file.change", "x", false, "! file.change in x expires in 4 min "},
+		{40, "terraform.plan", "shop-infra", false, "! expires: terraform.plan shop-infra "},
+		{40, "terraform.apply", "website", true, "! 4m: PROD terraform.apply website "},
+		{40, "terraform.apply", long, true, "! 4m: PROD terraform.apply " + long[:8] + "… "},
+	} {
+		m := fixture(t, c.width)
+		strip := func() (out []string) {
+			for _, l := range strings.Split(checkFits(t, m, c.width, 40), "\n") {
+				if strings.HasPrefix(l, "┃") {
+					out = append(out, l)
+				}
+			}
+			return out
+		}
+		m.figures.Alerts = nil
+		without := len(strip())
+		m.figures.Alerts = []sdk.Alert{ // one that has just expired does not count
+			{Kind: "expiring", Operation: "file.change", Project: "gone", At: noon},
+			{Kind: "expiring", Operation: c.op, Project: c.project, Production: c.production, At: noon.Add(4 * time.Minute)},
+		}
+		if got := strip(); len(got) != without+1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%d columns, want %q:\n%s", c.width, c.want, strings.Join(got, "\n"))
 		}
 	}
 }
