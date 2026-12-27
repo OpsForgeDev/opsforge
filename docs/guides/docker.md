@@ -2,7 +2,7 @@
 
 **Untested: an unprotected install, the only mode that runs Docker, has never been run end to end.**
 
-Docker is **experimental** and in 0.0.1 works **only in unprotected mode**
+Docker is **experimental** and works **only in unprotected mode**
 (`install.sh --user` or Homebrew). The protected install refuses `docker.*`:
 `docker` runs plugins and credential helpers from places any program running as
 you can change, so a root-owned `docker` would not protect you. See

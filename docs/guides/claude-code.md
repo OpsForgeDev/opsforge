@@ -32,6 +32,6 @@ Start Claude Code in the project folder, ask it to use the `opsforge` agent and 
 ## What has been run
 
 - `agent install` and `remove` against `claude` 2.1.352 and 2.1.358, in temporary home folders: the entry `install` adds; HTTP and environment entries; local and project entries of the home folder; `.mcp.json` entries from folders above it; corrupt, unreadable and wrong-shaped configs; `FORCE_COLOR=1`; no CLI on `PATH`, with and without files left behind. 2.1.358 was run from a separate folder, not as an installed package.
-- **Not tested:** with a signed-in account, which may make `claude` print more.
+- With a signed-in account: the owner reports that the signed-in agent checks passed at `d45ce17`.
 - macOS: the agent proposed `main.tf` without writing it (reported by the owner).
 - **Not tested:** an in-place upgrade of the agent file outside tests, and use from a Homebrew install.

@@ -7,18 +7,18 @@ only: **no provider and no cloud account has been tested.**
 
 You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
-    git clone --branch v0.0.1 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.2 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
-The script downloads the archive and `SHA256SUMS` from the 0.0.1 release and
+The script downloads the archive and `SHA256SUMS` from the 0.0.2 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 
-These commands have been run from the published release on an Apple silicon Mac:
-the script downloaded from the release, installed, and `opsforge doctor` said
-protected. **Touch ID approval from that install has not been run, and the
-install has not been run from the release on Linux.**
+**These commands have not been run against the published 0.0.2 release.** For
+0.0.1 they were run on an Apple silicon Mac: the script downloaded from the
+release, installed, and `opsforge doctor` said protected, without a Touch ID
+approval from that install. They were not run on Linux.
 
 This is the **protected** install: root-owned files in `/usr/local`.
 
@@ -47,7 +47,8 @@ with a browser; use the script.
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
 mode**, where a program running as you can replace OpsForge. `brew install` and
-`brew test` passed on an Apple silicon Mac; the test only prints the version.
+`brew test` passed for 0.0.1 on an Apple silicon Mac; the test only prints the
+version.
 **Adding the agent and approving with Touch ID from a Homebrew install are
 untested.**
 
