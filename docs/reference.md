@@ -118,7 +118,9 @@ prove where a step goes:
 
 - with no `AWS_PROFILE` or region set anywhere, the tool's default profile and
   region are used and nothing is warned;
-- other providers name their target in other arguments, which may not be listed;
+- other providers name their target in other arguments, which may not be
+  listed. `environment` (the Azure cloud) is left out on purpose: it is common
+  in resources and would warn about most of them;
 - credentials files in your home folder, a module outside the project, and a
   remote module that `init` has not downloaded are not read;
 - it errs towards warning: a resource argument with one of these names counts.
