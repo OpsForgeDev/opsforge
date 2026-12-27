@@ -12,9 +12,9 @@ A file from an earlier version that you did not edit is updated; one you edited 
 
 An entry is OpsForge's only if `copilot mcp get opsforge --json` shows exactly the one above: your user entry, that binary, `mcp serve`, all tools, enabled, and no other field. Anything else is another entry: `agent install` does not change it and `agent remove` leaves it. For a user entry the message names `copilot mcp remove opsforge`. That command does not reach a workspace entry: the message names the file to edit instead.
 
-`agent remove` says `removed` only after `copilot` no longer shows the entry. It says `not checked` and exits with an error when it could not look: `copilot` is not on your `PATH`, the lookup failed, or a workspace entry hides your user entry. `agent install` adds nothing when the lookup failed, and skips an assistant that is not installed.
+`agent remove` says `removed` only after `copilot` no longer shows the entry. It says `not checked` and exits with an error when it could not look: the lookup failed, or a workspace entry hides your user entry. The same when `copilot` is not on your `PATH` but its agent file or `mcp-config.json` is there; with neither, `copilot` is skipped. `agent install` adds nothing when the lookup failed, and skips an assistant that is not installed.
 
-The match is on the output of `copilot` 1.0.129. A version that reports the entry differently makes your own entry look like another one: it is left in place.
+The entry is read from what `copilot` writes to stdout, so warnings on stderr, for example about your settings file, do not change the answer. The match is on the output of `copilot` 1.0.129. A version that reports the entry differently makes your own entry look like another one: it is left in place.
 
 ## Use it
 
@@ -22,6 +22,7 @@ Start Copilot CLI in the project folder, ask it to use the `opsforge` agent and 
 
 ## What has been run
 
-- `agent install` and `remove` against `copilot` 1.0.129, in temporary home folders: the entry `install` adds; HTTP and environment entries; a workspace entry; corrupt, unreadable and wrong-shaped configs; no CLI on `PATH`.
+- `agent install` and `remove` against `copilot` 1.0.129, in temporary home folders: the entry `install` adds; HTTP and environment entries; a workspace entry; corrupt, unreadable and wrong-shaped configs; settings files that make `copilot` print warnings; no CLI on `PATH`, with and without files left behind.
+- **Not tested:** with a signed-in account, which may make `copilot` print more.
 - macOS: started in a project folder, it proposed into that project without being given its name; approved and applied (reported by the owner).
 - **Not tested:** Copilot started outside any registered project, an in-place upgrade of the agent file outside tests, and use from a Homebrew install.

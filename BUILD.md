@@ -593,8 +593,17 @@ Not pushed. The version is still `0.0.2-dev`.
 - Two things only the real CLIs showed: `claude mcp get` replaces a config that
   is `[]` or `"x"` with a fresh one, so the file is read before the CLI runs; and
   `copilot` prints its untrusted-folder warning after the entry.
-- A machine with one assistant only: `agent remove` exits with an error for the
-  other, as the owner's rule for a missing CLI requires.
+- The CLIs' stdout and stderr are read separately, with `FORCE_COLOR=0`. Read
+  as one, a coloured "not found" or a `copilot` warning stopped `agent install`
+  and `remove` from recognising an answer. A warning that names `opsforge` still
+  means `not checked`.
+- A CLI that is missing is `not checked` only when its assistant has an agent
+  file or MCP config; otherwise it is skipped quietly (the owner's decision).
+  74 checks passed with `claude` 2.1.352 and again with 2.1.358, with `copilot`
+  1.0.129.
+- Open, as drafts and not published: a disabled or altered entry of this binary
+  is described as someone else's; the removal command does nothing for a
+  `.mcp.json` above the home folder.
 - The errors of `agent install` and `remove` are each on their own line.
 - Expiry messages: six expiry paths were run through the approver with a moved
   clock and a stand-in signer, and each left the request as the page says. Two

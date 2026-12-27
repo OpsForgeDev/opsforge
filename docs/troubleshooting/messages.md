@@ -56,5 +56,5 @@ MCP entry on macOS in temporary home folders.
 | `MCP entry not checked: ... failed` | Run the named command in your home folder and repair what it reports |
 | `MCP entry not checked: cannot read ...` | The file must be readable and hold a JSON object. `claude` replaces some damaged files when it runs: check that your servers are still in it |
 | `MCP entry not checked: ... has an opsforge entry that claude does not show` | Correct or delete `mcpServers.opsforge` in that file |
-| `not on PATH; MCP entry not checked` | Expected for an assistant you do not use. Otherwise put its CLI on your `PATH` and run `opsforge agent remove` again |
+| `not on PATH; MCP entry not checked` | The assistant's agent file or MCP config is there, but not its CLI. Put the CLI on your `PATH` and run `opsforge agent remove` again, or delete the entry by hand |
 | `removing the MCP server failed: ...` or `... but an opsforge entry is still shown` † | The entry is still there. Remove it with the assistant's own command |
