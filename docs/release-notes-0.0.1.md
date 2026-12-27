@@ -21,9 +21,11 @@ until you approve it in your own terminal.
   from a Homebrew install are untested.**
 - No Terraform provider and no cloud account has been tested.
 - A review that takes longer than five minutes to read is refused at approval.
-- The published files have been downloaded and match the tested ones;
-  `scripts/install.sh` downloading them itself has not been run. `SHA256SUMS` is unsigned and comes from the same place as
-  the archives.
+- On an Apple silicon Mac, `git clone` of `v0.0.1` and `sh scripts/install.sh`
+  downloaded from this release, installed, and `opsforge doctor` said protected.
+  **Touch ID approval from that install has not been run.**
+- **On Linux, installing from this release has not been run.**
+- `SHA256SUMS` is unsigned and comes from the same place as the archives.
 
 The [threat model](https://github.com/OpsForgeDev/opsforge/blob/v0.0.1/docs/threat-model.md)
 lists every known limit.

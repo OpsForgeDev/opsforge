@@ -15,8 +15,12 @@ You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
 The script downloads the archive and `SHA256SUMS` from the 0.0.1 release and
 checks one against the other. That catches a damaged download, not a replaced
-release. The published files have been downloaded and match the ones that were
-tested. **The script's own download from the release has not been run.**
+release.
+
+These commands have been run from the published release on an Apple silicon Mac:
+the script downloaded from the release, installed, and `opsforge doctor` said
+protected. **Touch ID approval from that install has not been run, and the
+install has not been run from the release on Linux.**
 
 To build from source instead, with Go 1.27 and on macOS the Xcode command line
 tools:
@@ -145,7 +149,8 @@ Do not rely on these yet:
 - `agent install` updating a file from an earlier version, outside tests;
 - the `--user` (unprotected) install;
 - `opsforge agent install` and a Touch ID approval from a Homebrew install;
-- `scripts/install.sh` downloading from the release;
+- `scripts/install.sh` downloading from the release on Linux;
+- a Touch ID approval from the macOS install made from the release;
 - `opsforge project target`, `approver list` and `approver remove` as commands;
 - rejecting, history and registering from the console on a real terminal;
 - uninstalling on macOS.

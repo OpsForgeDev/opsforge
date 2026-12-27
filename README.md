@@ -41,6 +41,10 @@ macOS on Apple silicon, or Linux on arm64 or amd64:
     cd opsforge
     sh scripts/install.sh
 
+This has been run from the published release on an Apple silicon Mac, giving a
+protected install; Touch ID approval from that install has not been run. It has
+not been run from the release on Linux.
+
 ## Limits to know first
 
 - **"Not production" is not enforced on where Terraform connects.**

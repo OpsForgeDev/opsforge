@@ -28,8 +28,12 @@ run by the owner.
 - Homebrew tap `OpsForgeDev/homebrew-tap`: `brew install` and `brew test` passed
   on this Mac (the test runs `opsforge version` only), then `brew uninstall`.
   The protected install was still protected afterwards.
+- README install path, run by the owner after publishing, on an Apple silicon
+  Mac: `git clone` of `v0.0.1`, then `sh scripts/install.sh`, which downloaded
+  from the release. It installed, and `opsforge doctor` said protected.
+- **Not run:** a Touch ID approval from that install.
 - **Not tested:** `agent install` and a Touch ID approval from a Homebrew
-  install; `scripts/install.sh` downloading from the release.
+  install; installing from the release on Linux.
 - The first attempt to create the draft release, seconds after the repository
   became public, returned HTTP 404. A retry succeeded. The cause is not known.
 
@@ -164,9 +168,10 @@ Exit test: after a clean install both assistants list the agent.
   being given its name. Approved and applied; audit verify ok at 91 events.
 - **Not checked:** the in-place agent upgrade, and Copilot started outside any
   project.
-- **Not tested:** `--user` mode, `install.sh` downloading from the release,
-  `agent install` and Touch ID from a Homebrew install,
-  uninstall on macOS.
+- Run by the owner: `install.sh` downloading from the release on macOS. Touch ID
+  from that install was not run.
+- **Not tested:** `--user` mode, installing from the release on Linux,
+  `agent install` and Touch ID from a Homebrew install, uninstall on macOS.
 
 ### M6 Terraform
 
@@ -456,8 +461,9 @@ Items 1 and 2 have not been done.
 2. Create one issue for each step M0 to M7, with its exit test, and one for the
    emulator segfaults. The rules want an issue before each change; the work so
    far has none.
-3. Protect `main` (waiting for the owner's yes). The rest of this item is done:
-   public repository, immutable releases, 0.0.1, Homebrew tap.
+3. Done: public repository, immutable releases, 0.0.1, Homebrew tap, and
+   protection of `main` (a pull request is required; no direct pushes), secret
+   scanning and push protection.
 
 ## Commands
 
@@ -468,5 +474,5 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Branch protection for `main`, then the public docs on the website (M7). M4 is
-open until the owner records the result of the console check.
+The public docs on the website (M7). M4 is open until the owner records the
+result of the console check. Changes to `main` go through a pull request.
