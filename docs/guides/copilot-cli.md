@@ -25,6 +25,6 @@ Start Copilot CLI in the project folder, ask it to use the `opsforge` agent and 
 ## What has been run
 
 - `agent install` and `remove` against `copilot` 1.0.129, in temporary home folders: the entry `install` adds; HTTP and environment entries; a workspace entry; corrupt, unreadable and wrong-shaped configs; settings files that make `copilot` print warnings; no CLI on `PATH`, with and without files left behind.
-- With a signed-in account: the owner reports that the signed-in agent checks passed at `d45ce17`.
+- **Not tested:** with a signed-in account, which may make `copilot` print more.
 - macOS: started in a project folder, it proposed into that project without being given its name; approved and applied (reported by the owner).
 - **Not tested:** Copilot started outside any registered project, an in-place upgrade of the agent file outside tests, and use from a Homebrew install.
