@@ -59,7 +59,7 @@ func TestProjectsScreen(t *testing.T) {
 			sdk.Alert{Kind: "failed", Operation: "hidden", Project: "website", At: noon})
 		v := m.View(30)
 		snapshot(t, fmt.Sprintf("projects-alerts-%d", w), v)
-		if !strings.Contains(v, "and 2 more") || strings.Contains(v, "hidden") {
+		if !strings.Contains(v, "and 1 more") || strings.Contains(v, "hidden") {
 			t.Error("more than three alerts are shown")
 		}
 
@@ -67,7 +67,7 @@ func TestProjectsScreen(t *testing.T) {
 		m.figures.AssistantsStopped = true
 		v = m.View(30)
 		snapshot(t, fmt.Sprintf("projects-log-full-%d", w), v)
-		if !strings.Contains(v, "and 2 more") || !strings.Contains(v, "the audit log is nearly full") {
+		if !strings.Contains(v, "and 1 more") || !strings.Contains(v, "the audit log is nearly full") {
 			t.Error("the full log and three alerts are not shown together")
 		}
 		for h := 1; h <= 30; h++ { // it goes before the alerts do

@@ -183,11 +183,6 @@ func (m *Model) alertText(a sdk.Alert) string {
 	switch a.Kind {
 	case "failed":
 		return s + " failed at " + m.when(a.At)
-	case "expiring":
-		if e := m.expiry(a.At); e != "expired" {
-			return s + " expires " + e
-		}
-		return s + " expired"
 	}
 	return s + ": outcome unknown"
 }
@@ -203,27 +198,66 @@ func (m *Model) marked(s string) []string {
 	return out
 }
 
-// strip lists what needs a look; it is empty when nothing does.
-func (m *Model) strip() []string {
-	var text []string
-	more := 0
-	switch {
-	case m.figures != nil:
-		for _, a := range m.figures.Alerts[:min(maxAlerts, len(m.figures.Alerts))] {
-			text = append(text, m.alertText(a))
+// expiring counts the requests that are about to expire and have not yet, and
+// says whether any is on production.
+func (m *Model) expiring() (n int, production bool) {
+	for _, a := range m.figures.Alerts {
+		if a.Kind == "expiring" && a.At.After(m.now()) {
+			n, production = n+1, production || a.Production
 		}
-		more = len(m.figures.Alerts) - len(text)
-	case !m.isWide():
-		text = []string{m.unavailable()}
 	}
+	return n, production
+}
+
+// strip lists what needs a look; it is empty when nothing does. Unknown and
+// failed requests are listed; those about to expire, which proposals alone can
+// make, take one line together.
+func (m *Model) strip() []string {
 	var out []string
-	for _, s := range text {
-		out = append(out, m.marked(s)...)
+	if m.figures == nil {
+		if !m.isWide() {
+			out = m.marked(m.unavailable())
+		}
+		return out
+	}
+	shown, more := 0, 0
+	for _, a := range m.figures.Alerts {
+		switch {
+		case a.Kind == "expiring":
+		case shown < maxAlerts:
+			out = append(out, m.marked(m.alertText(a))...)
+			shown++
+		default:
+			more++
+		}
 	}
 	if more > 0 {
 		out = append(out, "┃ "+pad(fmt.Sprintf("  and %d more", more), m.width-4)+" ┃")
 	}
+	if n, production := m.expiring(); n > 0 {
+		s := fmt.Sprintf("%d requests expire within 5 min", n)
+		switch {
+		case !m.isWide():
+			s = fmt.Sprintf("%d expiring within 5 min", n)
+		case n == 1:
+			s = "1 request expires within 5 min"
+		}
+		if production {
+			s = m.mark() + s
+		}
+		out = append(out, m.marked(s)...)
+	}
 	return out
+}
+
+// summary is the strip in one line, for a window too small for it.
+func (m *Model) summary() []string {
+	count := map[string]int{}
+	for _, a := range m.figures.Alerts {
+		count[a.Kind]++
+	}
+	n, _ := m.expiring()
+	return []string{fmt.Sprintf("! unknown %d, failed %d, expiring %d", count["unknown"], count["failed"], n)}
 }
 
 // stopped says that assistants cannot propose. It is not one of the alerts: an
@@ -252,7 +286,8 @@ func (m *Model) footer(keys []string) []string {
 }
 
 // render lays a page out in at most height lines of at most m.width columns.
-// When there is no room, parts go before the rows do.
+// When there is no room, parts go before the rows do; the alerts become one
+// line, which stays.
 func (m *Model) render(p page, height int) string {
 	head := m.header()
 	var crumb, strip, stopped, figures []string
@@ -286,16 +321,26 @@ func (m *Model) render(p page, height int) string {
 		return height - len(head) - len(figures) - len(crumb) - len(strip) - len(stopped) - len(foot) - len(empty) - border
 	}
 	need := min(3, len(p.rows))
-	for _, part := range []*[]string{&figures, &crumb, &head, &stopped, &strip} {
+	for _, part := range []*[]string{&figures, &crumb, &head, &stopped} {
 		if room() < need {
 			*part = nil
+		}
+	}
+	if len(strip) > 0 && room() < need {
+		if m.figures != nil {
+			strip = m.summary()
+		} else {
+			strip = nil
 		}
 	}
 	if room() < min(1, need) {
 		border = 0
 	}
-	if room() < min(1, need) && m.input == nil {
+	if (room() < min(1, need) || room() < 0) && m.input == nil {
 		foot = nil
+	}
+	if room() < min(1, need) && len(p.rows) > 0 {
+		strip = nil // a window of one line: the selected row has it
 	}
 
 	var out []string

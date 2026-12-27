@@ -9,13 +9,14 @@
 │   PROD website │       1 │ pending   │
 │   billing      │       1 │ register  │
 └────────────────┴─────────┴───────────┘
-┃ ! terraform.plan in shop-infra       ┃
-┃   expires in 4 min                   ┃
 ┃ ! PROD terraform.apply in website    ┃
 ┃   failed at 10:02                    ┃
 ┃ ! terraform.apply in website:        ┃
 ┃   outcome unknown                    ┃
-┃   and 2 more                         ┃
+┃ ! terraform.init in website failed   ┃
+┃   at 12-26 16:00                     ┃
+┃   and 1 more                         ┃
+┃ ! 1 expiring within 5 min            ┃
 ┃ ! the audit log is nearly full;      ┃
 ┃   assistants cannot propose          ┃
  enter open  n register  H history
