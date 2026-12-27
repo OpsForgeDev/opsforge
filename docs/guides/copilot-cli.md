@@ -10,7 +10,9 @@ A file from an earlier version that you did not edit is updated; one you edited 
 
 ## The MCP entry
 
-An entry is OpsForge's only if `copilot mcp get opsforge --json` shows exactly the one above: your user entry, that binary, `mcp serve`, all tools, enabled, and no other field. Anything else is another entry: `agent install` does not change it and `agent remove` leaves it. For a user entry the message names `copilot mcp remove opsforge`. That command does not reach a workspace entry: the message names the file to edit instead.
+An entry is OpsForge's only if `copilot mcp get opsforge --json` shows exactly the one above: your user entry, that binary, `mcp serve`, all tools, enabled, and no `timeout`, `cwd` or `env`. Anything else is another entry: `agent install` does not change it and `agent remove` leaves it. For a user entry the message names `copilot mcp remove opsforge`. That command does not reach a workspace entry: the message names the file to edit instead.
+
+The match covers only the fields `copilot mcp get` shows. A field it does not show, for example a `note` you added yourself, is not seen: an entry for this binary with such a field counts as OpsForge's, and `agent remove` removes it, the field included.
 
 `agent remove` says `removed` only after `copilot` no longer shows the entry. It says `not checked` and exits with an error when it could not look: the lookup failed, or a workspace entry hides your user entry. The same when `copilot` is not on your `PATH` but its agent file or `mcp-config.json` is there; with neither, `copilot` is skipped. `agent install` adds nothing when the lookup failed, and skips an assistant that is not installed.
 
