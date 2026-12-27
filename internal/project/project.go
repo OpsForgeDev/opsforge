@@ -199,10 +199,27 @@ func ResolveRoot(path, forbidden string) (string, error) {
 	if h, err := filepath.EvalSymlinks(home); err == nil {
 		home = h
 	}
-	if real == "/" || holds(home, real) && holds(real, home) || holds(real, forbidden) || holds(forbidden, real) {
+	if real == "/" || holds(home, real) && holds(real, home) || slices.ContainsFunc(spellings(forbidden), func(s string) bool { return holds(real, s) }) || holds(forbidden, real) {
 		return "", errors.New("this folder cannot be a project: it is /, your home or holds OpsForge state")
 	}
 	return real, nil
+}
+
+// spellings lists the paths that lead to dir: macOS also shows its data volume,
+// where a person's files are, under /System/Volumes/Data.
+func spellings(dir string) []string {
+	out := []string{dir}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return out
+	}
+	alias := filepath.Join("/System/Volumes/Data", real)
+	a, errA := os.Stat(alias)
+	b, errB := os.Stat(real)
+	if errA == nil && errB == nil && os.SameFile(a, b) {
+		out = append(out, alias)
+	}
+	return out
 }
 
 // holds reports whether path is dir or lies below it. Folders are compared as

@@ -254,6 +254,45 @@ func Tree(rootDir, rel string, skip func(path string, dir bool) bool) (string, i
 	return hex.EncodeToString(h.Sum(nil)), files, nil
 }
 
+// CheckSkipped refuses configuration in a folder that skip leaves out of the
+// tree digest: a module could be sourced from it and changed after the review.
+func CheckSkipped(rootDir string, skip func(string, bool) bool) error {
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	refuse := func(p string) error {
+		return fmt.Errorf("%s: a folder left out of the approval may not hold Terraform configuration", p)
+	}
+	unbound := func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
+			return nil
+		case configName(p):
+			return refuse(p)
+		case d.Type()&fs.ModeSymlink != 0:
+			// A link to a folder, such as a provider cache, must lead to none.
+			full := filepath.Join(rootDir, p)
+			if fi, err := os.Stat(full); err == nil && fi.IsDir() && !binariesOnly(full) {
+				return refuse(p)
+			}
+		}
+		return nil
+	}
+	return fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() || p == "." || !skip(p, true) {
+			return err
+		}
+		if err := fs.WalkDir(root.FS(), p, unbound); err != nil {
+			return err
+		}
+		return fs.SkipDir
+	})
+}
+
 // TerraformSkip leaves out only what Terraform and git write, at the places
 // they write them for the working directory work: the project's .git (and those
 // inside fetched modules), work's provider binaries (checked against the lock

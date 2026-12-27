@@ -304,6 +304,18 @@ Each fix below has a test that failed first. The report is not committed.
   running as you. Documented.
 - **L3, open:** no limit on propose and cancel. Documented.
 
+## Second review, 2026-12-27
+
+A review of `ab3e959..aca9487`: no Critical or High; one Medium, which is M1.
+
+- R1, fixed: no configuration in a folder left out of the tree digest.
+- R2, fixed: the macOS data volume path cannot name the state folder.
+- R3, fixed: more files are flagged, the assistant and Git files among them.
+- **Open, in the threat model:** M1 ("not production" is not enforced), N1
+  (padding), N2 (a long review can outlast the approval), N3 (deletions not
+  named next to the question), L2, L3.
+- The review's checks for M1, N2 and N3 are not met.
+
 ## Known limits
 
 **Docker works only in unprotected mode.** `docker` runs plugins and credential

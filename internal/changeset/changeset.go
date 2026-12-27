@@ -51,13 +51,25 @@ var refused = []string{".git", ".terraform", "terraform.tfstate", "terraform.tfs
 	".terraform.tfstate.lock.info"}
 
 // flagged paths change how an assistant or CI behaves.
-var flaggedNames = []string{".claude", ".circleci", ".devcontainer", ".envrc", ".github", ".gitlab-ci.yml", ".husky",
-	".mcp.json", ".vscode", "agents.md", "claude.local.md", "claude.md", "gnumakefile", "jenkinsfile", "makefile"}
+var flaggedNames = []string{
+	// assistants
+	".claude", ".clinerules", ".codex", ".cursor", ".cursorrules", ".mcp.json", ".windsurf", ".windsurfrules",
+	"agents.md", "agents.override.md", "claude.local.md", "claude.md", "gemini.md",
+	// editor and shell
+	".devcontainer", ".envrc", ".idea", ".mise.toml", ".vscode", ".zed", "flake.nix", "mise.toml",
+	// build and CI
+	".circleci", ".github", ".gitlab", ".gitlab-ci.yml", ".husky", ".pre-commit-config.yaml", ".travis.yml",
+	"azure-pipelines.yml", "bitbucket-pipelines.yml", "gnumakefile", "jenkinsfile", "justfile", "makefile",
+	"package.json", "taskfile.yaml", "taskfile.yml",
+	// Git
+	".gitattributes", ".gitmodules",
+}
 
 // Flagged reports whether a change deserves a second look.
 func Flagged(p string) bool {
 	for _, part := range strings.Split(p, "/") {
-		if slices.Contains(flaggedNames, strings.ToLower(part)) {
+		if low := strings.ToLower(part); slices.Contains(flaggedNames, low) || strings.HasSuffix(low, ".mk") ||
+			strings.HasSuffix(low, ".code-workspace") {
 			return true
 		}
 	}

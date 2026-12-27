@@ -24,7 +24,7 @@ approval: what was shown is what runs.
 | Change between review and run | Operation rebuilt and compared just before start | S3 |
 | Injection through parameters | Closed catalog, per-parameter validation, argument lists, no shell | S4 |
 | Hostile environment redirects a tool | Allowlisted child environment, confirmed targets | S5 |
-| Production treated as test | Unconfirmed is production | S6 |
+| A production target marked as test | Unconfirmed is production. This covers the designation only: **"not production" is not enforced** on what Terraform does, see below | S6 |
 | Unreviewed artifact applied | Reference must match a successful audited step | S7 |
 | Action without a trace | Hash-chained audit; no record, no run | S8 |
 | Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |
@@ -57,19 +57,31 @@ approval: what was shown is what runs.
   in the project, so an assistant that may not read such a file could confirm a
   short secret by guessing.
 
-- **"Not production" describes the confirmed target, not what Terraform does.**
-  The banner and target come from environment variables. A `provider` or
-  `backend` block can name another account. The review warns about the arguments
-  it [knows](reference.md#targets-set-in-terraform-configuration). It does not
-  prove where a step goes, and these pass without a warning:
-  - no profile or region set anywhere: the tool's default account is used;
-  - an argument that is not in the list, including `environment` (the Azure
-    cloud), and arguments of providers not considered;
-  - settings in credentials and configuration files in your home folder;
-  - a module outside the project, or a remote one that `init` has not yet
-    downloaded;
-  - a provider that picks an account itself, or a program run by a provisioner
-    or `external` data source.
+- **"Not production" is not enforced.** It is what you said about the
+  environment's variables. Nothing checks that Terraform works there: a
+  `provider` or `backend` block can choose another account or region, and the
+  banner still says "not production", with or without a warning.
+
+  The warning reads the text of the configuration for a
+  [list of argument names](reference.md#targets-set-in-terraform-configuration)
+  and is a hint only:
+  - **A changed value gives the same warning.** It names the argument and file,
+    not the value, line or number of uses: `region = "eu-central-1"` changed to
+    `region = "us-east-1"` reads the same. Only the diff of the file change shows
+    it, and that review has no target warning.
+  - **It fires on harmless code**, such as `tags = { project = "x" }`, and most
+    provider blocks set `region`. A warning that is usually there is easy to
+    ignore.
+  - **It misses**, among others: `allowed_account_ids`, `https_proxy`,
+    `custom_ca_bundle`, `ec2_metadata_service_endpoint` and `sts_region` (AWS);
+    `address`, `endpoint`, `owner`, `base_url`, `api_url`,
+    `compute_custom_endpoint`, `environment`, `client_certificate`,
+    `client_key`, `client_secret`, `proxy_url` and `msi_endpoint` (other
+    providers); an ARN or other identifier of another account written into a
+    resource; an object key written as an escaped or parenthesised string.
+  - It also cannot see a default account when none is set, settings in files in
+    your home folder, a module outside the project or one not yet downloaded,
+    or what a provider or a program run by Terraform picks itself.
 
   Read the diff and the plan.
 - **The saved plan can be swapped just before `apply`.** The plan is checked
@@ -82,9 +94,26 @@ approval: what was shown is what runs.
   cycles of 1 MiB left about 120 MiB. The audit log grows by about 680 bytes a
   cycle and is read whole, up to 64 MiB. By arithmetic, roughly 99,000 cycles
   pass that limit, after which nothing can run. No tool rotates the log.
-- **`.git` is not part of the tree bound to a Terraform step.** A step cannot
-  run in `.git`, but a `module` whose source points into it is not bound.
-  Another program writing there can change it after the review.
+- **Some folders are not part of the tree bound to a Terraform step:** `.git`,
+  `<directory>/.terraform/providers` and the `.git` folders of downloaded
+  modules. They may hold no `.tf` or `.tf.json` file, so no module runs from
+  them. A file that configuration reads from there, for example with `file()`,
+  is not bound.
+- **Padding can bury a change from a person who does not read** (N1). A new file
+  may hold a hundred thousand blank lines around one line that matters. The
+  review shows all of it, so approval is possible only after the last page, but
+  holding enter gets there. The line counts in the summary are the only signal.
+  Nothing collapses or flags the padding.
+- **A long review can outlast the approval** (N2). The five minutes start before
+  the review is shown. If reading takes longer, the approval is refused after
+  Touch ID or `sudo`, and the next attempt starts at the first page. Nothing
+  runs, but it pushes a person to page without reading.
+- **The summary counts deletions but does not name them** (N3). The addresses of
+  resources a plan deletes or replaces are in the plan block near the top, in
+  plan order. In a long plan they are on a middle page.
+- A project folder that holds OpsForge state is refused by comparing folders,
+  including the macOS data volume path. Other second paths to the same files,
+  such as a bind or network mount, are not checked.
 - Paging shows that a review reached the screen, not that it was read.
 - Unprotected mode (Homebrew, user folder): a program running as the user can
   replace OpsForge itself.

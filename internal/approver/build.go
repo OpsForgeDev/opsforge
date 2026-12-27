@@ -317,6 +317,9 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 		return err
 	}
 	op.Inputs = []operation.Input{tree}
+	if err := execution.CheckSkipped(root, execution.TerraformSkip(dir)); err != nil {
+		return err
+	}
 	runs, err := execution.ProvisionerFiles(root)
 	if err != nil {
 		return err

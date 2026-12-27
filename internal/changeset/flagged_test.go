@@ -5,7 +5,12 @@ import "testing"
 func TestBehaviourFilesAreFlagged(t *testing.T) {
 	for _, p := range []string{"CLAUDE.md", "CLAUDE.local.md", "sub/AGENTS.md", ".vscode/tasks.json", ".envrc", "a/.envrc",
 		".husky/pre-commit", ".devcontainer/devcontainer.json", ".gitlab-ci.yml", "Makefile", "makefile", "GNUmakefile",
-		".circleci/config.yml", "Jenkinsfile", ".claude/settings.json", ".github/workflows/a.yml", ".mcp.json"} {
+		".circleci/config.yml", "Jenkinsfile",
+		"GEMINI.md", "AGENTS.override.md", ".codex/config.toml", ".cursorrules", ".cursor/rules/a.mdc", ".windsurfrules",
+		".windsurf/rules/a.md", ".clinerules", ".idea/workspace.xml", ".zed/tasks.json", "a.code-workspace", "mise.toml",
+		".mise.toml", "flake.nix", "justfile", "Taskfile.yml", "Taskfile.yaml", "rules.mk", "package.json",
+		".pre-commit-config.yaml", ".travis.yml", "azure-pipelines.yml", "bitbucket-pipelines.yml", ".gitlab/ci.yml",
+		".gitmodules", ".gitattributes", ".claude/settings.json", ".github/workflows/a.yml", ".mcp.json"} {
 		if !Flagged(p) {
 			t.Error("not flagged:", p)
 		}

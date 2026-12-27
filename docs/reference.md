@@ -111,11 +111,12 @@ The state directory is readable only by you.
 ## Targets set in Terraform configuration
 
 The target and the production banner come from the confirmed environment
-variables. A configuration can choose otherwise, for example with `profile` or
+variables. **"Not production" is not enforced**: a configuration can choose otherwise, for example with `profile` or
 `region` in a `provider` block, or a `backend`. The review of every Terraform
 step warns, naming the argument and file. It reads text, so it does **not**
 prove where a step goes:
 
+- a changed value gives the same warning as before;
 - with no `AWS_PROFILE` or region set anywhere, the tool's default profile and
   region are used and nothing is warned;
 - other providers name their target in other arguments, which may not be
@@ -155,11 +156,20 @@ See the [threat model](threat-model.md). In addition:
 - Change sets: at most 50 text files, 256 KiB each, 1 MiB in total; ASCII paths;
   nothing under `.git` or `.terraform`; no state files (`*.tfstate` and
   their backups); no deletions.
-- A step's `directory`, `file` and `context` cannot be in `.git`.
-- The review flags files that change how an assistant, editor, shell or CI
-  behaves: `.claude`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.vscode`,
-  `.devcontainer`, `.envrc`, `.husky`, `.github`, `.gitlab-ci.yml`, `.circleci`,
-  `Jenkinsfile` and `Makefile`. Other files can do this too.
+- A step's `directory`, `file` and `context` cannot be in `.git`. A Terraform
+  step is refused when `.git`, `.terraform/providers` or the `.git` folder of a
+  downloaded module holds a `.tf` or `.tf.json` file: those folders are not
+  bound to the approval. A branch named like `x.tf` does this too.
+- The review flags files that change how these behave. Assistants: `.claude`,
+  `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`,
+  `GEMINI.md`, `.codex`, `.cursor`, `.cursorrules`, `.windsurf`,
+  `.windsurfrules`, `.clinerules`, `.mcp.json`. Editors and shells: `.vscode`,
+  `.idea`, `.zed`, `*.code-workspace`, `.devcontainer`, `.envrc`, `mise.toml`,
+  `flake.nix`. Build and CI: `.github`, `.gitlab`, `.gitlab-ci.yml`,
+  `.circleci`, `.travis.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml`,
+  `Jenkinsfile`, `Makefile`, `*.mk`, `justfile`, `Taskfile.yml`, `package.json`,
+  `.husky`, `.pre-commit-config.yaml`. Git: `.gitmodules`, `.gitattributes`.
+  Other files can do this too.
 - A project tree bound to Terraform, or a Docker build context, is at most 50,000
   files and 2 GiB, and may not contain links.
 - Terraform plans with actions, deferred changes or unknown properties are
