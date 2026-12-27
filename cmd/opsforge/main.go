@@ -202,28 +202,14 @@ func flushInput() error {
 type prompt struct{ app *app }
 
 func (p prompt) Review(screen string) (approver.Decision, string, error) {
-	fmt.Println()
-	fmt.Print(screen)
-	fmt.Println()
-	// Repeat what matters most: the top may have scrolled away.
-	if !p.app.protected {
-		fmt.Println("  UNPROTECTED MODE")
+	size := func() (int, int) {
+		w, h, err := term.GetSize(int(os.Stdout.Fd()))
+		if err != nil {
+			return 0, 0
+		}
+		return w, h
 	}
-	if strings.Contains(screen, "PRODUCTION TARGET") {
-		fmt.Println("  THIS IS A PRODUCTION TARGET")
-	}
-	answer, err := ask("a approve, r reject, anything else leaves it pending: ")
-	if err != nil {
-		return approver.Quit, "", err
-	}
-	switch answer {
-	case "a":
-		return approver.Approve, "", nil
-	case "r":
-		reason, err := ask("reason: ")
-		return approver.Reject, reason, err
-	}
-	return approver.Quit, "", nil
+	return review(screen, !p.app.protected, size, ask, os.Stdout)
 }
 
 func (a *app) helper() (string, error) {

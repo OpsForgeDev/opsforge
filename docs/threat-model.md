@@ -29,6 +29,7 @@ approval: what was shown is what runs.
 | Action without a trace | Hash-chained audit; no record, no run | S8 |
 | Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |
 | Signer or key replaced | Root-owned paths checked before use | S10 |
+| A change is buried in a long or badly compared review | Minimal diff, paging before approval, summary next to the question | S2 |
 | Terminal escape sequences hide what is approved | All shown text is escaped, including bidirectional controls | S2 |
 
 ## Not protected (known limits)
@@ -56,6 +57,12 @@ approval: what was shown is what runs.
   in the project, so an assistant that may not read such a file could confirm a
   short secret by guessing.
 
+- **"Not production" describes the confirmed target, not what Terraform does.**
+  A `provider` or `backend` block can name another account, and the default
+  profile is used when none is set. The review warns about the arguments it
+  [knows](reference.md#targets-set-in-terraform-configuration); it cannot
+  prove where a step goes. Read the diff and the plan.
+- Paging shows that a review reached the screen, not that it was read.
 - Unprotected mode (Homebrew, user folder): a program running as the user can
   replace OpsForge itself.
 - A fake `sudo` prompt can capture the password.

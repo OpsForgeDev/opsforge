@@ -330,6 +330,12 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 	if len(runs) > 0 {
 		op.Warnings = append(op.Warnings, "plan and apply may run programs: external data sources in "+strings.Join(runs, ", "))
 	}
+	if runs, err = execution.OwnTarget(root); err != nil {
+		return err
+	}
+	if len(runs) > 0 {
+		op.Warnings = append(op.Warnings, "the configuration may choose its own account or place, which the target and the production banner do not reflect: "+strings.Join(runs, ", "))
+	}
 
 	var planPath string
 	store := a.artifacts()

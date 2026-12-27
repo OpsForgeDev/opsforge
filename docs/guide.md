@@ -86,7 +86,8 @@ your daemon.
    `opsforge approve <request_id>`. Or run `opsforge`, open the project and the
    request, and press `a`.
 3. Read what is shown. Every value that will be bound is listed, and files are
-   shown as a diff.
+   shown as a diff. A long review is paged, and can be approved only after the
+   last page; the summary above the question lists files and warnings.
 4. Approve with Touch ID or `sudo`.
 
 Terraform is one request and one approval per step: `init`, `validate`, `plan`,

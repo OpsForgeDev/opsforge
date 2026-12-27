@@ -44,6 +44,7 @@ func Assistants(home, self string) []Assistant {
 		}
 		return filepath.Join(home, def)
 	}
+	self = stable(self)
 	return []Assistant{
 		{CLI: "claude", Self: self, File: "opsforge.md", Dir: filepath.Join(dir("CLAUDE_CONFIG_DIR", ".claude"), "agents"),
 			Add:    []string{"mcp", "add", "--scope", "user", serverName, "--", self, "mcp", "serve"},
@@ -54,6 +55,23 @@ func Assistants(home, self string) []Assistant {
 			Get:    []string{"mcp", "get", serverName, "--json"},
 			Remove: []string{"mcp", "remove", serverName}},
 	}
+}
+
+// stable maps a Homebrew keg, <prefix>/Cellar/<formula>/<version>/bin/<name>,
+// to <prefix>/opt/<formula>/bin/<name>, which an upgrade moves to the new
+// version. Only while that path leads to this same binary.
+func stable(self string) string {
+	bin := filepath.Dir(self)
+	formula := filepath.Dir(filepath.Dir(bin))
+	cellar := filepath.Dir(formula)
+	if filepath.Base(bin) != "bin" || filepath.Base(cellar) != "Cellar" {
+		return self
+	}
+	opt := filepath.Join(filepath.Dir(cellar), "opt", filepath.Base(formula), "bin", filepath.Base(self))
+	if real, err := filepath.EvalSymlinks(opt); err != nil || real != self {
+		return self
+	}
+	return opt
 }
 
 // Run executes an assistant CLI and returns its output.

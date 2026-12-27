@@ -93,6 +93,36 @@ rejection reasons are never returned. At most 16 requests wait at once.
 Saved requests hold proposed file contents, and saved plans can hold secrets.
 The state directory is readable only by you.
 
+## The review screen
+
+- A screen taller than the terminal is shown a page at a time: enter goes on,
+  `r` rejects, anything else leaves the request pending. `a` is offered only
+  after the last page. That shows the text reached the screen, not that anyone
+  read it. The terminal size is read once, so shrinking the window during a
+  review can push rows into the scrollback.
+- Long lines are broken by OpsForge; each continuation starts with `~`.
+- The screen ends with a summary next to the question: each file with its added
+  and removed line counts, plan counts, and every warning. A paged review also
+  starts with it.
+- Diffs show only the changed lines and their context. A file too different to
+  compare (a large rewrite of a large file) is shown as all old lines then all
+  new ones, and says so, on the screen and in the summary.
+
+## Targets set in Terraform configuration
+
+The target and the production banner come from the confirmed environment
+variables. A configuration can choose otherwise, for example with `profile` or
+`region` in a `provider` block, or a `backend`. The review of every Terraform
+step warns, naming the argument and file. It reads text, so it does **not**
+prove where a step goes:
+
+- with no `AWS_PROFILE` or region set anywhere, the tool's default profile and
+  region are used and nothing is warned;
+- other providers name their target in other arguments, which may not be listed;
+- credentials files in your home folder, a module outside the project, and a
+  remote module that `init` has not downloaded are not read;
+- it errs towards warning: a resource argument with one of these names counts.
+
 ## Programs Terraform runs
 
 The review of every Terraform step names the configuration files that declare a

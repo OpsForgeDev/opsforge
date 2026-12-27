@@ -201,22 +201,47 @@ func (a *Approver) screen(p *prepared) string {
 	if p.summary != nil {
 		b.WriteString("\n  plan: " + p.summary.String())
 	}
+	var files []string
 	if p.op.Name == catalog.FileChange {
 		for i, f := range p.changes {
+			name := operation.Escape(f.Path)
 			kind := "modify"
 			if f.Original == "" {
 				kind = "new file"
 			}
 			if f.Unchanged() {
-				fmt.Fprintf(&b, "\n--- %s (unchanged)\n", operation.Escape(f.Path))
+				fmt.Fprintf(&b, "\n--- %s (unchanged)\n", name)
+				files = append(files, name+" (unchanged)")
 				continue
 			}
 			flag := ""
 			if changeset.Flagged(f.Path) {
 				flag = "   <- changes how assistants or CI behave"
 			}
-			fmt.Fprintf(&b, "\n--- %s (%s)%s\n%s", operation.Escape(f.Path), kind, flag, changeset.Diff(p.originals[i], f.Content))
+			c := changeset.Compare(p.originals[i], f.Content)
+			fmt.Fprintf(&b, "\n--- %s (%s)%s\n%s", name, kind, flag, c.Text)
+			count := fmt.Sprintf("%s (%s) +%d -%d", name, kind, c.Added, c.Removed)
+			if c.Whole {
+				count += "   <- not compared line by line"
+			}
+			files = append(files, count)
 		}
+	}
+	// Last, next to the question: what a long screen may have scrolled away.
+	b.WriteString("\nSUMMARY\n")
+	if p.op.Target != nil && p.op.Target.Production {
+		b.WriteString("  !!! PRODUCTION TARGET !!!\n")
+	}
+	fmt.Fprintf(&b, "  %s in %s\n", operation.Escape(p.op.Name), operation.Escape(p.op.ProjectName))
+	for _, f := range files {
+		fmt.Fprintf(&b, "  %s\n", f)
+	}
+	if p.summary != nil {
+		fmt.Fprintf(&b, "  plan: create %d, update %d, delete %d, replace %d\n", p.summary.Counts.Create,
+			p.summary.Counts.Update, p.summary.Counts.Delete, p.summary.Counts.Replace)
+	}
+	for _, w := range p.op.Warnings {
+		fmt.Fprintf(&b, "  WARNING %s\n", operation.Escape(w))
 	}
 	return b.String()
 }

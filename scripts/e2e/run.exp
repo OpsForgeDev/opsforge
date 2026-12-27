@@ -17,6 +17,7 @@ proc drive {cmd answers} {
         expect {
             -re {\[sudo\] password for dev: ?} { append log $expect_out(buffer); send "$password\r" }
             -re {Type yes to sign: } { append log $expect_out(buffer); sleep 0.3; send "yes\r" }
+            -re {q: leave pending: } { append log $expect_out(buffer); sleep 0.3; send "\r" }
             -re {leaves it pending: } { append log $expect_out(buffer); sleep 0.3; send "a\r" }
             -re {[^\n]*(\][ ]?: |finish\): )} {
                 append log $expect_out(buffer)
@@ -114,7 +115,11 @@ expect -brace { "OpsForge projects" {} timeout { die "no console" } }
 sleep 0.3; send "l"; expect -brace { "pending requests" {} timeout { die "no request list" } }
 sleep 0.3; send "l"; expect -brace { "a approve" {} timeout { die "no review" } }
 sleep 0.3; send "a"
-expect -brace { "leaves it pending: " {} timeout { die "no approver from console" } }
+expect {
+    -re {q: leave pending: } { sleep 0.3; send "\r"; exp_continue }
+    "leaves it pending: " {}
+    timeout { die "no approver from console" }
+}
 sleep 0.3; send "a\r"
 expect -brace { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }
 send "$password\r"
@@ -132,6 +137,19 @@ set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"ter
 refused "opsforge approve $id </dev/null" "person at a terminal"
 ok "S1: no approval without a terminal"
 
+# This review is longer than the terminal. "a" before its end approves nothing.
+spawn -noecho opsforge approve $id
+expect -brace { -re {q: leave pending: } {} timeout { die "review not paged" } }
+sleep 0.3; send "a\r"
+expect {
+    "approval is offered after the last row" {}
+    -re {password for dev: ?} { die "approving from a page break reached the signer" }
+    timeout { die "no answer at the page break" }
+}
+expect eof
+if {[status $id] ne "pending"} { die "a page break changed the request" }
+ok "a review cannot be approved before its end"
+
 must "sudo -k sh -c 'echo \"dev ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/zz-test'"
 refused "opsforge approve $id" "NOPASSWD"
 ok "approval refused when sudo asks for no password"
@@ -145,7 +163,12 @@ ok "S10: a signer others can replace is refused"
 # Cached sudo credentials must not count.
 spawn -noecho sh -c "sudo -v && opsforge approve $id"
 expect -brace { -re {password for dev: ?} {} timeout { die "no sudo prompt" } }; send "$password\r"
-expect -brace { "leaves it pending: " {} timeout { die "no approver" } }; sleep 0.3; send "a\r"
+expect {
+    -re {q: leave pending: } { sleep 0.3; send "\r"; exp_continue }
+    "leaves it pending: " {}
+    timeout { die "no approver" }
+}
+sleep 0.3; send "a\r"
 expect {
     -re {password for dev: ?} {}
     "Type yes to sign: " { die "signed with cached credentials" }

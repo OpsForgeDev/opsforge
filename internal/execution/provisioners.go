@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +23,56 @@ var reProvisioner = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*provisioner[ \t/"
 // be bare or quoted; a quoted label with an escape could spell any type, so it
 // counts too.
 var reExternal = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*data(?:[ \t]|/\*(?s:.*?)\*/)*(?:"external"|external\b|"[^"\n]*\\[^"\n]*")`)
+
+// targetNames are arguments and blocks with which a configuration chooses the
+// account, place or state it works on, whatever the confirmed target says.
+var targetNames = []string{"access_key", "assume_role", "assume_role_with_web_identity", "backend", "client_id",
+	"cloud", "config_context", "config_path", "endpoints", "host", "kubeconfig", "profile", "project", "region",
+	"shared_config_files", "shared_credentials_file", "shared_credentials_files", "subscription_id", "tenant_id"}
+
+var reTarget = func() *regexp.Regexp {
+	names := strings.Join(targetNames, "|")
+	const gap = `(?:[ \t]|/\*(?s:.*?)\*/)*`
+	// An argument or block at its start, or a labelled backend block.
+	return regexp.MustCompile(`(?m)(?:^|[{};,]|\*/)` + gap + `"?(` + names + `)"?` + gap + `(?:=[^=]|=$|\{)|(?:^|[{};]|\*/)` + gap + `(backend)\b` + gap + `"`)
+}()
+
+// OwnTarget lists what in the configuration may choose its own target, as
+// "name in file". It reads text: a default, such as the default credentials
+// profile, or a module outside the project is not seen.
+func OwnTarget(rootDir string) ([]string, error) {
+	found := map[string]bool{}
+	var current []string
+	note := func(data []byte, isJSON bool) bool {
+		current = current[:0]
+		if isJSON {
+			for _, n := range targetNames {
+				if jsonNames(data, n) {
+					current = append(current, n)
+				}
+			}
+		} else {
+			for _, m := range reTarget.FindAllSubmatch(data, -1) {
+				current = append(current, string(m[1])+string(m[2]))
+			}
+		}
+		return len(current) > 0
+	}
+	files, err := configFiles(rootDir, func(d []byte) bool { return note(d, false) }, func(d []byte) bool { return note(d, true) },
+		func(p string, read bool) {
+			if !read {
+				found[p+" (a link, not read)"] = true
+				return
+			}
+			for _, n := range current {
+				found[n+" in "+p] = true
+			}
+		})
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(found)), nil
+}
 
 // jsonNames reports whether any key or string in the document is name. It reads
 // tokens, so a duplicated key cannot hide an earlier one, and escapes are
@@ -80,7 +132,13 @@ func ExternalDataFiles(rootDir string) ([]string, error) {
 // configFiles lists the files a test matches, and the links that cannot be ruled
 // out. No directory is skipped: a module source can point anywhere in the
 // project.
-func configFiles(rootDir string, hcl, jsonForm func([]byte) bool) ([]string, error) {
+func configFiles(rootDir string, hcl, jsonForm func([]byte) bool, each ...func(p string, read bool)) ([]string, error) {
+	add := func(out []string, p string, read bool) []string {
+		for _, f := range each {
+			f(p, read)
+		}
+		return append(out, p)
+	}
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
 		return nil, err
@@ -98,7 +156,7 @@ func configFiles(rootDir string, hcl, jsonForm func([]byte) bool) ([]string, err
 			// A link may lead to configuration that is not read here, so it is
 			// not ruled out. Provider caches are links by design.
 			if !strings.Contains("/"+p, "/.terraform/providers/") || configName(p) || !binariesOnly(filepath.Join(rootDir, p)) {
-				out = append(out, p)
+				out = add(out, p, false)
 			}
 			return nil
 		}
@@ -113,7 +171,7 @@ func configFiles(rootDir string, hcl, jsonForm func([]byte) bool) ([]string, err
 		// Terraform skips a byte order mark; neither test may trip over it.
 		data = bytes.TrimPrefix(data, []byte("\ufeff"))
 		if isJSON && jsonForm(data) || !isJSON && hcl(data) {
-			out = append(out, p)
+			out = add(out, p, true)
 		}
 		return nil
 	})

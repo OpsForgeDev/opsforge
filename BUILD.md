@@ -280,6 +280,27 @@ is no longer reachable and left the guide, and the first Low one is fixed.
 
 No new injection or approval bypass found in the other changes.
 
+## Fixes from the independent review, 2026-12-27
+
+A second session reviewed `ac60ce2`: no Critical, one High, one Medium, six Low.
+Each fix below has a test that failed first. The report is not committed.
+
+- **H1, a change could be buried in the review.** Fixed: linear-space minimal
+  diff (a large rewrite that passes its bound is labelled), paging with approval
+  offered only after the last page, summary with counts and warnings.
+- **M1, "not production" is not enforced on what Terraform does.** Not closed:
+  a text check warns when the configuration chooses its own target, and the
+  threat model says what it misses.
+- Homebrew: `agent install` gives the assistants the `opt` path, not the
+  versioned `Cellar` one. Tested with a made-up folder layout, not with `brew`.
+- **The six Low findings are open:** `.git` as a Terraform directory is not
+  bound to the approval; a saved plan can be swapped between check and use by a
+  program running as you; no limit on propose and cancel (state grows, and in
+  theory stops at the 64 MiB audit read limit); no warning for `CLAUDE.md`,
+  `.envrc` and similar, and `prod.tfstate` is accepted; a state folder typed in
+  another letter case is accepted as a project on macOS; field names are not
+  escaped in the text sent to the signer.
+
 ## Known limits
 
 **Docker works only in unprotected mode.** `docker` runs plugins and credential

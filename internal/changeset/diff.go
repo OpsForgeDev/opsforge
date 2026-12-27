@@ -6,49 +6,30 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 )
 
-// maxCells bounds the diff table; above it the whole file is shown as replaced.
-const maxCells = 4_000_000
+// Compared is the difference between two versions of a file.
+type Compared struct {
+	Text           string
+	Added, Removed int
+	// Whole means the file was too different to compare line by line, so it is
+	// shown as removed and added whole.
+	Whole bool
+}
 
 // Diff renders old to new with 3 lines of context. Every changed line is shown.
 // A line holding anything invisible is escaped and marked; other lines are
 // shown exactly as written, so backslashes in code stay readable.
-func Diff(old, new string) string {
-	a, b := lines(old), lines(new)
-	var ops []string // prefix byte + line
-	if len(a)*len(b) > maxCells {
-		for _, l := range a {
-			ops = append(ops, "-"+l)
-		}
-		for _, l := range b {
-			ops = append(ops, "+"+l)
-		}
-	} else {
-		lcs := make([][]int32, len(a)+1)
-		for i := range lcs {
-			lcs[i] = make([]int32, len(b)+1)
-		}
-		for i := len(a) - 1; i >= 0; i-- {
-			for j := len(b) - 1; j >= 0; j-- {
-				if a[i] == b[j] {
-					lcs[i][j] = lcs[i+1][j+1] + 1
-				} else {
-					lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-				}
-			}
-		}
-		i, j := 0, 0
-		for i < len(a) || j < len(b) {
-			switch {
-			case i < len(a) && j < len(b) && a[i] == b[j]:
-				ops = append(ops, " "+a[i])
-				i, j = i+1, j+1
-			case i < len(a) && (j == len(b) || lcs[i+1][j] >= lcs[i][j+1]):
-				ops = append(ops, "-"+a[i])
-				i++
-			default:
-				ops = append(ops, "+"+b[j])
-				j++
-			}
+func Diff(old, new string) string { return Compare(old, new).Text }
+
+// Compare is Diff with the line counts.
+func Compare(old, new string) Compared {
+	ops, complete := edits(lines(old), lines(new))
+	c := Compared{Whole: !complete}
+	for _, o := range ops {
+		switch o[0] {
+		case '+':
+			c.Added++
+		case '-':
+			c.Removed++
 		}
 	}
 	show := make([]bool, len(ops))
@@ -60,6 +41,9 @@ func Diff(old, new string) string {
 		}
 	}
 	var out strings.Builder
+	if c.Whole {
+		out.WriteString("  (too different to compare line by line: all old lines, then all new lines)\n")
+	}
 	skipped := false
 	for i, o := range ops {
 		if !show[i] {
@@ -82,7 +66,8 @@ func Diff(old, new string) string {
 			out.WriteString("\\ No newline at end of file\n")
 		}
 	}
-	return out.String()
+	c.Text = out.String()
+	return c
 }
 
 // lines splits after each newline, so a last line without one differs from the
