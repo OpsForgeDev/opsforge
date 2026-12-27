@@ -1,0 +1,134 @@
+{
+  "sections": [
+    {
+      "id": "getting-started",
+      "title": "Getting started",
+      "pages": [
+        {
+          "title": "Install",
+          "path": "getting-started/install.md"
+        },
+        {
+          "title": "Your first approval",
+          "path": "getting-started/first-approval.md"
+        },
+        {
+          "title": "Uninstall",
+          "path": "getting-started/uninstall.md"
+        }
+      ]
+    },
+    {
+      "id": "concepts",
+      "title": "Concepts",
+      "pages": [
+        {
+          "title": "How it works",
+          "path": "concepts/how-it-works.md"
+        },
+        {
+          "title": "Protected and unprotected mode",
+          "path": "concepts/protected-and-unprotected.md"
+        },
+        {
+          "title": "Approvals and the review screen",
+          "path": "concepts/approvals-and-review.md"
+        }
+      ]
+    },
+    {
+      "id": "guides",
+      "title": "Guides",
+      "pages": [
+        {
+          "title": "Projects and targets",
+          "path": "guides/projects-and-targets.md"
+        },
+        {
+          "title": "Terraform",
+          "path": "guides/terraform.md"
+        },
+        {
+          "title": "File changes",
+          "path": "guides/file-changes.md"
+        },
+        {
+          "title": "Console",
+          "path": "guides/console.md"
+        },
+        {
+          "title": "Claude Code",
+          "path": "guides/claude-code.md"
+        },
+        {
+          "title": "Copilot CLI",
+          "path": "guides/copilot-cli.md"
+        },
+        {
+          "title": "Docker (experimental)",
+          "path": "guides/docker.md"
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "pages": [
+        {
+          "title": "Commands",
+          "path": "reference/commands.md"
+        },
+        {
+          "title": "MCP tools",
+          "path": "reference/mcp-tools.md"
+        },
+        {
+          "title": "Operations",
+          "path": "reference/operations.md"
+        },
+        {
+          "title": "Target variables",
+          "path": "reference/target-variables.md"
+        },
+        {
+          "title": "Files and limits",
+          "path": "reference/files-and-limits.md"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "pages": [
+        {
+          "title": "Threat model",
+          "path": "security/threat-model.md"
+        },
+        {
+          "title": "Known limits",
+          "path": "security/known-limits.md"
+        }
+      ]
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Troubleshooting",
+      "pages": [
+        {
+          "title": "When it refuses",
+          "path": "troubleshooting/messages.md"
+        }
+      ]
+    },
+    {
+      "id": "release-notes",
+      "title": "Release notes",
+      "pages": [
+        {
+          "title": "Release notes 0.0.1",
+          "path": "release-notes/0.0.1.md"
+        }
+      ]
+    }
+  ]
+}

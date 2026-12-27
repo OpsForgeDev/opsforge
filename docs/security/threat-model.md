@@ -1,0 +1,35 @@
+# Threat model (0.0.1)
+
+## What is protected
+
+The developer's files, infrastructure and credentials, and the meaning of an
+approval: what was shown is what runs.
+
+## Actors
+
+| Actor | Trust |
+|---|---|
+| The developer at their terminal | Trusted |
+| root | Trusted |
+| The assistant (through MCP) | Untrusted. May be prompt-injected |
+| Project files, tool output, MCP input | Untrusted data |
+| A program running as the developer | Partly: it cannot approve, see limits below |
+
+## Threats and controls
+
+| Threat | Control | Requirement |
+|---|---|---|
+| Assistant approves its own request | Signature needs presence (Secure Enclave) or a sudo password; no flag or variable | S1 |
+| Approval reused or applied to something else | Canonical operation digest, nonce, 5 minute expiry | S2 |
+| Change between review and run | Operation rebuilt and compared just before start | S3 |
+| Injection through parameters | Closed catalog, per-parameter validation, argument lists, no shell | S4 |
+| Hostile environment redirects a tool | Allowlisted child environment, confirmed targets | S5 |
+| A production target marked as test | Unconfirmed is production. This covers the designation only: **"not production" is not enforced** on what Terraform does, see below | S6 |
+| Unreviewed artifact applied | Reference must match a successful audited step | S7 |
+| Action without a trace | Hash-chained audit; no record, no run | S8 |
+| Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |
+| Signer or key replaced | Root-owned paths checked before use | S10 |
+| A change is buried in a long or badly compared review | Minimal diff, paging before approval, summary next to the question | S2 |
+| Terminal escape sequences hide what is approved | All shown text is escaped, including bidirectional controls | S2 |
+
+What is not protected: [known limits](known-limits.md).
