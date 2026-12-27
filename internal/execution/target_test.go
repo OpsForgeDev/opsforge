@@ -31,7 +31,7 @@ func TestOwnTarget(t *testing.T) {
 		`provider "google" { access_token = "t" }`:                         "access_token",
 		`provider "azurerm" { metadata_host = "h" }`:                       "metadata_host",
 		"provider \"kubernetes\" {\n  exec {\n    command = \"c\"\n  }\n}": "exec",
-		"provider \"aws\" {\n  dynamic \"assume\\u005frole\" {\n  }\n}": "a dynamic block with an escaped name",
+		"provider \"aws\" {\n  dynamic \"assume\\u005frole\" {\n  }\n}":    "a dynamic block with an escaped name",
 		"resource \"terraform_data\" \"x\" {\n  input = \"region\"\n}":     "",
 		"variable \"a\" { default = var.profile == \"x\" }":                "",
 	} {
