@@ -6,9 +6,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
 	"unicode"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/OpsForgeDev/opsforge/sdk"
@@ -51,6 +56,109 @@ func Keys(b []byte, typing bool) []string {
 	}
 }
 
+// redrawEvery is how often the lists and the history refresh by themselves.
+var redrawEvery = 30 * time.Second
+
+type ready int
+
+const (
+	timedOut ready = iota
+	inputReady
+	signalled
+)
+
+// waitInput waits until the terminal has input, a signal came or d passed. It
+// reads nothing: the loop is the only reader, and only when there is input, so
+// that no key meant for the approval prompt is taken.
+var waitInput = func(in, sig int, d time.Duration) (ready, error) {
+	end := time.Now().Add(d)
+	for {
+		var set unix.FdSet
+		set.Set(in)
+		set.Set(sig)
+		left := unix.NsecToTimeval(max(0, time.Until(end)).Nanoseconds())
+		n, err := unix.Select(max(in, sig)+1, &set, nil, nil, &left)
+		switch {
+		case errors.Is(err, unix.EINTR):
+			continue
+		case err != nil:
+			return 0, err
+		case n == 0:
+			return timedOut, nil
+		case set.IsSet(sig):
+			return signalled, nil
+		}
+		return inputReady, nil
+	}
+}
+
+// screenMode is the terminal while the console owns it: raw, on the alternate
+// screen, without a cursor. leave undoes all of it.
+type screenMode struct {
+	fd      int
+	old     *term.State
+	signals chan os.Signal
+	wake, w *os.File      // a byte arrives here with a signal
+	got     atomic.Value  // the first signal
+	done    chan struct{} // closed when no signal is left to handle
+}
+
+func enterScreen(fd int) (*screenMode, error) {
+	s := &screenMode{fd: fd, signals: make(chan os.Signal, 1), done: make(chan struct{})}
+	var err error
+	if s.wake, s.w, err = os.Pipe(); err != nil {
+		return nil, err
+	}
+	// Before the terminal changes, so that no signal finds it changed and
+	// ends the process. An ignored signal (nohup) stays ignored.
+	for _, sig := range []os.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT} {
+		if !signal.Ignored(sig) {
+			signal.Notify(s.signals, sig)
+		}
+	}
+	go func() {
+		defer close(s.done)
+		defer s.w.Close()
+		for sig := range s.signals {
+			s.got.CompareAndSwap(nil, sig.String())
+			s.w.Write([]byte{0})
+		}
+	}()
+	if s.old, err = term.MakeRaw(fd); err != nil {
+		s.stop()
+		return nil, err
+	}
+	fmt.Print("\x1b[?1049h\x1b[?25l")
+	return s, nil
+}
+
+func (s *screenMode) stop() {
+	signal.Stop(s.signals) // from here a signal ends the process, as usual
+	close(s.signals)
+	<-s.done
+	s.wake.Close()
+}
+
+// leave gives the terminal back as it was found. A second call does nothing.
+func (s *screenMode) leave() error {
+	if s.old == nil {
+		return nil
+	}
+	fmt.Print("\x1b[0m\x1b[?25h\x1b[?1049l")
+	err := term.Restore(s.fd, s.old)
+	s.old = nil
+	s.stop()
+	return err
+}
+
+// stopped is the error for a signal that arrived, or nil.
+func (s *screenMode) stopped() error {
+	if sig := s.got.Load(); sig != nil {
+		return fmt.Errorf("stopped: %v", sig)
+	}
+	return nil
+}
+
 // Run drives the model on the terminal. self is the opsforge binary.
 func Run(c *sdk.Client, unprotected bool, self string) error {
 	fd := int(os.Stdin.Fd())
@@ -62,23 +170,31 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 		return err
 	}
 	m := NewModel(c, unprotected, cwd)
-	old, err := term.MakeRaw(fd)
+	s, err := enterScreen(fd)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		term.Restore(fd, old)
-		fmt.Print("\x1b[?1049l")
-	}()
-	fmt.Print("\x1b[?1049h")
+	defer func() { s.leave() }() // s changes after each approval
+
 	buf := make([]byte, 1024)
-	for {
-		width, height, err := term.GetSize(int(os.Stdout.Fd()))
-		if err != nil || width <= 0 || height <= 0 {
-			width, height = wide, 24
+	next := time.Now().Add(redrawEvery)
+	for draw := true; ; {
+		if draw {
+			m.draw()
 		}
-		m.width = width
-		fmt.Print("\x1b[H\x1b[2J" + strings.ReplaceAll(strings.TrimSuffix(m.View(height), "\n"), "\n", "\r\n"))
+		draw = true
+		what, err := waitInput(fd, int(s.wake.Fd()), time.Until(next))
+		if err != nil {
+			return err
+		}
+		switch what {
+		case signalled:
+			return s.stopped()
+		case timedOut:
+			draw = m.Tick()
+			next = time.Now().Add(redrawEvery)
+			continue
+		}
 		n, err := os.Stdin.Read(buf)
 		if err != nil {
 			return err
@@ -91,22 +207,46 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 			if a.Approve == "" {
 				continue
 			}
-			term.Restore(fd, old)
-			fmt.Print("\x1b[?1049l")
-			cmd := exec.Command(self, "approve", a.Approve)
-			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-			runErr := cmd.Run()
-			if runErr != nil {
-				fmt.Println("approve ended with an error")
+			// The approver must find the terminal as the console found it.
+			if err := s.leave(); err != nil {
+				return fmt.Errorf("the terminal could not be restored; nothing was approved: %w", err)
 			}
-			fmt.Print("\npress enter to return to the console")
-			bufio.NewReader(os.Stdin).ReadString('\n')
-			if _, err := term.MakeRaw(fd); err != nil {
+			if err := s.stopped(); err != nil {
+				return err // it came too late for the wait above
+			}
+			approve(self, a.Approve)
+			if s, err = enterScreen(fd); err != nil {
+				s = &screenMode{} // nothing to undo
 				return err
 			}
-			fmt.Print("\x1b[?1049h")
 			m.Home()
+			next = time.Now().Add(redrawEvery)
 			break
 		}
 	}
+}
+
+func (m *Model) draw() {
+	width, height, err := term.GetSize(int(os.Stdout.Fd()))
+	if err != nil || width <= 0 || height <= 0 {
+		width, height = wide, 24
+	}
+	m.width = width
+	view := strings.ReplaceAll(strings.TrimSuffix(m.View(height), "\n"), "\n", "\r\n")
+	cursor := ""
+	if m.input != nil {
+		cursor = "\x1b[?25h" // at the end of the text being typed
+	}
+	fmt.Print("\x1b[?25l\x1b[H\x1b[2J" + view + cursor)
+}
+
+// approve starts the approver on this terminal and waits for the person.
+func approve(self, id string) {
+	cmd := exec.Command(self, "approve", id)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Println("approve ended with an error")
+	}
+	fmt.Print("\npress enter to return to the console")
+	bufio.NewReader(os.Stdin).ReadString('\n')
 }

@@ -105,7 +105,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 | C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | **Done**, `verify.sh` passed. Alerts are ordered unknown, expiring, failed, so that failures of the last 24 hours cannot push out a request about to expire |
 | C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | **Done**, `verify.sh` passed. The end-to-end script now waits for "Last operation" instead of the old title |
 | C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
-| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | Not started |
+| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost. **Security review open** |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | Not started |
 | C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | Not started |
 
