@@ -84,3 +84,24 @@ func TestUnboundFoldersNormalContent(t *testing.T) {
 		t.Fatal("accepted a link to configuration")
 	}
 }
+
+// A module that appears in an unbound folder while planning discards the plan.
+func TestUnboundFolderChangedDuringPlan(t *testing.T) {
+	for _, during := range []bool{false, true} {
+		r := newRig(t)
+		r.register()
+		r.target("dev", false, map[string]string{"AWS_PROFILE": "dev"})
+		put(t, filepath.Join(r.root, "main.tf"))
+		put(t, filepath.Join(r.root, ".git", "HEAD"))
+		script := `for a in "$@"; do case "$a" in -out=*) echo plan >"${a#-out=}";; esac; done` + "\n"
+		if during {
+			script += "mkdir -p .git/m && echo '# late' >.git/m/main.tf\n"
+		}
+		r.fakeTerraform(script)
+		id := r.op("terraform.plan", "dev", nil)
+		err := r.a.Approve(id)
+		if during != (err != nil) {
+			t.Errorf("changed during plan %v: err %v, status %s", during, err, r.status(id))
+		}
+	}
+}

@@ -63,6 +63,10 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		if after != op.Inputs[0].SHA256 {
 			return out, errors.New("project files changed while planning; the plan was discarded")
 		}
+		// The digest does not cover these folders, so check them again too.
+		if err := execution.CheckSkipped(op.Root, execution.TerraformSkip(v("directory"))); err != nil {
+			return out, fmt.Errorf("the plan was discarded: %w", err)
+		}
 		sha, err := store.Adopt(plan)
 		if err != nil {
 			return out, err
