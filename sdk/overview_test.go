@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OpsForgeDev/opsforge/internal/audit"
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/intake"
@@ -257,4 +258,45 @@ func TestUnrecordedRequestsCount(t *testing.T) {
 	if len(skip) != 2 || !skip["expired"] || !skip["cancelled"] || len(live) != 1 || !live["live"] || len(closed) != 2 {
 		t.Fatal(skip, live, closed)
 	}
+}
+
+// The figures say when assistants can no longer propose. Moving the log and the
+// requests away, as the guide says, starts both again.
+func TestAssistantsStopped(t *testing.T) {
+	d, err := state.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := intake.New(d)
+	if err := in.Projects.Save(&project.Project{ID: "p1", Name: "demo", Root: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	propose := func() error {
+		_, err := in.ProposeChange("s", "demo", []changeset.Input{{Path: "x", Content: "x\n"}})
+		return err
+	}
+	check := func(want bool) {
+		t.Helper()
+		if o, err := New(in).Overview(time.Now()); err != nil || o.AssistantsStopped != want {
+			t.Fatal(o, err)
+		}
+		if err := propose(); (err != nil) != want {
+			t.Fatal(err)
+		}
+	}
+	check(false)
+	if err := in.Audit.Append(Event{Kind: "filler", Detail: strings.Repeat("x", audit.AssistantLimit-700)}); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	for _, name := range []string{"audit.log", "requests"} {
+		if err := os.Rename(d.Path(name), d.Path(name+".old")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d, err = state.Open(d.Root); err != nil {
+		t.Fatal(err)
+	}
+	in = intake.New(d)
+	check(false)
 }

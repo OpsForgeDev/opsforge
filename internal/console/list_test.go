@@ -63,6 +63,26 @@ func TestProjectsScreen(t *testing.T) {
 			t.Error("more than three alerts are shown")
 		}
 
+		// The full log takes no alert's place, and none takes its.
+		m.figures.AssistantsStopped = true
+		v = m.View(30)
+		snapshot(t, fmt.Sprintf("projects-log-full-%d", w), v)
+		if !strings.Contains(v, "and 2 more") || !strings.Contains(v, "the audit log is nearly full") {
+			t.Error("the full log and three alerts are not shown together")
+		}
+		for h := 1; h <= 30; h++ { // it goes before the alerts do
+			m.figures.AssistantsStopped = false
+			before := strings.Contains(m.View(h), "outcome unknown")
+			m.figures.AssistantsStopped = true
+			if before && !strings.Contains(m.View(h), "outcome unknown") {
+				t.Errorf("%d by %d: the full log hides the alerts", w, h)
+			}
+		}
+		m.figures.Alerts = nil
+		if v = m.View(30); !strings.Contains(v, "! the audit log is nearly full") {
+			t.Error("the full log is not shown alone")
+		}
+
 		m.figures, m.figuresErr = nil, errors.New("the audit log could not be read: audit chain broken at line 3")
 		v = m.View(30)
 		snapshot(t, fmt.Sprintf("projects-unreadable-%d", w), v)

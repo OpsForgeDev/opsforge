@@ -20,7 +20,9 @@ folder. The assistant asks if none or several are marked.
 
 `operation_status` returns `pending`, `applied`, `closed` or `expired`, and for an
 applied step the stored references (identifiers only). Command output and
-rejection reasons are never returned. At most 16 requests wait at once.
+rejection reasons are never returned. At most 16 requests wait at once. When the audit log
+is nearly full, both propose tools return `limit` with one fixed message;
+`request_cancel` still works.
 
 `closed` covers rejected, cancelled, failed and `unknown` requests, so part of a
 `closed` request may have happened. Tool errors carry one of `invalid_request`, `policy_denied`, `not_found`, `limit` or `internal`.

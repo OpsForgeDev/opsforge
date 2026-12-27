@@ -192,6 +192,17 @@ func (m *Model) alertText(a sdk.Alert) string {
 	return s + ": outcome unknown"
 }
 
+// marked is one entry of the strip.
+func (m *Model) marked(s string) []string {
+	var out []string
+	mark, w := "! ", m.width-6
+	for _, l := range wrap(s, w) {
+		out = append(out, "┃ "+mark+pad(l, w)+" ┃")
+		mark = "  "
+	}
+	return out
+}
+
 // strip lists what needs a look; it is empty when nothing does.
 func (m *Model) strip() []string {
 	var text []string
@@ -206,18 +217,22 @@ func (m *Model) strip() []string {
 		text = []string{m.unavailable()}
 	}
 	var out []string
-	w := m.width - 6
 	for _, s := range text {
-		mark := "! "
-		for _, l := range wrap(s, w) {
-			out = append(out, "┃ "+mark+pad(l, w)+" ┃")
-			mark = "  "
-		}
+		out = append(out, m.marked(s)...)
 	}
 	if more > 0 {
-		out = append(out, "┃ "+pad(fmt.Sprintf("  and %d more", more), w+2)+" ┃")
+		out = append(out, "┃ "+pad(fmt.Sprintf("  and %d more", more), m.width-4)+" ┃")
 	}
 	return out
+}
+
+// stopped says that assistants cannot propose. It is not one of the alerts: an
+// assistant can cause it, and it must not take the place of a request.
+func (m *Model) stopped() []string {
+	if m.figures == nil || !m.figures.AssistantsStopped {
+		return nil
+	}
+	return m.marked("the audit log is nearly full; assistants cannot propose")
 }
 
 // footer wraps between keys, never inside one.
@@ -240,9 +255,9 @@ func (m *Model) footer(keys []string) []string {
 // When there is no room, parts go before the rows do.
 func (m *Model) render(p page, height int) string {
 	head := m.header()
-	var crumb, strip, figures []string
+	var crumb, strip, stopped, figures []string
 	if p.figures {
-		figures, strip = m.figureRows(), m.strip()
+		figures, strip, stopped = m.figureRows(), m.strip(), m.stopped()
 	}
 	if p.crumb != "" {
 		crumb = indent(wrap(p.crumb, m.width-1))
@@ -268,10 +283,10 @@ func (m *Model) render(p page, height int) string {
 	}
 
 	room := func() int {
-		return height - len(head) - len(figures) - len(crumb) - len(strip) - len(foot) - len(empty) - border
+		return height - len(head) - len(figures) - len(crumb) - len(strip) - len(stopped) - len(foot) - len(empty) - border
 	}
 	need := min(3, len(p.rows))
-	for _, part := range []*[]string{&figures, &crumb, &head, &strip} {
+	for _, part := range []*[]string{&figures, &crumb, &head, &stopped, &strip} {
 		if room() < need {
 			*part = nil
 		}
@@ -295,6 +310,7 @@ func (m *Model) render(p page, height int) string {
 	add("", empty)
 	add("", m.table(p, max(0, room()), border > 0))
 	add("", strip)
+	add("", stopped)
 	add("", foot[:min(len(foot), said)])
 	add(dim, foot[min(len(foot), said):])
 	if len(out) > height {

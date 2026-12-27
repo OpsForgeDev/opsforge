@@ -49,6 +49,9 @@ type Overview struct {
 	Waiting, AppliedToday, FailedToday int
 	Activity                           map[string]Activity // by project ID
 	Alerts                             []Alert             // most urgent first
+	// AssistantsStopped: the audit log has no room for another proposal of an
+	// assistant.
+	AssistantsStopped bool
 }
 
 // IsProduction reports whether an environment of p is production. One that is
@@ -89,7 +92,14 @@ func (c *Client) Overview(now time.Time) (*Overview, error) {
 	}
 	requests = append(requests, closed...)
 	slices.SortStableFunc(requests, func(a, b *Request) int { return cmp.Compare(b.Created, a.Created) })
-	return overview(now, projects, requests, events)
+	o, err := overview(now, projects, requests, events)
+	if err != nil {
+		return nil, err
+	}
+	if o.AssistantsStopped, err = c.in.Audit.Full(); err != nil {
+		return nil, fmt.Errorf("the audit log could not be read: %w", err)
+	}
+	return o, nil
 }
 
 // fromAudit sorts requests by their last event. skip: cancelled, rejected or

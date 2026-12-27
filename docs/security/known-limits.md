@@ -59,9 +59,22 @@
   can write can be changed by any program running as you.
 - **Proposals are not rate limited and nothing is pruned.** An assistant that
   proposes and cancels in a loop grows the state folder without bound: 120
-  cycles of 1 MiB left about 120 MiB. The audit log grows by about 680 bytes a
-  cycle and is read whole, up to 64 MiB. By arithmetic, roughly 99,000 cycles
-  pass that limit, after which nothing can run. No tool rotates the log.
+  cycles of 1 MiB left about 120 MiB. The audit log grows by about 700 bytes a
+  cycle and can be read only up to 64 MiB.
+  - **From 0.0.2**, an assistant's proposals are refused when the audit log
+    reaches 48 MiB. The 16 MiB above that are for people: about 47,000
+    decisions. By arithmetic, about 70,000 cycles reach the limit. Assistants
+    then stay stopped until you [start a new log](../guides/console.md#when-the-audit-log-is-nearly-full).
+    No tool rotates the log.
+  - **In 0.0.1 there is no such limit.** About 94,000 cycles, by arithmetic,
+    pass 64 MiB. Then nothing can be proposed, approved, rejected or run, and the
+    history cannot be read. Nothing runs without approval because of this. It
+    was reproduced with a log filled by a test. To recover, stop the assistants
+    and move `audit.log` out of the [state folder](../reference/files-and-limits.md)
+    while nothing is running; keep it, it is your record. A new log starts, and
+    earlier plans and builds no longer count.
+  - An assistant with its own shell is not held by the limit: it can run
+    `opsforge init`, or change the log itself.
 - **Some folders are not part of the tree bound to a Terraform step:** `.git`,
   `<directory>/.terraform/providers` and the `.git` folders of downloaded
   modules. They may hold no `.tf` or `.tf.json` file, so no module runs from

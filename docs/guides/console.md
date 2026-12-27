@@ -26,6 +26,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
 - **Alerts**, at most three and then a count, in this order: requests whose outcome is unknown, requests that expire within 5 minutes, and failures of the last 24 hours. An unknown one clears when a later request for the same operation, project and environment is applied. For a file change, that must be one later change to all the same files: one that shares only some of them clears nothing.
+- **"The audit log is nearly full; assistants cannot propose"** is shown below the alerts and does not take the place of one. See [below](#when-the-audit-log-is-nearly-full).
 - **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does.
 
 If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Requests that were cancelled, rejected or left to expire do not count, nor do those still waiting, so an assistant cannot use up that room with them. Applied and failed requests are not deleted and do count, and every request adds to the audit log, so an install used for long enough can reach either limit.
@@ -34,7 +35,20 @@ The lists and the history refresh every 30 seconds. A review, a prompt and the a
 
 Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text.
 
-## Keys
+## When the audit log is nearly full
+
+At 48 MiB of audit log, OpsForge refuses what an assistant proposes. An assistant can still cancel its own waiting requests, at most 16. You can go on approving, rejecting and registering folders until 64 MiB; above that the log cannot be read and nothing runs.
+
+If a run dies while the log is that full, the assistant sees its request as `pending` until you next open the console or approve something. That records it as `unknown`.
+
+To let assistants propose again, start a new log:
+
+1. Stop the assistants. Let no operation run and no request wait.
+2. Move `audit.log` and the `requests` folder out of the [state folder](../reference/files-and-limits.md). Keep them: they are your record, and saved requests hold file contents.
+3. Open `opsforge`. New ones are made.
+
+The history and the alerts start empty, so look at any unknown outcome first. Earlier plans and builds no longer count: plan or build again. If you move only the log, the old requests count against the 10,000 that the figures are read from.
+
 
 | Key | Does |
 |---|---|

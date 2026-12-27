@@ -62,6 +62,13 @@ func (in *Intake) record(kind string) func(*request.Request) error {
 	return func(r *request.Request) error { return in.Audit.Append(Event(kind, r)) }
 }
 
+// recordAssistant is record for what an assistant can cause. Everything it can
+// reach uses this, except Cancel: only a waiting request is cancelled, once,
+// and no more than request.MaxPending wait when the log is full.
+func (in *Intake) recordAssistant(kind string) func(*request.Request) error {
+	return func(r *request.Request) error { return in.Audit.AppendAssistant(Event(kind, r)) }
+}
+
 // Environment as shown to callers.
 type Environment struct {
 	Name       string `json:"name"`
@@ -155,10 +162,13 @@ func (in *Intake) ValidateChanges(files []changeset.Input) error {
 	return nil
 }
 
-func (in *Intake) create(r *request.Request) (string, error) {
-	err := in.Requests.Create(r, in.record("proposed"))
+func (in *Intake) create(r *request.Request, record func(*request.Request) error) (string, error) {
+	err := in.Requests.Create(r, record)
 	if errors.Is(err, request.ErrLimit) {
 		return "", &Error{CodeLimit, "too many requests are waiting"}
+	}
+	if errors.Is(err, audit.ErrFull) {
+		return "", &Error{CodeLimit, "OpsForge accepts no more proposals from assistants; ask the person to open the OpsForge console"}
 	}
 	return r.ID, err
 }
@@ -180,7 +190,8 @@ func (in *Intake) ProposeChange(origin, projectName string, files []changeset.In
 	if !slices.ContainsFunc(prepared, func(f changeset.File) bool { return !f.Unchanged() }) {
 		return "", invalid(changeset.ErrNothing)
 	}
-	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.FileChange, Changes: prepared, Origin: origin})
+	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.FileChange, Changes: prepared, Origin: origin},
+		in.recordAssistant("proposed"))
 }
 
 // Catalog returns the operations this install runs.
@@ -214,7 +225,8 @@ func (in *Intake) ProposeOperation(origin, projectName, op string, params map[st
 		}
 		return "", &Error{CodePolicy, msg}
 	}
-	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: op, Params: kv, Environment: environment, Origin: origin})
+	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: op, Params: kv, Environment: environment, Origin: origin},
+		in.recordAssistant("proposed"))
 }
 
 // ProposeRegister saves a request to register a folder. Console and CLI only.
@@ -237,7 +249,7 @@ func (in *Intake) ProposeRegister(origin, name, root string) (string, error) {
 	}
 	id := project.NewID()
 	return in.create(&request.Request{ProjectID: id, ProjectName: name, Operation: catalog.ProjectRegister, Origin: origin,
-		Params: []operation.KV{{Name: "name", Value: name}, {Name: "root", Value: real}, {Name: "project_id", Value: id}}})
+		Params: []operation.KV{{Name: "name", Value: name}, {Name: "root", Value: real}, {Name: "project_id", Value: id}}}, in.record("proposed"))
 }
 
 // ProposeTarget saves a request to set an environment. Console and CLI only.
@@ -256,7 +268,7 @@ func (in *Intake) ProposeTarget(origin, projectName string, env project.Environm
 		}
 		params = append(params, operation.KV{Name: "var." + n, Value: env.Vars[n]})
 	}
-	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.ProjectTarget, Origin: origin, Params: params})
+	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.ProjectTarget, Origin: origin, Params: params}, in.record("proposed"))
 }
 
 // own loads a request of this session. Another session's request does not exist.
@@ -273,7 +285,11 @@ func (in *Intake) Status(origin, id string) (string, []operation.KV, error) {
 	if _, err := in.own(origin, id); err != nil {
 		return "", nil, err
 	}
-	if err := in.Recover(); err != nil {
+	all, err := in.Requests.List()
+	if err != nil {
+		return "", nil, err
+	}
+	if err := in.recover(all, in.recordAssistant("unknown")); err != nil {
 		return "", nil, err
 	}
 	r, err := in.own(origin, id)
@@ -333,6 +349,10 @@ func (in *Intake) Recover() error {
 // RecoverListed is Recover for requests that were just read. It updates those
 // that it, or another process, moved on.
 func (in *Intake) RecoverListed(all []*request.Request) error {
+	return in.recover(all, in.record("unknown"))
+}
+
+func (in *Intake) recover(all []*request.Request, record func(*request.Request) error) error {
 	for _, r := range all {
 		if r.Status != request.Approved && r.Status != request.Running {
 			continue
@@ -344,8 +364,11 @@ func (in *Intake) RecoverListed(all []*request.Request) error {
 		if err != nil {
 			return err
 		}
-		moved, err := in.Requests.Transition(r.ID, r.Status, request.Unknown, in.record("unknown"))
+		moved, err := in.Requests.Transition(r.ID, r.Status, request.Unknown, record)
 		unlock()
+		if errors.Is(err, audit.ErrFull) {
+			continue // left for the next command of a person
+		}
 		if err != nil && !errors.Is(err, request.ErrState) {
 			return fmt.Errorf("recover %s: %w", r.ID, err)
 		}

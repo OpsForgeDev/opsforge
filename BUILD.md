@@ -183,21 +183,33 @@ Result, 2026-12-27:
 - `verify.sh` passed (its parts at the same time). `e2e-linux.sh` arm64 and
   amd64 passed.
 
-**Open, needs the owner: the audit log can still be filled.** One propose and
-cancel adds 709 bytes to it (measured), so about 94,000 of them reach 64 MiB. The
-time grows with the log (0.54 s for one event at 60 MiB), which makes that about
-14 hours without a pause, estimated. Then the console has no alerts, and nothing
-can be approved, rejected or run either: the engine fails closed. The reader
-cannot prevent this. Proposed, not built:
+**The audit log can no longer be filled by an assistant**, approved by the owner
+2026-12-27, tests first:
 
-1. `intake.create` refuses a proposal from an assistant once `audit.log` is over
-   48 MiB, with the existing `limit` error. Console and CLI proposals go on.
-2. The 16 MiB left hold about 47,000 events for people's decisions. An assistant
-   can only add the cancels of what already waits, at most 16.
-3. The console shows a fourth kind of alert above 48 MiB: "the audit log is
-   nearly full; assistants cannot propose".
-4. Not solved: an assistant can still use up its own 48 MiB. Going on then needs
-   a way to archive the log that keeps the chain, a separate decision.
+- `audit.AppendAssistant` refuses an entry that would take the log past 48 MiB.
+  The size is checked under the lock that the write holds. An entry is taken as
+  at least 512 bytes, so that the console says "full" exactly when the next
+  proposal is refused: the log may stop just below 48 MiB and stay there.
+- Everything the MCP server can reach uses it: both propose tools, and
+  `operation_status`, which records a dead run as unknown. That one is left for
+  the next command of a person, and reads `pending` until then. Refused and
+  invalid requests write nothing. Cancelling is exempt: at most 16 entries.
+- The refusal is code `limit` with a fixed text. A full log is refused before it
+  is read, so refusals hold the audit lock briefly.
+- The console line comes after the alerts, outside the count of three, and goes
+  before them in a small window: an assistant can cause it, so it must not hide
+  a request.
+- Tests: MCP servers in 4 processes; 6 processes on the audit log alone, because
+  requests also hold the queue lock, which hid a check made outside the audit
+  lock. On a copy with that fault only the second test failed.
+- `audit.Log.Limit` lowers the limit for tests. Only Go code can set it; one test
+  uses the real 48 MiB.
+- **0.0.1 has the problem**, reproduced on its source with a filled log. The note
+  is in `docs/security/known-limits.md`. No GitHub issue is open for it yet.
+- Not solved: assistants stay stopped until a person moves the log away, because
+  nothing archives it and keeps the chain. A refused proposal still reads the
+  saved requests, so a loop can slow the queue. An assistant with a shell can use
+  the CLI, which is not limited.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
