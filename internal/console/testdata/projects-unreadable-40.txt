@@ -1,0 +1,16 @@
+╭──────────────────────────────────────╮
+│ OpsForge 0.0.1 [waiting: n/a]        │
+│ install: protected                   │
+╰──────────────────────────────────────╯
+┌────────────────┬─────────┬───────────┐
+│ Project        │ Waiting │ Status    │
+├────────────────┼─────────┼───────────┤
+│ > shop-infra   │       - │ -         │
+│   PROD website │       - │ -         │
+│   billing      │       - │ register  │
+└────────────────┴─────────┴───────────┘
+┃ ! Figures not available: the audit   ┃
+┃   log could not be read: audit chain ┃
+┃   broken at line 3                   ┃
+ enter open  n register  H history
+ ? help  q quit

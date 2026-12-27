@@ -3,10 +3,12 @@
 package console
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
@@ -44,9 +46,14 @@ type Model struct {
 	cwd           string
 	screen        screen
 	stack         []screen // the screens under this one
-	cursor        int
+	selected      string   // ID of a project or request; "" or one that is gone selects nothing
+	near          int      // where the selection is, or was
+	top           int      // first row on screen
 	scroll        int
-	height        int
+	width, height int
+	now           func() time.Time
+	figures       *sdk.Overview // nil: figuresErr says why
+	figuresErr    error
 	project       *sdk.Project
 	projectList   []sdk.Project
 	requestList   []*sdk.Request
@@ -60,11 +67,12 @@ type Model struct {
 
 // NewModel starts on the project list, after the unprotected alert if needed.
 func NewModel(c *sdk.Client, unprotected bool, cwd string) *Model {
-	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, height: 30}
+	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, height: 30, now: time.Now}
 	if unprotected {
 		m.screen = alert
 	}
 	m.reload()
+	m.choose(0)
 	return m
 }
 
@@ -74,38 +82,100 @@ func (m *Model) fail(err error) {
 	}
 }
 
-// rows of the current list. A pending registration appears with the projects.
+// list is the list on screen, or the one under the current screen.
+func (m *Model) list() screen {
+	if m.screen == requests || slices.Contains(m.stack, requests) {
+		return requests
+	}
+	return projects
+}
+
+// reload reads the lists and the figures. Without figures the lists still work.
+// A pending registration appears with the projects.
 func (m *Model) reload() {
-	all, err := m.c.Requests()
-	m.fail(err)
-	list, err := m.c.Projects()
-	m.fail(err)
-	m.projectList = list
+	var all []*sdk.Request
+	m.figures, m.figuresErr = m.c.Overview(m.now())
+	if m.figuresErr == nil {
+		m.projectList, all = m.figures.Projects, m.figures.Pending
+	} else {
+		var err error
+		all, err = m.c.Requests()
+		m.fail(err)
+		m.projectList, err = m.c.Projects()
+		m.fail(err)
+	}
 	m.requestList = nil
 	known := map[string]bool{}
-	for _, p := range list {
+	for _, p := range m.projectList {
 		known[p.ID] = true
 	}
+	inProject := m.list() == requests
 	for _, r := range all {
 		if !sdk.IsPending(r) {
 			continue
 		}
-		if m.screen == requests && m.project != nil && r.ProjectID == m.project.ID ||
-			m.screen != requests && !known[r.ProjectID] {
+		if inProject && r.ProjectID == m.project.ID || !inProject && !known[r.ProjectID] {
 			m.requestList = append(m.requestList, r)
 		}
 	}
-	m.cursor = max(0, min(m.cursor, m.rows()-1))
+	if i := m.index(); i >= 0 {
+		m.near = i
+	}
 }
 
-func (m *Model) rows() int {
-	switch m.screen {
-	case projects:
-		return len(m.projectList) + len(m.requestList)
-	case requests:
-		return len(m.requestList)
+// ids of the rows of the list.
+func (m *Model) ids() []string {
+	var out []string
+	if m.list() == projects {
+		for _, p := range m.projectList {
+			out = append(out, p.ID)
+		}
 	}
-	return 0
+	for _, r := range m.requestList {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// index of the selected row, or -1 when it is gone.
+func (m *Model) index() int { return slices.Index(m.ids(), m.selected) }
+
+// choose selects a row; nothing in an empty list.
+func (m *Model) choose(i int) {
+	ids := m.ids()
+	m.selected, m.near = "", 0
+	if len(ids) > 0 {
+		m.near = max(0, min(i, len(ids)-1))
+		m.selected = ids[m.near]
+	}
+}
+
+// Tick refreshes the lists and the history, and reports whether to redraw. It
+// leaves a review, a prompt, help and the alert alone.
+func (m *Model) Tick() bool {
+	if m.input != nil || m.screen != projects && m.screen != requests && m.screen != history {
+		return false
+	}
+	if errors.Is(m.figuresErr, sdk.ErrBound) {
+		return false // too many records to read them all again and again
+	}
+	m.reload()
+	if m.screen == history {
+		m.loadHistory()
+	}
+	return true
+}
+
+// Home returns to the project list after an approval.
+func (m *Model) Home() {
+	fromProject := m.list() == requests
+	m.screen, m.stack, m.scroll = projects, nil, 0
+	m.reload()
+	m.choose(0)
+	if fromProject {
+		m.selected = m.project.ID
+		m.near = max(0, m.index())
+	}
 }
 
 // Ask opens a one-line text prompt.
@@ -213,14 +283,19 @@ func (m *Model) move(d int) {
 		m.scroll = max(0, min(m.scroll+d, len(text)-1))
 		return
 	}
-	m.cursor = max(0, min(m.cursor+d, m.rows()-1))
+	i := m.index()
+	if i < 0 {
+		m.choose(m.near) // the first move after the selected row went selects again
+		return
+	}
+	m.choose(i + d)
 }
 
 func (m *Model) goBack() {
 	m.scroll = 0
 	if n := len(m.stack); n > 0 {
 		if m.screen == requests {
-			m.cursor = 0
+			m.selected = m.project.ID
 		}
 		m.screen, m.stack = m.stack[n-1], m.stack[:n-1]
 	}
@@ -228,17 +303,29 @@ func (m *Model) goBack() {
 }
 
 func (m *Model) open() {
-	switch {
-	case m.screen == projects && m.cursor < len(m.projectList):
-		p := m.projectList[m.cursor]
-		m.project, m.cursor = &p, 0
+	i := m.index()
+	if i < 0 || m.screen != projects && m.screen != requests {
+		return
+	}
+	if m.screen == projects && i < len(m.projectList) {
+		p := m.projectList[i]
+		m.project = &p
 		m.enter(requests)
 		m.reload()
-	case m.screen == projects && m.cursor < m.rows():
-		m.show(m.requestList[m.cursor-len(m.projectList)])
-	case m.screen == requests && m.cursor < m.rows():
-		m.show(m.requestList[m.cursor])
+		m.choose(0)
+		return
 	}
+	m.show(m.request())
+}
+
+// request is the selected one, or nil.
+func (m *Model) request() *sdk.Request {
+	for _, r := range m.requestList {
+		if r.ID == m.selected {
+			return r
+		}
+	}
+	return nil
 }
 
 func (m *Model) show(r *sdk.Request) {
@@ -274,10 +361,9 @@ func (m *Model) show(r *sdk.Request) {
 }
 
 func (m *Model) production(r *sdk.Request) bool {
-	for _, p := range m.projectList {
-		if p.ID == r.ProjectID {
-			env, ok := p.Env(r.Environment)
-			return !ok || env.IsProduction()
+	for i := range m.projectList {
+		if p := &m.projectList[i]; p.ID == r.ProjectID {
+			return sdk.IsProduction(p, r.Environment)
 		}
 	}
 	return true
@@ -288,8 +374,8 @@ func (m *Model) reject() {
 	switch {
 	case m.screen == review:
 		r = m.current
-	case m.screen == requests && m.cursor < m.rows():
-		r = m.requestList[m.cursor]
+	case m.screen == requests:
+		r = m.request()
 	}
 	if r == nil || !sdk.IsPending(r) {
 		return
@@ -329,6 +415,12 @@ func (m *Model) register() {
 }
 
 func (m *Model) openHistory() {
+	m.loadHistory()
+	m.enter(history)
+	m.scroll = 0
+}
+
+func (m *Model) loadHistory() {
 	events, err := m.c.History()
 	m.fail(err)
 	names := map[string]string{}
@@ -339,8 +431,6 @@ func (m *Model) openHistory() {
 	for _, ev := range events {
 		m.log = append(m.log, operation.Escape(fmt.Sprintf("%.19s  %-10s %-22s %s %s", ev.Time, ev.Kind, ev.Operation, names[ev.Project], ev.Detail)))
 	}
-	m.enter(history)
-	m.scroll = 0
 }
 
 var helpText = []string{
@@ -369,24 +459,14 @@ func (m *Model) View(height int) string {
 		line("press any key")
 		return b.String()
 	case projects:
-		line("OpsForge projects")
-		line("")
-		if m.rows() == 0 {
-			line("  none yet: press n to register a folder, or run `opsforge init` in it")
-		}
-		for i, p := range m.projectList {
-			line(cursor(i == m.cursor) + e(p.Name) + "  " + e(p.Root))
-		}
-		for i, r := range m.requestList {
-			line(cursor(i+len(m.projectList) == m.cursor) + "pending: " + e(r.Operation) + " " + e(r.ProjectName))
-		}
+		return m.render(m.projectsPage(), height)
 	case requests:
 		line("OpsForge > " + e(m.project.Name) + " > pending requests")
 		line("")
-		if m.rows() == 0 {
+		if len(m.requestList) == 0 {
 			line("  no request is waiting")
 		}
-		for i, r := range m.requestList {
+		for _, r := range m.requestList {
 			s := e(r.Operation)
 			if r.Operation == catalog.FileChange {
 				s += fmt.Sprintf(" (%d files)", len(r.Changes))
@@ -397,7 +477,7 @@ func (m *Model) View(height int) string {
 					s += "  !!! PRODUCTION"
 				}
 			}
-			line(cursor(i == m.cursor) + s)
+			line(pointer(r.ID == m.selected) + s)
 		}
 	case review, history, help:
 		body := m.lines()
@@ -428,11 +508,4 @@ func (m *Model) View(height int) string {
 		line("? help   H history   q quit")
 	}
 	return b.String()
-}
-
-func cursor(on bool) string {
-	if on {
-		return "> "
-	}
-	return "  "
 }

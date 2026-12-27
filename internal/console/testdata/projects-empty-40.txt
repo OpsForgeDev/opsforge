@@ -1,0 +1,8 @@
+╭──────────────────────────────────────╮
+│ OpsForge 0.0.1 [0 waiting]           │
+│ install: protected                   │
+╰──────────────────────────────────────╯
+ none yet: press n to register a folder,
+ or run `opsforge init` in it
+ enter open  n register  H history
+ ? help  q quit

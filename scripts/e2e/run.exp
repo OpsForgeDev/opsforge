@@ -111,7 +111,7 @@ if {![file exists /home/dev/demo/terraform.tfstate]} { die "no state after apply
 # The console: open the project, open the request, approve with "a". No ID typed.
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]
 spawn -noecho opsforge
-expect -brace { "OpsForge projects" {} timeout { die "no console" } }
+expect -brace { "Last operation" {} timeout { die "no console" } }
 sleep 0.3; send "l"; expect -brace { "pending requests" {} timeout { die "no request list" } }
 sleep 0.3; send "l"; expect -brace { "a approve" {} timeout { die "no review" } }
 sleep 0.3; send "a"
@@ -127,7 +127,7 @@ expect -brace { "Type yes to sign: " {} timeout { die "no signer prompt" } }
 sleep 0.3; send "yes\r"
 expect -brace { "press enter to return" {} timeout { die "no return" } }
 sleep 0.3; send "\r"
-expect -brace { "OpsForge projects" {} timeout { die "console did not come back" } }
+expect -brace { "Last operation" {} timeout { die "console did not come back" } }
 sleep 0.3; send "q"; expect eof
 if {[status $id] ne "applied"} { die "console approval" }
 ok "console flow without typing an ID"

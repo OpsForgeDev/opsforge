@@ -40,6 +40,8 @@ type Activity struct {
 
 // Overview holds the figures of the project list.
 type Overview struct {
+	Projects                           []Project
+	Pending                            []*Request // newest first
 	Waiting, AppliedToday, FailedToday int
 	Activity                           map[string]Activity // by project ID
 	Alerts                             []Alert             // most urgent first
@@ -85,7 +87,7 @@ func (c *Client) Overview(now time.Time) (*Overview, error) {
 
 // overview counts. requests are newest first; "today" is in now's location.
 func overview(now time.Time, projects []Project, requests []*Request, events []Event) (*Overview, error) {
-	o := &Overview{Activity: map[string]Activity{}}
+	o := &Overview{Projects: projects, Activity: map[string]Activity{}}
 	project := map[string]*Project{}
 	for i := range projects {
 		project[projects[i].ID] = &projects[i]
@@ -113,6 +115,7 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 		t := target{r.ProjectID, r.Environment, r.Operation}
 		switch r.Status {
 		case request.Pending:
+			o.Pending = append(o.Pending, r)
 			o.Waiting++
 			act.Waiting++
 			if at := time.Unix(r.Expires, 0); at.Sub(now) <= expiringWithin {

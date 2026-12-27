@@ -103,7 +103,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 |---|---|---|
 | C1 Navigation | Back after help or history opened from a review stayed on that review; help opened already scrolled. Both reproduced by failing tests, which also showed a third: after history, the review showed the audit log instead of the request. All fixed, separate commit | **Done**, `verify.sh` passed |
 | C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | **Done**, `verify.sh` passed. Alerts are ordered unknown, expiring, failed, so that failures of the last 24 hours cannot push out a request about to expire |
-| C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | Not started |
+| C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | **Done**, `verify.sh` passed. The end-to-end script now waits for "Last operation" instead of the old title |
 | C4 Other screens | Requests, history and help in the same header, table and footer | Not started |
 | C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | Not started |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | Not started |

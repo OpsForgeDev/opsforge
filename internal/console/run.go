@@ -73,11 +73,12 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 	fmt.Print("\x1b[?1049h")
 	buf := make([]byte, 1024)
 	for {
-		_, height, err := term.GetSize(int(os.Stdout.Fd()))
-		if err != nil {
-			height = 30
+		width, height, err := term.GetSize(int(os.Stdout.Fd()))
+		if err != nil || width <= 0 || height <= 0 {
+			width, height = wide, 24
 		}
-		fmt.Print("\x1b[H\x1b[2J" + strings.ReplaceAll(m.View(height), "\n", "\r\n"))
+		m.width = width
+		fmt.Print("\x1b[H\x1b[2J" + strings.ReplaceAll(strings.TrimSuffix(m.View(height), "\n"), "\n", "\r\n"))
 		n, err := os.Stdin.Read(buf)
 		if err != nil {
 			return err
@@ -104,8 +105,7 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 				return err
 			}
 			fmt.Print("\x1b[?1049h")
-			m.screen, m.stack, m.cursor = projects, nil, 0
-			m.reload()
+			m.Home()
 			break
 		}
 	}
