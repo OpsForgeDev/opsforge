@@ -63,7 +63,9 @@ Docker is experimental and, in 0.0.1, works **only in unprotected mode**. The
 protected install refuses every `docker.*` operation, does not offer them to the
 assistant and does not start `docker`: a root-owned `docker` still runs plugins
 and credential helpers that any program running as you can change. See
-[decision record 0003](decisions/0003-docker-in-protected-mode.md).
+[decision record 0003](decisions/0003-docker-in-protected-mode.md). This covers
+OpsForge's own operations: a Terraform provisioner or `external` data source can
+still run `docker` once you approve the step that runs it.
 
 ## MCP tools
 

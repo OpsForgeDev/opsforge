@@ -39,6 +39,11 @@ approval: what was shown is what runs.
   What it plants runs with your approval, and can run while the review is being
   prepared. The protected install refuses Docker for this reason; see
   [decision record 0003](decisions/0003-docker-in-protected-mode.md).
+- **Terraform can start `docker`, or any program, also in protected mode.** A
+  provisioner or an `external` data source runs what it names, from your `PATH`
+  and with your `HOME`, once you approve the step. So a planted Docker plugin can
+  run under an approved Terraform step. The review warns about provisioners, not
+  about `external` data sources. Read from the code, not tested.
 - Terraform also reads settings from your home folder (`~/.terraformrc`), which
   can redirect providers. Not tested.
 - **The "nothing to change" refusal is a content check.** `change_propose` tells a

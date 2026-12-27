@@ -285,7 +285,8 @@ No new injection or approval bypass found in the other changes.
 **Docker works only in unprotected mode.** `docker` runs plugins and credential
 helpers that any program running as the user can change, also while a review is
 prepared, so the protected install refuses it. In unprotected mode this risk
-remains. See [0003](docs/decisions/0003-docker-in-protected-mode.md).
+remains, and an approved Terraform provisioner or `external` data source can
+still start `docker` in either mode (open; read from the code, not tested). See [0003](docs/decisions/0003-docker-in-protected-mode.md).
 
 **The "nothing to change" refusal is a content check.** `change_propose` tells a
 caller whether its content equals a file, with no review and nothing recorded: a
