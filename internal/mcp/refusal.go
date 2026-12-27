@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	v2 "encoding/json/v2"
@@ -100,15 +101,15 @@ func quotable(name string) string {
 
 // duplicateArgument answers a tools/call whose arguments repeat a name with a
 // tool error that says which. The call stays refused: the lenient decoding here
-// only finds the request ID and the tool name. A duplicate anywhere else makes
-// those ambiguous, and then the answer is the parse error.
+// only finds the request ID and the tool name. It is trusted only if nothing
+// repeats outside the arguments; otherwise the answer is the parse error.
 func (s *Server) duplicateArgument(line []byte, err error) *response {
 	var at *jsontext.SyntacticError
 	if !errors.As(err, &at) || !errors.Is(err, jsontext.ErrDuplicateName) {
 		return nil
 	}
 	inArguments, found := strings.CutPrefix(string(at.JSONPointer), "/params/arguments/")
-	if !found {
+	if !found || !uniqueOutside(line, "params", "arguments") {
 		return nil
 	}
 	var m message
@@ -130,4 +131,39 @@ func (s *Server) duplicateArgument(line []byte, err error) *response {
 		result["resultType"] = "complete"
 	}
 	return &response{ID: m.ID, Result: result}
+}
+
+// uniqueOutside reports that no name repeats in the object or anything in it,
+// except inside the member that path leads to. The member itself must appear
+// once.
+func uniqueOutside(object []byte, path ...string) bool {
+	d := jsontext.NewDecoder(bytes.NewReader(object), jsontext.AllowDuplicateNames(true))
+	if t, err := d.ReadToken(); err != nil || t.Kind() != '{' {
+		return false
+	}
+	seen := map[string]bool{}
+	for d.PeekKind() != '}' {
+		t, err := d.ReadToken()
+		if err != nil {
+			return false
+		}
+		name := t.String() // before the next read, which reuses the token
+		value, err := d.ReadValue()
+		if err != nil || seen[name] {
+			return false
+		}
+		seen[name] = true
+		switch {
+		case name != path[0]:
+			// The default options refuse a repeated name at any depth.
+			if !value.IsValid() {
+				return false
+			}
+		case len(path) > 1:
+			if !uniqueOutside(value, path[1:]...) {
+				return false
+			}
+		}
+	}
+	return true
 }

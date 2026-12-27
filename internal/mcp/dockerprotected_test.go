@@ -38,3 +38,22 @@ func TestDuplicateArgumentNeedsJSONRPC2(t *testing.T) {
 		}
 	}
 }
+
+// A repeated argument is explained only when the rest of the message is
+// unambiguous: a second duplicate would change the version, the ID or the tool.
+func TestDuplicateArgumentNeedsUnambiguousEnvelope(t *testing.T) {
+	s, _ := server(t)
+	const args = `"arguments":{"a":1,"a":2}`
+	for _, line := range []string{
+		`{"jsonrpc":"9.9","id":1,"method":"tools/call","params":{"name":"project_list",` + args + `},"jsonrpc":"2.0"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_list",` + args + `},"id":7}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_list",` + args + `},"params":{"name":"project_list"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"request_cancel",` + args + `,"name":"project_list"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_list",` + args + `,"arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"project_list",` + args + `,"_meta":{"x":1,"x":2}}}`,
+	} {
+		if r := run(t, s, line); !strings.Contains(r[0], "-32700") {
+			t.Errorf("%s\n  answered %s", line, r[0])
+		}
+	}
+}
