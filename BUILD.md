@@ -91,6 +91,60 @@ tests skip `TestTerraformFlow` because they have no terraform.
 On this Mac, protected mode refuses Homebrew's `terraform` because your user can
 change it. See check 3.
 
+## Console 0.0.2: plan approved by the owner, 2026-12-27
+
+Issue [#3](https://github.com/OpsForgeDev/opsforge/issues/3), branch
+`feat/console-0.0.2`. The screen and its rules are in `opsforge-roadmap.md`,
+"Console design". The owner approved the mockups and the decisions below.
+
+Each step: a test that fails first, then the code, `verify.sh`, the result here.
+
+| Step | Content | State |
+|---|---|---|
+| C1 Navigation | Reproduce both bugs with failing tests, then fix them, in a separate commit: back after help or history opened from a review can stay on that review; help can open already scrolled. Seen in the code, not reproduced | Not started |
+| C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | Not started |
+| C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | Not started |
+| C4 Other screens | Requests, history and help in the same header, table and footer | Not started |
+| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | Not started |
+| C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | Not started |
+| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | Not started |
+
+A snapshot of the review screen and the unprotected-mode alert is taken before
+C3 and must not change.
+
+How the figures are read (details chosen by the agent):
+
+- Applied and failed today come from the audit log, the only record with the
+  time of the outcome. `refused` (approved, then not started) counts as failed,
+  because its request is saved as `failed`.
+- Unknown comes from saved requests: when an outcome cannot be recorded, there
+  is no audit event for it.
+- Bounds: the audit log at its existing 64 MiB limit, read whole because the
+  hash chain cannot be checked from a part; 10,000 saved requests and 64 MiB of
+  them. Over a bound counts as unreadable.
+- Saved requests are never deleted, so a long-used install can reach the bound
+  and lose its figures. Pruning is not in this plan.
+- A project is marked when any of its environments is production or
+  unconfirmed. The mark is `PRODUCTION`, or `PROD` below 80 columns.
+
+Decided by the owner, 2026-12-27:
+
+- Soon to expire means 5 minutes or less.
+- The list and history screens redraw every 30 seconds; never a review, a prompt
+  or during approval. One reader of the terminal, with a timeout: a second one
+  could take keys meant for the approval prompt.
+- The selection follows the project or request ID. If the selected item is gone,
+  `r` and enter do nothing until the user moves.
+- A failed alert stays 24 hours. An unknown one clears when a later request for
+  the same project, environment and operation is applied. "Failed today" keeps
+  local midnight.
+- At most 3 alerts, then "and N more". Tables scroll to keep the selection
+  visible at any terminal height.
+
+**Security review required before merge:** C5 changes the handoff to
+`opsforge approve` (terminal and cursor restored before it starts). The refresh
+reads the same terminal and belongs to that review.
+
 ## Each step
 
 ### M0 Foundation
@@ -491,5 +545,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-The public docs on the website (M7). M4 is open until the owner records the
-result of the console check. Changes to `main` go through a pull request.
+Console 0.0.2, from C1. Then the public docs on the website (M7). M4 is open
+until the owner records the result of the console check. Changes to `main` go
+through a pull request.
