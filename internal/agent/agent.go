@@ -256,7 +256,8 @@ func (a Assistant) install(run Run, out io.Writer) error {
 	return nil
 }
 
-// Remove deletes unchanged agent files and the MCP entry.
+// Remove deletes unchanged agent files, and the MCP entry that is the user's
+// entry for this binary. It leaves any other one.
 func Remove(list []Assistant, have func(string) bool, run Run, out io.Writer) error {
 	var errs []error
 	for _, a := range list {
@@ -276,7 +277,11 @@ func Remove(list []Assistant, have func(string) bool, run Run, out io.Writer) er
 			fmt.Fprintf(out, "%s: %s was changed and is left in place\n", a.CLI, path)
 		}
 		if have(a.CLI) {
-			if _, err := run(a.CLI, a.Get...); err == nil {
+			switch exists, err := a.Entry(run); {
+			case !exists:
+			case err != nil: // not ours, or not readable: the person decides
+				fmt.Fprintf(out, "%s: %v; left in place. To remove it: `%s %s`\n", a.CLI, err, a.CLI, strings.Join(a.Remove, " "))
+			default:
 				if msg, err := run(a.CLI, a.Remove...); err != nil {
 					errs = append(errs, fmt.Errorf("%s: %s", a.CLI, strings.TrimSpace(msg)))
 				} else {

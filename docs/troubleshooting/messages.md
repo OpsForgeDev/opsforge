@@ -49,3 +49,4 @@ MCP entry on macOS in a temporary home folder.
 | `this operation has no target; do not name an environment` | Propose it again without an environment |
 | `... was changed and is not overwritten` | You edited the agent file; it is left as it is. To get the shipped one, move yours away and run `opsforge agent install` |
 | `an MCP server named opsforge is not the user entry for this binary` | Run the removal command in the message, then `opsforge agent install`. If `claude` finds no user entry, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge` |
+| `... not the user entry for this binary; left in place` (`agent remove`) | The entry was not removed. If you want it gone, run the command in the message |

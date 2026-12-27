@@ -126,3 +126,38 @@ func TestLocate(t *testing.T) {
 		t.Fatal("ran")
 	}
 }
+
+// Remove leaves an MCP entry that is not the user's for this binary, and says so.
+func TestRemoveLeavesOtherEntry(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("COPILOT_HOME", "")
+	for _, a := range Assistants(t.TempDir(), "/opt/opsforge") {
+		for what, entry := range map[string]string{
+			"another binary": entryOutput(a.CLI, "/usr/local/bin/other", "user"),
+			"other args":     strings.Replace(entryOutput(a.CLI, "/opt/opsforge", "user"), "serve", "serve --x", 1),
+			"not the user's": entryOutput(a.CLI, "/opt/opsforge", "project"),
+			"unreadable":     "something else entirely",
+		} {
+			var changed []string
+			run := func(_ string, args ...string) (string, error) {
+				if args[1] == "get" {
+					return entry, nil
+				}
+				changed = append(changed, strings.Join(args, " "))
+				return "", nil
+			}
+			var out bytes.Buffer
+			if err := Remove([]Assistant{a}, func(string) bool { return true }, run, &out); err != nil {
+				t.Fatal(a.CLI, what, err)
+			}
+			if changed != nil {
+				t.Errorf("%s, %s: ran %v", a.CLI, what, changed)
+			}
+			for _, want := range []string{a.CLI + ": ", "left in place", a.CLI + " " + strings.Join(a.Remove, " ")} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("%s, %s: no %q in %q", a.CLI, what, want, out.String())
+				}
+			}
+		}
+	}
+}
