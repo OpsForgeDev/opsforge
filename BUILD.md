@@ -1,6 +1,6 @@
 # Build state
 
-Updated 2026-12-27. **0.0.1 is released**; see "Release 0.0.1". `origin` is the
+Updated 2026-12-28. **0.0.1 is released**; see "Release 0.0.1". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
@@ -45,7 +45,7 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | **Done** | |
+| M4 Console | Waiting | Passed on Linux; on macOS, rejecting and history are not confirmed for this console |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
@@ -57,7 +57,8 @@ Run and reported by the owner; not observed by the agent that writes this file.
 - Protected install. Approver enrolled with Touch ID.
 - The Claude Code `opsforge` agent proposed `main.tf` without writing it.
 - A rejected request could not be approved.
-- A cancelled Touch ID prompt wrote nothing.
+- **Not run** (marked 2026-12-28; a cancelled prompt leaves no audit event): a
+  cancelled Touch ID prompt wrote nothing.
 - Terraform 1.17.3: init, validate, plan, show plan and apply, each approved
   with Touch ID, on `terraform_data` only.
 - `opsforge audit verify` was ok at 43 events.
@@ -73,17 +74,32 @@ Docker, same day, also reported by the owner:
 
 Docker stays experimental.
 
-## Owner checks at `d45ce17`, 2026-12-27
+## Release check of the installed 0.0.2, 2026-12-28
 
-Run and reported by the owner; not observed by the agent that writes this file.
+Run on a real terminal by the owner. Each is in the audit log, which the agent
+that writes this file read.
 
-- The terminal checks passed: the list under "Checks for the owner, in a real
-  terminal on macOS", below.
-- The signed-in agent checks passed. The review of `d45ce17` had asked for
-  `agent install`, `doctor` and `agent remove` with the owner's own login.
+- A project registration, approved.
+- A target, approved.
+- `opsforge audit verify`: ok, from 103 events before these to 111.
 
-The assistants and CLI versions used were not given. These checks were not
-repeated after the version changed to `0.0.2`.
+**Not run:** rejecting with a reason, and history. No rejection event followed.
+
+The agent, not the owner, compared the installed `opsforge` and
+`opsforge-helper` with the draft release's macOS archive: identical. From its
+shell `opsforge version` said `0.0.2`, and `doctor` said protected with both MCP
+entries.
+
+## Earlier reports the audit log does not support
+
+The log holds no event from 01:46 to 23:06 UTC on 2026-12-27. These were
+recorded as run in that time, and are marked **not run**:
+
+- the terminal checks at `d45ce17`, and the console checks before them: the
+  mark, themes, resizing, the prompt cursor, approval with Touch ID and a
+  cancelled prompt, rejecting, history, registering, the shell after quitting;
+- the signed-in agent checks at `d45ce17`. Agent commands write no audit event,
+  so the log cannot show them either way.
 
 ## Where M6 (Terraform) stands
 
@@ -119,7 +135,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 | C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
 | C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | **Done**, `verify.sh` passed. Production red, selected row bold, borders and keys dim; the review and the alert have none |
-| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Done**. The owner's terminal checks passed at `d45ce17` |
+| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Written.** Real-terminal checks wait for the owner |
 
 A snapshot of the review screen and the unprotected-mode alert is taken before
 C3 and must not change.
@@ -277,10 +293,10 @@ named again. The roadmap's "Console design" was brought up to these rules.
 - `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed. On a
   pseudo-terminal the built console painted the themes, kept the choice across a
   restart, took the variable over it, and gave the terminal back.
-- The owner checked in a real terminal, 2026-12-27: the mark and the header
-  border, the themes, the text cursor in a light theme's prompt, resizing,
-  approval with Touch ID and a cancelled prompt, and the shell after quitting.
-  The other checks in the list below are not recorded.
+- **Not run** in a real terminal, as far as the audit log shows: the mark and
+  the header border, the themes, the text cursor in a light theme's prompt,
+  resizing, approval with Touch ID and a cancelled prompt, and the shell after
+  quitting. An earlier entry here said the owner had checked them.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
@@ -309,7 +325,7 @@ then says `0.0.2-dev`:
    echoes what you type and has a cursor.
 10. `opsforge audit verify` is ok.
 
-Result: passed at `d45ce17`, reported by the owner.
+Result: **not run**, except what "Release check of the installed 0.0.2" lists.
 
 ## Each step
 
@@ -720,8 +736,8 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4):** done. The owner's terminal checks passed at
-   `d45ce17`.
+2. **Console on macOS (M4):** to mark M4 done, record that open, approve with
+   `a` and Touch ID, reject and history worked.
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
@@ -751,7 +767,10 @@ publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
   the tag is made: merge and tag together.
 - `verify.sh` passed (host, linux/arm64 and linux/amd64), and `e2e-linux.sh`
   passed on arm64 and on amd64 under Rosetta, with the version and notes above.
-- **Not done:** merge, tag, release, Homebrew tap. **Not run:** `release.sh` for
+- Merged as `25bd7b1` (#7). `verify.sh` and `e2e-linux.sh` passed on it. A
+  draft release holds the archives built from it; downloaded, they were
+  identical to the local ones.
+- **Not done:** publishing, tag, Homebrew tap. **Not run:** `release.sh` for
   the macOS archive of `0.0.2`, and anything from a published `0.0.2`.
 
 ## Board and GitHub items (M0, waiting for your approval)
@@ -775,6 +794,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Review the pull request from `fix/0.0.2-review`. Then merge, tag `v0.0.2`, build
-with `release.sh` and publish, each when the owner asks. After that the public
-docs on the website (M7).
+Reject one request on a real terminal and see it in the history. Then publish
+`v0.0.2`, verify it, update the Homebrew formula, and run the README's install.
+After that the public docs on the website (M7).
