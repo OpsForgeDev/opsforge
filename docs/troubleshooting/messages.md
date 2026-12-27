@@ -3,8 +3,8 @@
 OpsForge fails closed: when it cannot be sure, nothing runs. `opsforge doctor` shows what would stop or weaken an approval.
 
 Messages marked † were read from the code and not triggered. The others were
-triggered, most on Linux arm64 in a container; the two about the agent file and
-MCP entry on macOS in a temporary home folder.
+triggered, most on Linux arm64 in a container; those about the agent file and
+MCP entry on macOS in temporary home folders.
 
 ## Approving
 
@@ -16,6 +16,8 @@ MCP entry on macOS in a temporary home folder.
 | `sudo does not ask for a password (NOPASSWD)` | Remove the `NOPASSWD` rule for your user: approval needs `sudo` to ask |
 | `Not approved: approval is offered after the last row` | Run `opsforge approve <id>` again, press only enter at each page, then answer |
 | `the request is expired`, or `(status is expired)` if it expired during the review | A request waits 15 minutes. Propose again |
+| `the request expired` † | The same limit, reached just as the approval was recorded. Nothing ran. Propose again |
+| `the project is not registered: request ... is expired` † (`opsforge init`) | The request lapsed before it was approved. Run `opsforge init` again |
 | `operation has expired`, then `the signer did not sign` (Linux) | An approval lasts 5 minutes, counted from before the review is shown. The request stays pending: approve again |
 | `approval has expired` (macOS) †, `the approval expired; nothing was run` † | The same limit. Approve again, or propose again if the request is closed |
 | `another operation is running for this project` | Approve again when it ends |
@@ -29,7 +31,7 @@ MCP entry on macOS in a temporary home folder.
 | `project files changed since the plan` | Plan, show the plan and apply again |
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
-| `Docker works only in unprotected mode` | Expected in 0.0.1 on a protected install. Do not work around it |
+| `Docker works only in unprotected mode` | Expected on a protected install. Do not work around it |
 | `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
@@ -48,4 +50,11 @@ MCP entry on macOS in a temporary home folder.
 | `OpsForge accepts no more proposals from assistants` | The audit log is nearly full. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `this operation has no target; do not name an environment` | Propose it again without an environment |
 | `... was changed and is not overwritten` | You edited the agent file; it is left as it is. To get the shipped one, move yours away and run `opsforge agent install` |
-| `an MCP server named opsforge is not the user entry for this binary` | Run the removal command in the message, then `opsforge agent install`. If `claude` finds no user entry, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge` |
+| `an MCP server named opsforge is not the user entry for this binary; not changed` (`agent install`) | Remove the entry as the message says, then `opsforge agent install` |
+| `... not the user entry for this binary; left in place` (`agent remove`) | The entry was not removed. If you want it gone, do what the message says |
+| `your user MCP entry is not checked` | An entry of your home folder hides it, or the output is not one OpsForge knows. Remove the hiding entry as the message says, then run `opsforge agent remove` again |
+| `MCP entry not checked: ... failed` | Run the named command in your home folder and repair what it reports |
+| `MCP entry not checked: cannot read ...` | The file must be readable and hold a JSON object. `claude` replaces some damaged files when it runs: check that your servers are still in it |
+| `MCP entry not checked: ... has an opsforge entry that claude does not show` | Correct or delete `mcpServers.opsforge` in that file |
+| `not on PATH; MCP entry not checked` | The assistant's agent file or MCP config is there, but not its CLI. Put the CLI on your `PATH` and run `opsforge agent remove` again, or delete the entry by hand |
+| `removing the MCP server failed: ...` or `... but an opsforge entry is still shown` † | The entry is still there. Remove it with the assistant's own command |

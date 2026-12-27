@@ -108,7 +108,7 @@ func TestAlertsInSmallWindows(t *testing.T) {
 }
 
 // Without figures there are no alerts. Every window with a line to spare says
-// so, also one too small for the reason.
+// both, also one too small for the reason.
 func TestUnreadableFiguresInSmallWindows(t *testing.T) {
 	err := errors.New("the saved requests could not be read: request record 0123456789abcdef0123456789abcdef is unreadable")
 	for _, w := range []int{40, 79, 80, 100} {
@@ -121,7 +121,7 @@ func TestUnreadableFiguresInSmallWindows(t *testing.T) {
 			var silent []int
 			for h := 2; h <= 40; h++ {
 				v := checkFits(t, m, w, h)
-				if !strings.Contains(v, "not available") && !strings.Contains(v, "n/a") {
+				if !strings.Contains(v, "igures and alerts not available") {
 					silent = append(silent, h)
 				}
 				if listed && !strings.Contains(v, "> ") {
@@ -131,6 +131,48 @@ func TestUnreadableFiguresInSmallWindows(t *testing.T) {
 			if silent != nil {
 				t.Errorf("%d columns, projects listed %v: nothing says so at heights %v", w, listed, silent)
 			}
+		}
+	}
+}
+
+// The keys and a message, a theme's name too, take only what the named alerts
+// leave: they never turn them into a count.
+func TestFooterLeavesNamedAlerts(t *testing.T) {
+	for _, w := range []int{20, 30, 40, 50, 55, 58, 80, 120} {
+		for _, message := range []string{"", "theme: solarized-light", strings.Repeat("something went wrong ", 9)} {
+			m := fixture(t, w)
+			m.message = message
+			named := m.strip()
+			// The alerts, and the table with its three rows.
+			least := len(named) + 4 + len(m.projectsPage().rows)
+			for h := least; h <= 40; h++ {
+				v := checkFits(t, m, w, h)
+				for _, l := range named {
+					if !strings.Contains(v, l) {
+						t.Fatalf("%dx%d, message %q: an alert is not named:\n%s", w, h, message, v)
+					}
+				}
+				// A message takes rows from the table before it is left out.
+				if message != "" && !strings.Contains(v, wrap(message, w-1)[0]) {
+					t.Fatalf("%dx%d: the message %q is gone:\n%s", w, h, message, v)
+				}
+				if !strings.Contains(v, "> ") {
+					t.Fatalf("%dx%d: the selection is gone:\n%s", w, h, v)
+				}
+			}
+		}
+	}
+}
+
+// t is listed in the help, not in the footer.
+func TestThemeKeyIsInHelpOnly(t *testing.T) {
+	for _, w := range []int{40, 80} {
+		m := fixture(t, w)
+		if v := m.View(40); strings.Contains(v, "theme") {
+			t.Errorf("%d columns, a theme hint in the footer:\n%s", w, v)
+		}
+		if keys(m, "?"); !strings.Contains(m.View(40), "next colour theme") {
+			t.Errorf("%d columns, no theme key in the help", w)
 		}
 	}
 }

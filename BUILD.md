@@ -45,7 +45,7 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | Waiting | Passed on Linux; the owner ran the macOS check, result not recorded |
+| M4 Console | **Done** | |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
@@ -72,6 +72,18 @@ Docker, same day, also reported by the owner:
 - **Not tested on macOS:** buildx/BuildKit, `compose_config`, `run`, `push`.
 
 Docker stays experimental.
+
+## Owner checks at `d45ce17`, 2026-12-27
+
+Run and reported by the owner; not observed by the agent that writes this file.
+
+- The terminal checks passed: the list under "Checks for the owner, in a real
+  terminal on macOS", below.
+- The signed-in agent checks passed. The review of `d45ce17` had asked for
+  `agent install`, `doctor` and `agent remove` with the owner's own login.
+
+The assistants and CLI versions used were not given. These checks were not
+repeated after the version changed to `0.0.2`.
 
 ## Where M6 (Terraform) stands
 
@@ -107,7 +119,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 | C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
 | C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | **Done**, `verify.sh` passed. Production red, selected row bold, borders and keys dim; the review and the alert have none |
-| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Written.** Real-terminal checks wait for the owner |
+| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Done**. The owner's terminal checks passed at `d45ce17` |
 
 A snapshot of the review screen and the unprotected-mode alert is taken before
 C3 and must not change.
@@ -296,6 +308,8 @@ then says `0.0.2-dev`:
 9. Leave with `q`, with Ctrl-C, and with `kill` from another window: the shell
    echoes what you type and has a cursor.
 10. `opsforge audit verify` is ok.
+
+Result: passed at `d45ce17`, reported by the owner.
 
 ## Each step
 
@@ -568,9 +582,62 @@ against the code of `v0.0.1`. New since the last record:
 - macOS, temporary home folder: `--user` install and uninstall from a local
   build; `agent install` and `remove` with the real `claude` and `copilot`.
 - `release.sh` on Linux needs `PLATFORMS`; the guide says so now.
-- Seen, not changed: `agent install` prints two joined errors with a literal
-  `\n` between them; `agent remove` removes an `opsforge` MCP entry that points
-  elsewhere.
+- Seen then, fixed on 2026-12-27 (see the last section): `agent install` printed
+  two joined errors with a literal `\n` between them; `agent remove` removed an
+  `opsforge` MCP entry that pointed elsewhere.
+
+## 0.0.2 fixes after the review of the console, 2026-12-27
+
+Branch `fix/0.0.2-review` from `d3ada5c`, asked for by the owner, tests first.
+Pushed for review with the release preparation, below.
+
+- R1: the theme hint left the footer. The key hints, then a message, make way
+  before a named alert becomes a count.
+- R2: without figures the screen says `Figures and alerts not available`.
+- [#6](https://github.com/OpsForgeDev/opsforge/issues/6), the two `agent` fixes
+  (commits `97a60e9`, `aa12f0a`):
+- A review of the branch found that an HTTP entry with headers named `Command`
+  and `Args` passed as this binary's, that `agent remove` could leave an entry and
+  say nothing, that the printed removal command could target another entry, and
+  that it could say `removed` for a file still there. Fixed, tests first: the
+  whole output of the CLI must match the entry `install` adds; a failed lookup, a
+  missing CLI or an unreadable config says `not checked` and fails; `removed`
+  follows a second lookup. 48 checks with the real `claude` 2.1.352 and `copilot`
+  1.0.129 in temporary home folders passed.
+- Two things only the real CLIs showed: `claude mcp get` replaces a config that
+  is `[]` or `"x"` with a fresh one, so the file is read before the CLI runs; and
+  `copilot` prints its untrusted-folder warning after the entry.
+- The CLIs' stdout and stderr are read separately, with `FORCE_COLOR=0`. Read
+  as one, a coloured "not found" or a `copilot` warning stopped `agent install`
+  and `remove` from recognising an answer. A warning that names `opsforge` still
+  means `not checked`.
+- A CLI that is missing is `not checked` only when its assistant has an agent
+  file or MCP config; otherwise it is skipped quietly (the owner's decision).
+  74 checks passed with `claude` 2.1.352 and again with 2.1.358, with `copilot`
+  1.0.129.
+- `claude mcp remove --scope project` edits only the home folder's `.mcp.json`,
+  so the command is printed only when the entry shown is that file's; otherwise
+  the file that holds it is named. A broken `opsforge` entry there is skipped by
+  `claude mcp get` and deleted by `remove`, so the key alone does not count. 19
+  checks passed with `claude` 2.1.352 and again with 2.1.358.
+- Open, as drafts and not published: a disabled or altered entry of this binary
+  is described as someone else's; the real-CLI checks are not in the repository.
+- An independent review of `2aa4d0e..d45ce17`: release, with no Medium or higher
+  and three Low. They are draft items on the project board: `--scope project`
+  can name a broken home entry instead of the one shown (L1); a missing CLI is
+  skipped with an entry in `~/.claude/.config.json` or in a project file only
+  (L2); a field `copilot` does not show does not stop `agent remove` (L3, the
+  guide is corrected, the behaviour is unchanged).
+- The errors of `agent install` and `remove` are each on their own line.
+- Expiry messages: six expiry paths were run through the approver with a moved
+  clock and a stand-in signer, and each left the request as the page says. Two
+  messages were missing from the page and are now on it, both read from the
+  code and not triggered: `the request expired`, and the one `opsforge init`
+  prints for a request that lapsed. `internal/docscheck` now fails when an
+  expiry message in the code is not on the page.
+- R3 (`PRODUCTION` is faint in some themes) is a draft item on the project
+  board.
+- N2 and the Homebrew checks moved to 0.0.3.
 
 ## Known limits
 
@@ -653,9 +720,8 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4):** run by the owner, reported 2026-12-27. To mark M4
-   done, record that open, approve with `a` and Touch ID, reject and history
-   worked.
+2. **Console on macOS (M4):** done. The owner's terminal checks passed at
+   `d45ce17`.
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
@@ -675,6 +741,18 @@ Run from the repository folder. Stop at the first failure.
 Release text for 0.0.1 is in `README.md`, `docs/guide.md` and
 `docs/release-notes-0.0.1.md` (now `docs/release-notes/0.0.1.md`). Those were committed before
 publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
+
+## Release preparation, 0.0.2, 2026-12-27
+
+- Version `0.0.2` in `internal/buildinfo` and `scripts/install.sh`. The Docker
+  refusal no longer names a version.
+- Release notes: `docs/release-notes/0.0.2.md`, with the known limits.
+- `README.md` and the install page clone `v0.0.2`, which does not exist until
+  the tag is made: merge and tag together.
+- `verify.sh` passed (host, linux/arm64 and linux/amd64), and `e2e-linux.sh`
+  passed on arm64 and on amd64 under Rosetta, with the version and notes above.
+- **Not done:** merge, tag, release, Homebrew tap. **Not run:** `release.sh` for
+  the macOS archive of `0.0.2`, and anything from a published `0.0.2`.
 
 ## Board and GitHub items (M0, waiting for your approval)
 
@@ -697,7 +775,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Console 0.0.2, with #3 and #5, is pull request #4. Record the rest of the
-terminal checks above. After that the public docs on the website (M7). M4 is
-open until the owner records the result of the console check; the checks above
-cover it.
+Review the pull request from `fix/0.0.2-review`. Then merge, tag `v0.0.2`, build
+with `release.sh` and publish, each when the owner asks. After that the public
+docs on the website (M7).

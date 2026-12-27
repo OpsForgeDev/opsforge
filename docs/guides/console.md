@@ -19,7 +19,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
 ┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
- enter open  n register  H history  t theme  ? help  q quit
+ enter open  n register  H history  ? help  q quit
 ```
 
 - **Header.** Every screen but the review and the unprotected alert starts with `>_▘ OPSFORGE`, the version, the number waiting and the install mode. `>_▘` is the mark of the website: a block with the prompt cut out of it, and a green square beside it.
@@ -29,7 +29,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 - **Alerts.** First the requests whose outcome is unknown, then the failures of the last 24 hours: at most three of the two, then a count. Below them, one line is for requests that expire within 5 minutes. One request is named, with its operation, project and minutes left; on a narrow screen the words shorten, such as `expires: terraform.plan shop-infra` or `4m: PROD terraform.apply website`, and a long project name is cut. Two or more are counted, marked `PRODUCTION` if any of them is on production.
 - **An unknown outcome stays for 7 days.** No later run clears it: one that succeeds does not say what the unknown one did. In one rare case it goes sooner, when the outcome reached the audit log but the request could not be saved with it; see [known limits](../security/known-limits.md). Check the real state yourself. After 7 days it is still in the history, but no longer an alert.
 - **"The audit log is nearly full; assistants cannot propose"** is shown below the alerts and does not take the place of one. See [below](#when-the-audit-log-is-nearly-full).
-- **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does. Alerts that do not fit become one line, such as `! unknown 1, failed 1, expiring 3`. Only a window with a single line for them and the selected row shows the row alone, and below 38 columns the line is cut. When there are no figures and the reason does not fit, the line is `! figures and alerts not available`.
+- **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does. The key hints at the bottom, then a message such as the name of a theme, make way before an alert loses its name: the help still lists the keys, and a message first takes rows from the table. A prompt being typed stays whole. Alerts that do not fit even so become one line, such as `! unknown 1, failed 1, expiring 3`. Only a window with a single line for them and the selected row shows the row alone, and below 38 columns the line is cut. When there are no figures, the screen says `Figures and alerts not available:` and the reason; where the reason does not fit, the line is `! figures and alerts not available`.
 
 If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Requests that were cancelled, rejected or left to expire do not count, nor do those still waiting, so an assistant cannot use up that room with them. Requests that ran are opened only while there is room, the latest first; for the others the audit log stands in. Every request adds to the audit log, so an install used for long enough can reach that limit.
 
@@ -79,7 +79,7 @@ A rejection reason stays on your machine: it is not returned to the assistant.
 ## What has been run
 
 - Linux: open a project, open a request, approve with `a`, in the end-to-end checks.
-- macOS: the owner ran the console check; its result is not recorded.
 - macOS and Linux, on a pseudo-terminal in the tests: the terminal and cursor are restored after quit, Ctrl-C, an error, SIGTERM and SIGHUP, and before the approver starts.
 - macOS, in a real terminal, by the owner: the mark, the themes, the cursor in a prompt, resizing, approval with Touch ID and a cancelled prompt, and the shell after quitting.
-- **Not recorded from a real terminal:** the figures and alerts; rejecting, history and registering from the console.
+- macOS, in a real terminal, by the owner at `d45ce17`: the terminal checks, rejecting, history and registering from the console among them.
+- **Not recorded from a real terminal:** the figures and alerts.

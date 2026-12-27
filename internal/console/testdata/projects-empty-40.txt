@@ -5,4 +5,4 @@
  none yet: press n to register a folder,
  or run `opsforge init` in it
  enter open  n register  H history
- t theme  ? help  q quit
+ ? help  q quit

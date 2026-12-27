@@ -12,4 +12,4 @@
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
 ┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
- enter open  n register  H history  t theme  ? help  q quit
+ enter open  n register  H history  ? help  q quit

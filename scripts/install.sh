@@ -10,7 +10,7 @@ set -eu
 user_path=${PATH:-}
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
-version=0.0.2-dev
+version=0.0.2
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
 from=
@@ -53,7 +53,7 @@ root_only() {
 }
 
 if [ "$uninstall" = 1 ]; then
-	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal failed; continuing"
+	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal is not complete, see above; continuing"
 	if [ "$mode" = protected ]; then
 		sudo rm -f /usr/local/bin/opsforge
 		if [ "$os" = linux ]; then sudo rm -f /usr/local/libexec/opsforge-signer; else sudo rm -f /usr/local/libexec/opsforge-helper; fi

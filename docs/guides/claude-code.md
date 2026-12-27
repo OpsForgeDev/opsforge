@@ -6,7 +6,24 @@ It writes the agent file to `~/.claude/agents/opsforge.md` (under `CLAUDE_CONFIG
 
     claude mcp add --scope user opsforge -- /usr/local/bin/opsforge mcp serve
 
-A file from an earlier version that you did not edit is updated; one you edited is left alone. An `opsforge` MCP entry that is not yours for this binary is not changed, and the message names the command to remove it. The named command removes a user entry; if `claude` says there is none, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge`. `opsforge agent remove` deletes an unchanged agent file and your `opsforge` MCP entry. It removes that entry **even if it points to something else**.
+A file from an earlier version that you did not edit is updated; one you edited is left alone.
+
+## The MCP entry
+
+An entry is OpsForge's only if `claude mcp get opsforge` shows exactly the one above: user scope, `stdio`, that binary, `mcp serve`, and nothing else. Another command, transport, scope or an environment variable makes it another entry: `agent install` does not change it and `agent remove` leaves it. The message gives a command only where it removes that entry and no other:
+
+| Entry shown | Command |
+|---|---|
+| your user entry | `claude mcp remove --scope user opsforge` |
+| local to your home folder, or in its `.mcp.json` | `cd ~ && claude mcp remove --scope local opsforge` (or `project`) |
+| in a `.mcp.json` above your home folder | none: the message names the file |
+| anything else | none: edit it by hand |
+
+`claude` reads `.mcp.json` in your home folder and in every folder above it, and shows the nearest entry it accepts. `claude mcp remove --scope project`, run in your home folder, edits only the file there, so for an entry from a file above, the message names that file. If no file matches what `claude` shows, for example with a `${NAME:-default}` value, the message names every `.mcp.json` that has an `opsforge` entry.
+
+`agent remove` says `removed` only after `claude` no longer shows the entry. It says `not checked` and exits with an error when it could not look: the lookup failed, `.claude.json` cannot be read, or an entry of your home folder hides your user entry. The same when `claude` is not on your `PATH` but its agent file or `.claude.json` is there; with neither, `claude` is skipped. `agent install` adds nothing when the lookup failed or the file cannot be read, and skips an assistant that is not installed.
+
+The entry is read from what `claude` writes to stdout, with `FORCE_COLOR=0`, so warnings on stderr do not change the answer. The match is on the output of `claude` 2.1.352 and 2.1.358. A version that words it differently makes your own entry look like another one: it is left in place. That output does not show every field of an entry, and shows one argument `mcp serve` the same as two.
 
 ## Use it
 
@@ -14,6 +31,7 @@ Start Claude Code in the project folder, ask it to use the `opsforge` agent and 
 
 ## What has been run
 
-- `agent install` and `remove` against `claude` 2.1.352.
+- `agent install` and `remove` against `claude` 2.1.352 and 2.1.358, in temporary home folders: the entry `install` adds; HTTP and environment entries; local and project entries of the home folder; `.mcp.json` entries from folders above it; corrupt, unreadable and wrong-shaped configs; `FORCE_COLOR=1`; no CLI on `PATH`, with and without files left behind. 2.1.358 was run from a separate folder, not as an installed package.
+- With a signed-in account: the owner reports that the signed-in agent checks passed at `d45ce17`.
 - macOS: the agent proposed `main.tf` without writing it (reported by the owner).
 - **Not tested:** an in-place upgrade of the agent file outside tests, and use from a Homebrew install.

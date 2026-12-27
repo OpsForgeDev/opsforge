@@ -60,8 +60,32 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "opsforge:", operation.Escape(err.Error()))
+		report(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+// lines is an error whose line breaks are printed: the agent commands join one
+// error for each assistant.
+type lines struct{ error }
+
+// perLine marks an error as one; nil stays nil.
+func perLine(err error) error {
+	if err == nil {
+		return nil
+	}
+	return lines{err}
+}
+
+// report prints an error, escaped. A line break in any other error is escaped
+// too, so that a value in it cannot start a line of its own.
+func report(w io.Writer, err error) {
+	text := []string{err.Error()}
+	if errors.As(err, new(lines)) {
+		text = strings.Split(text[0], "\n")
+	}
+	for _, line := range text {
+		fmt.Fprintln(w, "opsforge:", operation.Escape(line))
 	}
 }
 
@@ -149,13 +173,13 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return agent.Install(agent.Assistants(a.home, a.self), have, run, os.Stdout)
+		return perLine(agent.Install(agent.Assistants(a.home, a.self), have, run, os.Stdout))
 	case cmd == "agent remove":
 		have, run, err := a.assistants()
 		if err != nil {
 			return err
 		}
-		return agent.Remove(agent.Assistants(a.home, a.self), have, run, os.Stdout)
+		return perLine(agent.Remove(agent.Assistants(a.home, a.self), have, run, os.Stdout))
 	case cmd == "audit verify":
 		events, err := a.in.Audit.Read()
 		if err != nil {
@@ -647,7 +671,11 @@ func (a *app) doctor(out io.Writer) error {
 	have, run := agent.Locate(func(name string) (string, error) { return execution.Find(name, safe, exclude...) }, safe)
 	for _, as := range agent.Assistants(a.home, a.self) {
 		if !have(as.CLI) {
-			line(true, "%s: not installed", as.CLI)
+			if as.Present() {
+				line(false, "%s: not installed; MCP entry not checked", as.CLI)
+			} else {
+				line(true, "%s: not installed", as.CLI)
+			}
 			continue
 		}
 		s, err := as.State()
