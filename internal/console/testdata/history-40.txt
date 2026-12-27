@@ -1,0 +1,14 @@
+╭──────────────────────────────────────╮
+│ OpsForge 0.0.1 [3 waiting]           │
+│ install: protected                   │
+╰──────────────────────────────────────╯
+ history, newest first
+┌───────┬───────────┬──────────────────┐
+│ Time  │ Event     │ Operation        │
+├───────┼───────────┼──────────────────┤
+│ 10:02 │ failed    │ terraform.apply  │
+│ 10:00 │ applied   │ file.change      │
+│ 12-26 │ rejected  │ terraform.valid… │
+│ 12-26 │ approved  │ terraform.plan   │
+└───────┴───────────┴──────────────────┘
+ j/k scroll  h back  ? help  q quit

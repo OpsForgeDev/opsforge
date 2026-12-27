@@ -1,0 +1,6 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ OpsForge 0.0.1 [3 waiting]                                install: protected │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ website > pending requests
+ no request is waiting
+ enter review  r reject  h back  H history  ? help  q quit

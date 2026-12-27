@@ -1,0 +1,16 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ OpsForge 0.0.1 [3 waiting]                                install: protected │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ help
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Key             │ Does                                                       │
+├─────────────────┼────────────────────────────────────────────────────────────┤
+│ arrows, h j k l │ move; l or enter opens, h or esc goes back                 │
+│ a               │ approve, only from the review (Touch ID or sudo)           │
+│ r               │ reject with a reason                                       │
+│ n               │ register a folder (project list)                           │
+│ H               │ history (the audit log)                                    │
+│ ?               │ this help                                                  │
+│ q               │ quit                                                       │
+└─────────────────┴────────────────────────────────────────────────────────────┘
+ j/k scroll  h back  H history  q quit

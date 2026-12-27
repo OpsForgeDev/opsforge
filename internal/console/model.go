@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/sdk"
 )
@@ -50,7 +49,7 @@ type Model struct {
 	near          int      // where the selection is, or was
 	top           int      // first row on screen
 	scroll        int
-	width, height int
+	width         int
 	now           func() time.Time
 	figures       *sdk.Overview // nil: figuresErr says why
 	figuresErr    error
@@ -59,7 +58,8 @@ type Model struct {
 	requestList   []*sdk.Request
 	current       *sdk.Request
 	body          []string // the review
-	log           []string // the history
+	log           []sdk.Event
+	logErr        error
 	message       string
 	input         *input
 	pendingAction Action
@@ -67,7 +67,7 @@ type Model struct {
 
 // NewModel starts on the project list, after the unprotected alert if needed.
 func NewModel(c *sdk.Client, unprotected bool, cwd string) *Model {
-	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, height: 30, now: time.Now}
+	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, now: time.Now}
 	if unprotected {
 		m.screen = alert
 	}
@@ -265,22 +265,18 @@ func (m *Model) enter(s screen) {
 	m.screen = s
 }
 
-// lines is the text of a screen that scrolls.
-func (m *Model) lines() []string {
+func (m *Model) move(d int) {
+	n := -1
 	switch m.screen {
 	case review:
-		return m.body
+		n = len(m.body)
 	case history:
-		return m.log
+		n = len(m.log)
 	case help:
-		return helpText
+		n = max(len(helpRows), len(helpNarrow))
 	}
-	return nil
-}
-
-func (m *Model) move(d int) {
-	if text := m.lines(); m.screen == review || m.screen == history || m.screen == help {
-		m.scroll = max(0, min(m.scroll+d, len(text)-1))
+	if n >= 0 {
+		m.scroll = max(0, min(m.scroll+d, n-1))
 		return
 	}
 	i := m.index()
@@ -420,32 +416,17 @@ func (m *Model) openHistory() {
 	m.scroll = 0
 }
 
+// loadHistory keeps the reader's place: new events are added above it.
 func (m *Model) loadHistory() {
-	events, err := m.c.History()
-	m.fail(err)
-	names := map[string]string{}
-	for _, p := range m.projectList {
-		names[p.ID] = p.Name
+	before := len(m.log)
+	m.log, m.logErr = m.c.History()
+	if m.scroll > 0 {
+		m.scroll += max(0, len(m.log)-before)
 	}
-	m.log = nil
-	for _, ev := range events {
-		m.log = append(m.log, operation.Escape(fmt.Sprintf("%.19s  %-10s %-22s %s %s", ev.Time, ev.Kind, ev.Operation, names[ev.Project], ev.Detail)))
-	}
-}
-
-var helpText = []string{
-	"arrows or h j k l   move; l or enter opens, h or esc goes back",
-	"a                   approve the request on screen (asks for Touch ID or sudo)",
-	"r                   reject with a reason",
-	"n                   register a folder (project list)",
-	"H                   history (the audit log)",
-	"?                   this help",
-	"q                   quit",
 }
 
 // View renders the screen. Every value from records is escaped.
 func (m *Model) View(height int) string {
-	m.height = height
 	var b strings.Builder
 	line := func(s string) { b.WriteString(s + "\n") }
 	e := operation.Escape
@@ -461,28 +442,14 @@ func (m *Model) View(height int) string {
 	case projects:
 		return m.render(m.projectsPage(), height)
 	case requests:
-		line("OpsForge > " + e(m.project.Name) + " > pending requests")
-		line("")
-		if len(m.requestList) == 0 {
-			line("  no request is waiting")
-		}
-		for _, r := range m.requestList {
-			s := e(r.Operation)
-			if r.Operation == catalog.FileChange {
-				s += fmt.Sprintf(" (%d files)", len(r.Changes))
-			}
-			if r.Environment != "" {
-				s += "  " + e(r.Environment)
-				if m.production(r) {
-					s += "  !!! PRODUCTION"
-				}
-			}
-			line(pointer(r.ID == m.selected) + s)
-		}
-	case review, history, help:
-		body := m.lines()
-		title := map[screen]string{review: "review", history: "history, newest first", help: "help"}[m.screen]
-		line("OpsForge > " + title)
+		return m.render(m.requestsPage(), height)
+	case history:
+		return m.render(m.historyPage(), height)
+	case help:
+		return m.render(m.helpPage(), height)
+	case review:
+		body := m.body
+		line("OpsForge > review")
 		line("")
 		room := max(5, height-6)
 		end := min(len(body), m.scroll+room)
@@ -501,11 +468,6 @@ func (m *Model) View(height int) string {
 	if m.message != "" {
 		line(e(m.message))
 	}
-	switch m.screen {
-	case review:
-		line("a approve   r reject   h back   ? help   q quit")
-	default:
-		line("? help   H history   q quit")
-	}
+	line("a approve   r reject   h back   ? help   q quit")
 	return b.String()
 }

@@ -81,7 +81,7 @@ type column struct {
 // page is one screen: a header, a table and a footer. Rows are already plain.
 type page struct {
 	crumb   string
-	figures bool
+	figures bool     // with the figures and the alert strip
 	columns []column // widths for a screen of 80 or 40 columns
 	flex    int      // the column that takes the rest of the width
 	rows    [][]string
@@ -240,10 +240,10 @@ func (m *Model) footer(keys []string) []string {
 // render lays a page out in at most height lines of at most m.width columns.
 // When there is no room, parts go before the rows do.
 func (m *Model) render(p page, height int) string {
-	head, crumb, strip := m.header(), []string{}, m.strip()
-	figures := []string{}
+	head := m.header()
+	var crumb, strip, figures []string
 	if p.figures {
-		figures = m.figureRows()
+		figures, strip = m.figureRows(), m.strip()
 	}
 	if p.crumb != "" {
 		crumb = indent(wrap(p.crumb, m.width-1))
@@ -310,7 +310,13 @@ func (m *Model) table(p page, room int, border bool) []string {
 			m.top = p.keep - room + 1
 		}
 	}
+	if p.keep < 0 {
+		m.top = m.scroll // clamped below, so that the last row ends the page
+	}
 	m.top = max(0, min(m.top, len(p.rows)-room))
+	if p.keep < 0 {
+		m.scroll = m.top
+	}
 
 	cols, flex, cells := p.columns, p.flex, p.rows[m.top:m.top+room]
 	rest := func() int {
@@ -432,6 +438,92 @@ func (m *Model) projectsPage() page {
 	}
 	for _, r := range m.requestList {
 		add(r.ID, plain(r.ProjectName), false, "1", r)
+	}
+	return p
+}
+
+func (m *Model) requestsPage() page {
+	p := page{keep: m.near, crumb: plain(m.project.Name) + " > pending requests", empty: "no request is waiting",
+		keys: []string{"enter review", "r reject", "h back", "H history", "? help", "q quit"}}
+	if m.isWide() {
+		p.columns = []column{{"Operation", 31, false}, {"Environment", 14, false}, {"Files", 5, true}, {"Expires", 17, false}}
+	} else {
+		p.columns = []column{{"Operation", 22, false}, {"Environment", 11, false}}
+	}
+	for _, r := range m.requestList {
+		op := plain(r.Operation)
+		if r.Environment != "" && m.production(r) {
+			op = m.mark() + op
+		}
+		files := ""
+		if r.Operation == catalog.FileChange {
+			files = strconv.Itoa(len(r.Changes))
+		}
+		row := []string{pointer(r.ID == m.selected) + op, plain(r.Environment), files, m.expiry(time.Unix(r.Expires, 0))}
+		p.rows = append(p.rows, row[:len(p.columns)])
+	}
+	return p
+}
+
+func (m *Model) historyPage() page {
+	p := page{keep: -1, crumb: "history, newest first", empty: "nothing recorded yet",
+		keys: []string{"j/k scroll", "h back", "? help", "q quit"}}
+	if m.logErr != nil {
+		p.empty = "The audit log could not be read: " + plain(m.logErr.Error())
+	}
+	if m.isWide() {
+		p.columns, p.flex = []column{{"Time", 11, false}, {"Event", 9, false}, {"Operation", 18, false}, {"Project", 10, false}, {"Detail", 16, false}}, 4
+	} else {
+		p.columns, p.flex = []column{{"Time", 5, false}, {"Event", 9, false}, {"Operation", 16, false}}, 2
+	}
+	names := map[string]string{}
+	for _, pr := range m.projectList {
+		names[pr.ID] = pr.Name
+	}
+	now := m.now()
+	for _, e := range m.log {
+		at := plain(e.Time)
+		if t, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
+			t = t.In(now.Location())
+			at = t.Format("01-02 15:04")
+			if !m.isWide() {
+				at, _, _ = strings.Cut(m.when(t), " ")
+			}
+		}
+		row := []string{at, plain(e.Kind), plain(e.Operation), plain(names[e.Project]), plain(e.Detail)}
+		p.rows = append(p.rows, row[:len(p.columns)])
+	}
+	return p
+}
+
+var helpRows = [][]string{
+	{"arrows, h j k l", "move; l or enter opens, h or esc goes back"},
+	{"a", "approve, only from the review (Touch ID or sudo)"},
+	{"r", "reject with a reason"},
+	{"n", "register a folder (project list)"},
+	{"H", "history (the audit log)"},
+	{"?", "this help"},
+	{"q", "quit"},
+}
+
+// The arrows need no row of their own in a narrow terminal.
+var helpNarrow = [][]string{
+	{"h j k l", "move, or use the arrows"},
+	{"enter l", "open"},
+	{"esc h", "back"},
+	{"a", "approve, only from review"},
+	{"r", "reject with a reason"},
+	{"n", "register a folder"},
+	{"H", "history (the audit log)"},
+	{"?", "this help"},
+	{"q", "quit"},
+}
+
+func (m *Model) helpPage() page {
+	p := page{keep: -1, crumb: "help", flex: 1, rows: helpRows, keys: []string{"j/k scroll", "h back", "H history", "q quit"},
+		columns: []column{{"Key", 15, false}, {"Does", 58, false}}}
+	if !m.isWide() {
+		p.rows, p.columns = helpNarrow, []column{{"Key", 7, false}, {"Does", 26, false}}
 	}
 	return p
 }

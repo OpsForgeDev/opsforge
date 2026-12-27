@@ -49,14 +49,14 @@ func TestBackFromReviewAfterHelpOrHistory(t *testing.T) {
 func TestHelpOpensAtTheTop(t *testing.T) {
 	m := openReview(t)
 	keys(m, "j", "j", "j", "?")
-	if v := m.View(30); !strings.Contains(v, helpText[0]) {
+	if v := m.View(30); !strings.Contains(v, "move; l or enter opens") {
 		t.Fatalf("help opened scrolled:\n%s", v)
 	}
 	// Help scrolls by its own length, not by that of the screen before it.
 	for range 100 {
 		keys(m, "j")
 	}
-	if v := m.View(30); !strings.Contains(v, helpText[len(helpText)-1]) {
+	if v := m.View(30); !strings.Contains(v, "│ quit") {
 		t.Fatalf("help scrolled past its end:\n%s", v)
 	}
 }
