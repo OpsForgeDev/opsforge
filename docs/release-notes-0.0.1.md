@@ -16,11 +16,13 @@ until you approve it in your own terminal.
   an unprotected install has never been run end to end.
 - **The binaries are not notarized.** macOS is expected to block an archive
   downloaded with a browser.
-- **`brew install` is untested.** A Homebrew install is unprotected mode.
+- **A Homebrew install is unprotected mode.** `brew install` and `brew test`
+  passed on an Apple silicon Mac. **Adding the agent and approving with Touch ID
+  from a Homebrew install are untested.**
 - No Terraform provider and no cloud account has been tested.
 - A review that takes longer than five minutes to read is refused at approval.
-- Downloading the release with `scripts/install.sh` had not been run when these
-  notes were written. `SHA256SUMS` is unsigned and comes from the same place as
+- The published files have been downloaded and match the tested ones;
+  `scripts/install.sh` downloading them itself has not been run. `SHA256SUMS` is unsigned and comes from the same place as
   the archives.
 
 The [threat model](https://github.com/OpsForgeDev/opsforge/blob/v0.0.1/docs/threat-model.md)

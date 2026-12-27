@@ -1,13 +1,37 @@
 # Build state
 
-Updated 2026-12-27. `origin` is the private repository `OpsForgeDev/opsforge`,
-with history rewritten by the owner to fix the commit author. The local tracking
-ref shows `origin/main` at `35ee79f`. Later commits are **local only**: they are
-pushed only when the owner asks.
+Updated 2026-12-27. **0.0.1 is released**; see "Release 0.0.1". `origin` is the
+public repository `OpsForgeDev/opsforge`. The repository used before the release
+is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
+the owner asks.
 
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
+
+## Release 0.0.1, 2026-12-27
+
+- Tag `v0.0.1` at commit `ae3effe`. The release is immutable:
+  <https://github.com/OpsForgeDev/opsforge/releases/tag/v0.0.1>
+- Checksums:
+
+      d837292c85584e9bc72486c928fb91375934e69a0c780d3580bb2b90b0575ea7  opsforge_0.0.1_darwin_arm64.tar.gz
+      4d79c5a8d0d971ba7bcde6359efed7194249efbf261ec3f27c4e52e91543809e  opsforge_0.0.1_linux_amd64.tar.gz
+      b6dfaf4b4aaadf3f84378e63c6cc802e2cc6d84c888823f9c58dbc55a4335a59  opsforge_0.0.1_linux_arm64.tar.gz
+
+- Before publishing, on `ae3effe`: `verify.sh` and `release.sh` passed, and the
+  end-to-end checks ran on the `dist/` archives, 19 of 19 on Linux arm64 and
+  amd64 (emulated). The owner reported that Touch ID approval worked with that
+  build on macOS.
+- After publishing: all four files were downloaded and were identical to
+  `dist/`; `gh release verify v0.0.1` verified them.
+- Homebrew tap `OpsForgeDev/homebrew-tap`: `brew install` and `brew test` passed
+  on this Mac (the test runs `opsforge version` only), then `brew uninstall`.
+  The protected install was still protected afterwards.
+- **Not tested:** `agent install` and a Touch ID approval from a Homebrew
+  install; `scripts/install.sh` downloading from the release.
+- The first attempt to create the draft release, seconds after the repository
+  became public, returned HTTP 404. A retry succeeded. The cause is not known.
 
 ## Summary
 
@@ -20,7 +44,7 @@ run by the owner.
 | M4 Console | Waiting | Passed on Linux; the owner ran the macOS check, result not recorded |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | Waiting | Nothing published; Docker only in unprotected mode, never run end to end there |
+| M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -140,7 +164,8 @@ Exit test: after a clean install both assistants list the agent.
   being given its name. Approved and applied; audit verify ok at 91 events.
 - **Not checked:** the in-place agent upgrade, and Copilot started outside any
   project.
-- **Not tested:** `--user` mode, download from a release, the Homebrew formula,
+- **Not tested:** `--user` mode, `install.sh` downloading from the release,
+  `agent install` and Touch ID from a Homebrew install,
   uninstall on macOS.
 
 ### M6 Terraform
@@ -171,7 +196,7 @@ to `docs/` appears on opsforgedev.com after one site build.
   registry with login, approval of a Docker operation with a real signer, any
   Docker operation on an unprotected install.
 - Written: `README.md`, `docs/guide.md`, `docs/reference.md`.
-- Not done: publication (needs you).
+- Published 2026-12-27 (see "Release 0.0.1"). The website docs are not started.
 
 Command:
 
@@ -295,7 +320,8 @@ Each fix below has a test that failed first. The report is not committed.
   a text check warns when the configuration chooses its own target, and the
   threat model says what it misses.
 - Homebrew: `agent install` gives the assistants the `opt` path, not the
-  versioned `Cellar` one. Tested with a made-up folder layout, not with `brew`.
+  versioned `Cellar` one. Tested with a made-up folder layout; `agent install`
+  from a `brew` install has not been run.
 - L1, fixed: no step runs in `.git`. A module sourced from `.git` is still not
   bound (threat model).
 - L4, fixed: more behaviour-changing files are flagged; `*.tfstate` is refused.
@@ -411,34 +437,27 @@ Run from the repository folder. Stop at the first failure.
    install` and `opsforge doctor`: it says Docker is not used. Ask the agent for
    a Docker build: it says why it cannot.
 
-5. **Before anything is published.** Decide what happens to the history and to
-   this file (see "Release preparation"). The root plan and agent source files
-   are not committed; the embedded copies of the agent files are.
-
 ## Release preparation, 2026-12-27
 
 - Release archives now carry `THIRD_PARTY_NOTICES`: the binaries hold Go and
   `golang.org/x` code (BSD-3-Clause). `scripts/scan.sh` checks it.
 - `gitleaks` 8.30.1 found no secret in the history or the tracked files.
-- Nothing has been pushed or published. Publication waits for the owner.
+- Published the same day, as recorded under "Release 0.0.1".
 
 Release text for 0.0.1 is in `README.md`, `docs/guide.md` and
-`docs/release-notes-0.0.1.md`. The plan is a new public `OpsForgeDev/opsforge`
-repository, with the current private one kept under another name.
+`docs/release-notes-0.0.1.md`. Those were committed before
+publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
 
 ## Board and GitHub items (M0, waiting for your approval)
 
-None of these has been done by me.
+Items 1 and 2 have not been done.
 
 1. Create a board with columns To do, In progress, Waiting for owner, Done.
 2. Create one issue for each step M0 to M7, with its exit test, and one for the
    emulator segfaults. The rules want an issue before each change; the work so
    far has none.
-3. At M7: make the repository public, enable immutable releases, protect `main`,
-   publish 0.0.1 with the archives and `SHA256SUMS`, then the Homebrew tap.
-
-Branch protection is not listed for now: the organization is on the free plan and
-GitHub refuses it for a private repository.
+3. Protect `main` (waiting for the owner's yes). The rest of this item is done:
+   public repository, immutable releases, 0.0.1, Homebrew tap.
 
 ## Commands
 
@@ -449,4 +468,5 @@ GitHub refuses it for a private repository.
 
 ## Next step
 
-The owner checks above. Then push when asked, and publication.
+Branch protection for `main`, then the public docs on the website (M7). M4 is
+open until the owner records the result of the console check.

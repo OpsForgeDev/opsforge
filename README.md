@@ -45,7 +45,9 @@ macOS on Apple silicon, or Linux on arm64 or amd64:
 
 - **"Not production" is not enforced on where Terraform connects.**
 - A program running as you can swap a saved plan before `apply`.
-- The binaries are not notarized, and `brew install` is untested.
+- The binaries are not notarized.
+- A Homebrew install is unprotected mode. Adding the agent and approving with
+  Touch ID from a Homebrew install are untested.
 
 In 0.0.1 Docker works only in unprotected mode, and is untested there. `docker` runs plugins and
 credential helpers that any program running as you can change, so the protected

@@ -15,7 +15,8 @@ You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
 The script downloads the archive and `SHA256SUMS` from the 0.0.1 release and
 checks one against the other. That catches a damaged download, not a replaced
-release. **This download had not been run when 0.0.1 was published.**
+release. The published files have been downloaded and match the ones that were
+tested. **The script's own download from the release has not been run.**
 
 To build from source instead, with Go 1.27 and on macOS the Xcode command line
 tools:
@@ -27,7 +28,10 @@ The binaries are not notarized. macOS is expected to block an archive downloaded
 with a browser; use the script.
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
-mode**, where a program running as you can replace OpsForge. It is **untested**.
+mode**, where a program running as you can replace OpsForge. `brew install` and
+`brew test` passed on an Apple silicon Mac; the test only prints the version.
+**Adding the agent and approving with Touch ID from a Homebrew install are
+untested.**
 
 This is the **protected** install: root-owned files in `/usr/local`.
 
@@ -139,7 +143,9 @@ Do not rely on these yet:
 - Terraform with any provider, and any cloud account;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
-- the `--user` (unprotected) install, `brew install`, downloading the release;
+- the `--user` (unprotected) install;
+- `opsforge agent install` and a Touch ID approval from a Homebrew install;
+- `scripts/install.sh` downloading from the release;
 - `opsforge project target`, `approver list` and `approver remove` as commands;
 - rejecting, history and registering from the console on a real terminal;
 - uninstalling on macOS.
