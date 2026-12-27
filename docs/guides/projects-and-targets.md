@@ -1,0 +1,31 @@
+# Projects and targets
+
+## Register a project
+
+In the project folder:
+
+    opsforge init
+
+It asks for a name. Registering needs an approval; if you reject it or leave it
+pending, `init` prints the request ID and ends with an error.
+
+It then asks for environments until you press enter. In a folder that is already
+registered, `init` goes straight to this step and lists the ones that are set. To
+change one of those, type its name and then `edit`.
+
+For each environment say whether it is production. Only a typed `no` marks a new
+or unconfirmed one as not production. When you edit a confirmed one, its current
+value is shown and enter keeps it. If nothing differs, no request is made.
+Each answer is checked as you type it; see the
+[formats](../reference/target-variables.md).
+
+Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `DOCKER_HOST`
+and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
+not. A protected install does not ask for
+`DOCKER_HOST` or `REGISTRY`, which only Docker uses.
+
+`opsforge init` warns when the folder holds files that can replace your agent file or MCP entry.
+
+To change one environment directly: `opsforge project target <project> <environment>`. **That command has not been tested by itself.**
+
+**"Not production" is not enforced on where Terraform connects.** See [known limits](../security/known-limits.md).

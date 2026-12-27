@@ -184,8 +184,8 @@ to `docs/` appears on opsforgedev.com after one site build.
 
 - **Public docs on the website, not started.** `docs/` in this repository is the
   only source; there is no GitHub wiki. The website work is done in
-  `opsforge-website`, not here. `docs/guide.md` and `docs/reference.md` hold no
-  raw HTML and no internal plans or pricing.
+  `opsforge-website`, not here. The pages listed in `docs/index.json` hold no raw
+  HTML and no internal plans or pricing.
 
 - Built: compose config, build, run and push operations; release script; licence
   and secret scan.
@@ -200,7 +200,9 @@ to `docs/` appears on opsforgedev.com after one site build.
 - **Not tested:** the classic (non-containerd) image store, a remote daemon, a
   registry with login, approval of a Docker operation with a real signer, any
   Docker operation on an unprotected install.
-- Written: `README.md`, `docs/guide.md`, `docs/reference.md`.
+- Written: `README.md` and one page per topic under `docs/`, ordered by
+  `docs/index.json`. `internal/docscheck` checks every relative link, anchor
+  and index entry. How the website reads the index is not yet tried.
 - Published 2026-12-27 (see "Release 0.0.1"). The website docs are not started.
 
 Command:
