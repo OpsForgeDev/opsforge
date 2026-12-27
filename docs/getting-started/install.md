@@ -47,7 +47,7 @@ with a browser; use the script.
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
 mode**, where a program running as you can replace OpsForge. `brew install` and
-`brew test` passed for 0.0.1 on an Apple silicon Mac; the test only prints the
+`brew test` passed for 0.0.2 on an Apple silicon Mac; the test only prints the
 version.
 **Adding the agent and approving with Touch ID from a Homebrew install are
 untested.**
