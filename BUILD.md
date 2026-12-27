@@ -45,7 +45,7 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | Waiting | Passed on Linux; on macOS, rejecting and history are not confirmed for this console |
+| M4 Console | Waiting | Passed on Linux; on macOS, approving with `a` from this console is not confirmed |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
@@ -76,19 +76,24 @@ Docker stays experimental.
 
 ## Release check of the installed 0.0.2, 2026-12-28
 
-Run on a real terminal by the owner. Each is in the audit log, which the agent
-that writes this file read.
+Run on a real terminal by the owner, on the `0.0.2` built from `25bd7b1`. The
+agent that writes this file read the audit log.
 
 - A project registration, approved.
-- A target, approved.
-- `opsforge audit verify`: ok, from 103 events before these to 111.
+- A target, approved. `opsforge audit verify`: ok, from 103 events before these
+  two to 111.
+- A second registration, approved; then a target request rejected with a reason.
+  `audit verify`: ok, 118 events. The rejection is in the log.
+- The console's history showed the rejection with its reason. Reported by the
+  owner; reading the history writes no event.
 
-**Not run:** rejecting with a reason, and history. No rejection event followed.
+Whether the approvals were made from the console or from a command is not
+recorded.
 
 The agent, not the owner, compared the installed `opsforge` and
-`opsforge-helper` with the draft release's macOS archive: identical. From its
-shell `opsforge version` said `0.0.2`, and `doctor` said protected with both MCP
-entries.
+`opsforge-helper` with the first draft release's macOS archive: identical. From
+its shell `opsforge version` said `0.0.2`, and `doctor` said protected with both
+MCP entries.
 
 ## Earlier reports the audit log does not support
 
@@ -736,8 +741,9 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4):** to mark M4 done, record that open, approve with
-   `a` and Touch ID, reject and history worked.
+2. **Console on macOS (M4):** rejecting and history are recorded under "Release
+   check of the installed 0.0.2". Left: approve with `a` and Touch ID from the
+   console.
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
@@ -767,9 +773,10 @@ publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
   the tag is made: merge and tag together.
 - `verify.sh` passed (host, linux/arm64 and linux/amd64), and `e2e-linux.sh`
   passed on arm64 and on amd64 under Rosetta, with the version and notes above.
-- Merged as `25bd7b1` (#7). `verify.sh` and `e2e-linux.sh` passed on it. A
-  draft release holds the archives built from it; downloaded, they were
-  identical to the local ones.
+- Merged as `25bd7b1` (#7). `verify.sh` and `e2e-linux.sh` passed on it, and a
+  first draft release was built from it. Its pages stated checks the audit log
+  does not support, so it is replaced by a build of the commit that holds this
+  correction.
 - **Not done:** publishing, tag, Homebrew tap. **Not run:** `release.sh` for
   the macOS archive of `0.0.2`, and anything from a published `0.0.2`.
 
@@ -794,6 +801,7 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Reject one request on a real terminal and see it in the history. Then publish
-`v0.0.2`, verify it, update the Homebrew formula, and run the README's install.
-After that the public docs on the website (M7).
+Replace the draft release with a build of this commit. The owner installs it.
+Then, when the owner says so: publish `v0.0.2`, verify it, update the Homebrew
+formula, and run the README's install. After that the public docs on the website
+(M7).
