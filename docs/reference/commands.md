@@ -15,4 +15,4 @@
 | `opsforge version` | The version |
 | `opsforge help` | The command list |
 
-`opsforge` refuses to run as root. What has not been tested is listed in [known limits](../security/known-limits.md#not-yet-tested). Console keys are in [console](../guides/console.md).
+Except for `version` and `help`, `opsforge` refuses to run as root. What has not been tested is listed in [known limits](../security/known-limits.md#not-yet-tested). Console keys are in [console](../guides/console.md).

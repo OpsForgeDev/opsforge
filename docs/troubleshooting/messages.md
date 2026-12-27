@@ -2,33 +2,40 @@
 
 OpsForge fails closed: when it cannot be sure, nothing runs. `opsforge doctor` shows what would stop or weaken an approval.
 
+Messages marked † were read from the code and not triggered. The others were
+triggered, most on Linux arm64 in a container; the two about the agent file and
+MCP entry on macOS in a temporary home folder.
+
 ## Approving
 
 | Message | What to do |
 |---|---|
 | `no approver is enrolled` | `opsforge approver create`, then `opsforge approver enroll <id>` (no id on Linux) |
+| `approvers file has an unknown format` | Move `/etc/opsforge/approvers` aside, then enroll again |
 | `this needs a person at a terminal` | Run it yourself, in your own terminal |
-| `sudo does not ask for a password (NOPASSWD)` | Approval needs `sudo` to ask for a password |
-| `Not approved: approval is offered after the last row` | Press enter through every page, then answer |
-| `the request expired` | A request waits 15 minutes. Propose again |
-| `the approval expired; nothing was run` | An approval lasts 5 minutes, counted from before the review is shown. Approve again, or propose again if the request is closed |
+| `sudo does not ask for a password (NOPASSWD)` | Remove the `NOPASSWD` rule for your user: approval needs `sudo` to ask |
+| `Not approved: approval is offered after the last row` | Run `opsforge approve <id>` again, press only enter at each page, then answer |
+| `the request is expired`, or `(status is expired)` if it expired during the review | A request waits 15 minutes. Propose again |
+| `operation has expired`, then `the signer did not sign` (Linux) | An approval lasts 5 minutes, counted from before the review is shown. The request stays pending: approve again |
+| `approval has expired` (macOS) †, `the approval expired; nothing was run` † | The same limit. Approve again, or propose again if the request is closed |
 | `another operation is running for this project` | Approve again when it ends |
 
 ## Running
 
 | Message | What to do |
 |---|---|
-| `something changed since the review` | A file, target or binary changed. Propose again |
-| `project files changed since the plan` | Plan again |
+| `... changed since the proposal` | A file of a change set was edited after it was proposed. Propose again |
+| `something changed since the review` | A file, target or binary changed during the review. Propose again |
+| `project files changed since the plan` | Plan, show the plan and apply again |
+| `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `Docker works only in unprotected mode` | Expected in 0.0.1 on a protected install. Do not work around it |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
-| `the current buildx builder is not the daemon's own` | `docker buildx use default` |
-| `audit chain broken` | Nothing runs until you deal with the log. OpsForge does not repair it |
-| status `unknown` | The process died mid-run. Check the real state yourself; it is never run again |
-| `the target changed since the plan`, `the terraform binary changed since the plan` | Plan again |
-| `a folder left out of the approval may not hold Terraform configuration` | Move the `.tf` or `.tf.json` file out of `.git` or `.terraform/providers`. A branch named like `x.tf` does this too |
-| `links and special files are refused` | A project tree bound to Terraform or a build context may not contain them |
+| `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
+| `audit chain broken` | Nothing runs while the log is broken, and OpsForge does not repair it. Keep a copy as evidence and move `audit.log` out of the [state folder](../reference/files-and-limits.md). A new log starts, and earlier plans and builds no longer count: plan or build again |
+| `the request is unknown` | The process died mid-run. The assistant sees `closed`. Check the real state yourself; it is never run again |
+| `a folder left out of the approval may not hold Terraform configuration` | Move or rename the `.tf` or `.tf.json` file named. It is in `.git`, in `.terraform/providers` or in the `.git` of a downloaded module. A branch named like `x.tf` does this too |
+| `links and special files are refused` | Replace the link named with a real file or folder. A project tree bound to Terraform or a build context may not contain links |
 
 ## Proposing and setup
 
@@ -36,5 +43,6 @@ OpsForge fails closed: when it cannot be sure, nothing runs. `opsforge doctor` s
 |---|---|
 | `nothing to change: every file already has this content` | There is nothing to approve |
 | `too many requests are waiting` | At most 16 wait. Approve or reject some, or let them expire |
-| `... was changed and is not overwritten` | You edited the agent file; it is left as it is |
-| `an MCP server named opsforge is not the user entry for this binary` | The message names the command that removes it; then run `opsforge agent install` |
+| `this operation has no target; do not name an environment` | Propose it again without an environment |
+| `... was changed and is not overwritten` | You edited the agent file; it is left as it is. To get the shipped one, move yours away and run `opsforge agent install` |
+| `an MCP server named opsforge is not the user entry for this binary` | Run the removal command in the message, then `opsforge agent install`. If `claude` finds no user entry, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge` |

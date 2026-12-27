@@ -6,7 +6,7 @@ It writes the agent file to `~/.copilot/agents/opsforge.agent.md` (under `COPILO
 
     copilot mcp add opsforge -- /usr/local/bin/opsforge mcp serve
 
-A file from an earlier version that you did not edit is updated; one you edited is left alone. An `opsforge` MCP entry that is not yours for this binary is not changed, and the message names the command to remove it. `opsforge agent remove` deletes an unchanged agent file and the MCP entry.
+A file from an earlier version that you did not edit is updated; one you edited is left alone. An `opsforge` MCP entry that is not yours for this binary is not changed, and the message names the command to remove it. `opsforge agent remove` deletes an unchanged agent file and your `opsforge` MCP entry. It removes that entry **even if it points to something else**.
 
 ## Use it
 

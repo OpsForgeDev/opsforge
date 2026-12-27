@@ -9,7 +9,8 @@ In the project folder:
 It asks for a name. Registering needs an approval; if you reject it or leave it
 pending, `init` prints the request ID and ends with an error.
 
-It then asks for environments until you press enter. In a folder that is already
+It then asks for environments until you press enter; each one you add or change
+is a request you approve. In a folder that is already
 registered, `init` goes straight to this step and lists the ones that are set. To
 change one of those, type its name and then `edit`.
 
@@ -26,6 +27,6 @@ not. A protected install does not ask for
 
 `opsforge init` warns when the folder holds files that can replace your agent file or MCP entry.
 
-To change one environment directly: `opsforge project target <project> <environment>`. **That command has not been tested by itself.**
+To change one environment directly: `opsforge project target <project> <environment>`. It has been run on Linux in a container, not on macOS.
 
 **"Not production" is not enforced on where Terraform connects.** See [known limits](../security/known-limits.md).

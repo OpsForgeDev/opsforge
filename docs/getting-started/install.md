@@ -34,6 +34,12 @@ tools:
     sh scripts/release.sh
     sh scripts/install.sh --from dist
 
+That is the macOS form. On Linux name your platform, or `release.sh` stops with
+`the macOS helper needs a Mac`:
+
+    PLATFORMS=linux/arm64 sh scripts/release.sh   # or linux/amd64
+    sh scripts/install.sh --from dist
+
 The binaries are not notarized. macOS is expected to block an archive downloaded
 with a browser; use the script.
 

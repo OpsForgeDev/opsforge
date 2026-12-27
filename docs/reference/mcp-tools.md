@@ -6,7 +6,7 @@
 |---|---|---|
 | `project_list` | none | Projects, their environments and whether each is production |
 | `project_inspect` | `project` | `ok`, `root_missing` or `no_environment` |
-| `operation_catalog` | none | Operations, classes, parameters and target kind |
+| `operation_catalog` | none | Operations, classes, parameters and target kind. A protected install lists no `docker.*` |
 | `change_validate` | `files` | Checks format and limits only; reads no project |
 | `change_propose` | `project`, `files` | Saves a change set for review |
 | `operation_propose` | `project`, `operation`; optional `environment`, `params`, `flags` | Saves one operation for review. No operation accepts a flag |
@@ -22,6 +22,7 @@ folder. The assistant asks if none or several are marked.
 applied step the stored references (identifiers only). Command output and
 rejection reasons are never returned. At most 16 requests wait at once.
 
-`closed` covers rejected, cancelled and failed requests. Errors carry one of `invalid_request`, `policy_denied`, `not_found`, `limit` or `internal`.
+`closed` covers rejected, cancelled, failed and `unknown` requests, so part of a
+`closed` request may have happened. Tool errors carry one of `invalid_request`, `policy_denied`, `not_found`, `limit` or `internal`.
 
 Run so far: a scripted client in the Linux end-to-end checks, Claude Code and Copilot CLI.

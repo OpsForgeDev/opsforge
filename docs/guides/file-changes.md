@@ -16,10 +16,11 @@ The assistant proposes whole new files with `change_propose`. Nothing is written
   `GEMINI.md`, `.codex`, `.cursor`, `.cursorrules`, `.windsurf`,
   `.windsurfrules`, `.clinerules`, `.mcp.json`. Editors and shells: `.vscode`,
   `.idea`, `.zed`, `*.code-workspace`, `.devcontainer`, `.envrc`, `mise.toml`,
-  `flake.nix`. Build and CI: `.github`, `.gitlab`, `.gitlab-ci.yml`,
+  `.mise.toml`, `flake.nix`. Build and CI: `.github`, `.gitlab`, `.gitlab-ci.yml`,
   `.circleci`, `.travis.yml`, `azure-pipelines.yml`, `bitbucket-pipelines.yml`,
-  `Jenkinsfile`, `Makefile`, `*.mk`, `justfile`, `Taskfile.yml`, `package.json`,
+  `Jenkinsfile`, `Makefile`, `GNUmakefile`, `*.mk`, `justfile`, `Taskfile.yml`,
+  `Taskfile.yaml`, `package.json`,
   `.husky`, `.pre-commit-config.yaml`. Git: `.gitmodules`, `.gitattributes`.
-  Other files can do this too.
+  Letter case is ignored. Other files can do this too.
 
 **Padding can bury a change from a person who does not read.** Read the line counts in the summary; see [known limits](../security/known-limits.md).

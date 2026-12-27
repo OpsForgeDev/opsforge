@@ -93,10 +93,6 @@
         {
           "title": "Files and limits",
           "path": "reference/files-and-limits.md"
-        },
-        {
-          "title": "Release notes 0.0.1",
-          "path": "release-notes-0.0.1.md"
         }
       ]
     },
@@ -121,6 +117,16 @@
         {
           "title": "When it refuses",
           "path": "troubleshooting/messages.md"
+        }
+      ]
+    },
+    {
+      "id": "release-notes",
+      "title": "Release notes",
+      "pages": [
+        {
+          "title": "Release notes 0.0.1",
+          "path": "release-notes/0.0.1.md"
         }
       ]
     }

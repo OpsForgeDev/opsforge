@@ -1,7 +1,22 @@
 # Uninstall
 
+For the protected install, in the cloned repository:
+
     sh scripts/install.sh --uninstall
 
-Keys, approvers and history are left in place.
+For an install made with `--user`, add `--user`. Without it the script removes
+the protected files only (on Linux that includes the signer your copy needs) and
+leaves your copy in `~/.local`:
 
-**Uninstalling on macOS has not been tested.**
+    sh scripts/install.sh --user --uninstall
+
+For Homebrew, remove the agent first, then the formula:
+
+    opsforge agent remove
+    brew uninstall opsforge
+
+Keys, approvers and history are left in place. `opsforge agent remove`, which the
+script runs too, also removes an `opsforge` MCP entry that points elsewhere.
+
+**Uninstalling the protected install on macOS has not been tested**, and neither
+has removing the agent from a Homebrew install.

@@ -4,10 +4,10 @@
 
 | Path | Holds |
 |---|---|
-| `~/Library/Application Support/opsforge` (macOS), `~/.local/state/opsforge` (Linux) | Projects, requests, artifacts, audit log |
+| `~/Library/Application Support/opsforge` (macOS), `~/.local/state/opsforge` (Linux; `$XDG_STATE_HOME/opsforge` if that is set to an absolute path) | Projects, requests, artifacts, audit log; on macOS also the wrapped Secure Enclave key |
 | `/etc/opsforge/approvers` | Enrolled public keys |
 | `/etc/opsforge/keys` (Linux) | Signer keys, root only |
-| `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS) |
+| `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS). A `--user` install on macOS has the helper in `~/.local/libexec` |
 
 Saved requests hold proposed file contents, and saved plans can hold secrets.
 The state directory is readable only by you.

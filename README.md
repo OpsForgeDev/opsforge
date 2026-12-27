@@ -6,7 +6,7 @@ and file changes. Nothing runs until you approve it in your own terminal.
 The engine holds no AI. You use your own assistant (Claude Code or Copilot CLI).
 
 **Status: 0.0.1, a public beta.** Read the
-[release notes](docs/release-notes-0.0.1.md) before you use it. `BUILD.md` says
+[release notes](docs/release-notes/0.0.1.md) before you use it. `BUILD.md` says
 what has been tested and what has not.
 
 ```

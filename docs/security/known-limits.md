@@ -107,10 +107,11 @@ Do not rely on these yet:
 - Terraform with any provider, and any cloud account;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
-- the `--user` (unprotected) install;
+- a Touch ID approval from a `--user` (unprotected) install, and any Docker
+  operation on one;
 - `opsforge agent install` and a Touch ID approval from a Homebrew install;
 - `scripts/install.sh` downloading from the release on Linux;
 - a Touch ID approval from the macOS install made from the release;
-- `opsforge project target`, `approver list` and `approver remove` as commands;
+- `opsforge project target` on macOS, and `approver remove`;
 - rejecting, history and registering from the console on a real terminal;
 - uninstalling on macOS.

@@ -351,6 +351,21 @@ A review of `ab3e959..aca9487`: no Critical or High; one Medium, which is M1.
   named next to the question), L2, L3.
 - The review's checks for M1, N2 and N3 are not met.
 
+## Docs checked against the code, 2026-12-27
+
+The commands, messages and MCP tools on the pages under `docs/` were run or read
+against the code of `v0.0.1`. New since the last record:
+
+- Linux arm64 container: `--user` install and `--user --uninstall`;
+  `opsforge project target`; the refusals on the troubleshooting page. The buildx
+  refusal used a stand-in `docker`.
+- macOS, temporary home folder: `--user` install and uninstall from a local
+  build; `agent install` and `remove` with the real `claude` and `copilot`.
+- `release.sh` on Linux needs `PLATFORMS`; the guide says so now.
+- Seen, not changed: `agent install` prints two joined errors with a literal
+  `\n` between them; `agent remove` removes an `opsforge` MCP entry that points
+  elsewhere.
+
 ## Known limits
 
 **Docker works only in unprotected mode.** `docker` runs plugins and credential
@@ -452,7 +467,7 @@ Run from the repository folder. Stop at the first failure.
 - Published the same day, as recorded under "Release 0.0.1".
 
 Release text for 0.0.1 is in `README.md`, `docs/guide.md` and
-`docs/release-notes-0.0.1.md`. Those were committed before
+`docs/release-notes-0.0.1.md` (now `docs/release-notes/0.0.1.md`). Those were committed before
 publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
 
 ## Board and GitHub items (M0, waiting for your approval)
