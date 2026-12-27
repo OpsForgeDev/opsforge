@@ -282,7 +282,8 @@ No new injection or approval bypass found in the other changes.
 
 ## Fixes from the independent review, 2026-12-27
 
-A second session reviewed `ac60ce2`: no Critical, one High, one Medium, six Low.
+A second session reviewed `ab3e959` (not the later `ac60ce2`, which changed no
+Go code): no Critical, one High, one Medium, six Low.
 Each fix below has a test that failed first. The report is not committed.
 
 - **H1, a change could be buried in the review.** Fixed: linear-space minimal
@@ -293,13 +294,15 @@ Each fix below has a test that failed first. The report is not committed.
   threat model says what it misses.
 - Homebrew: `agent install` gives the assistants the `opt` path, not the
   versioned `Cellar` one. Tested with a made-up folder layout, not with `brew`.
-- **The six Low findings are open:** `.git` as a Terraform directory is not
-  bound to the approval; a saved plan can be swapped between check and use by a
-  program running as you; no limit on propose and cancel (state grows, and in
-  theory stops at the 64 MiB audit read limit); no warning for `CLAUDE.md`,
-  `.envrc` and similar, and `prod.tfstate` is accepted; a state folder typed in
-  another letter case is accepted as a project on macOS; field names are not
-  escaped in the text sent to the signer.
+- L1, fixed: no step runs in `.git`. A module sourced from `.git` is still not
+  bound (threat model).
+- L4, fixed: more behaviour-changing files are flagged; `*.tfstate` is refused.
+- L5, fixed: folders are compared as files, so letter case does not matter. The
+  test runs on macOS only: Linux filesystems tell case apart.
+- L6, fixed: names, request IDs and status are escaped.
+- **L2, open:** the saved plan can be swapped between check and use by a program
+  running as you. Documented.
+- **L3, open:** no limit on propose and cancel. Documented.
 
 ## Known limits
 

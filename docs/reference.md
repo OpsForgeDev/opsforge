@@ -153,7 +153,13 @@ See the [threat model](threat-model.md). In addition:
 - That refusal tells a caller whether its content matches a file it may write,
   without review or audit entry. See the [threat model](threat-model.md).
 - Change sets: at most 50 text files, 256 KiB each, 1 MiB in total; ASCII paths;
-  nothing under `.git` or `.terraform`; no state files; no deletions.
+  nothing under `.git` or `.terraform`; no state files (`*.tfstate` and
+  their backups); no deletions.
+- A step's `directory`, `file` and `context` cannot be in `.git`.
+- The review flags files that change how an assistant, editor, shell or CI
+  behaves: `.claude`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.vscode`,
+  `.devcontainer`, `.envrc`, `.husky`, `.github`, `.gitlab-ci.yml`, `.circleci`,
+  `Jenkinsfile` and `Makefile`. Other files can do this too.
 - A project tree bound to Terraform, or a Docker build context, is at most 50,000
   files and 2 GiB, and may not contain links.
 - Terraform plans with actions, deferred changes or unknown properties are

@@ -58,10 +58,33 @@ approval: what was shown is what runs.
   short secret by guessing.
 
 - **"Not production" describes the confirmed target, not what Terraform does.**
-  A `provider` or `backend` block can name another account, and the default
-  profile is used when none is set. The review warns about the arguments it
-  [knows](reference.md#targets-set-in-terraform-configuration); it cannot
-  prove where a step goes. Read the diff and the plan.
+  The banner and target come from environment variables. A `provider` or
+  `backend` block can name another account. The review warns about the arguments
+  it [knows](reference.md#targets-set-in-terraform-configuration). It does not
+  prove where a step goes, and these pass without a warning:
+  - no profile or region set anywhere: the tool's default account is used;
+  - an argument that is not in the list, including `environment` (the Azure
+    cloud), and arguments of providers not considered;
+  - settings in credentials and configuration files in your home folder;
+  - a module outside the project, or a remote one that `init` has not yet
+    downloaded;
+  - a provider that picks an account itself, or a program run by a provisioner
+    or `external` data source.
+
+  Read the diff and the plan.
+- **The saved plan can be swapped just before `apply`.** The plan is checked
+  when the operation is rebuilt, then `terraform` opens it again from a folder
+  you can write. A program running as you can replace it in between, and what it
+  puts there runs under your approval. Not tested. It is not closed: a file you
+  can write can be changed by any program running as you.
+- **Proposals are not rate limited and nothing is pruned.** An assistant that
+  proposes and cancels in a loop grows the state folder without bound: 120
+  cycles of 1 MiB left about 120 MiB. The audit log grows by about 680 bytes a
+  cycle and is read whole, up to 64 MiB. By arithmetic, roughly 99,000 cycles
+  pass that limit, after which nothing can run. No tool rotates the log.
+- **`.git` is not part of the tree bound to a Terraform step.** A step cannot
+  run in `.git`, but a `module` whose source points into it is not bound.
+  Another program writing there can change it after the review.
 - Paging shows that a review reached the screen, not that it was read.
 - Unprotected mode (Homebrew, user folder): a program running as the user can
   replace OpsForge itself.

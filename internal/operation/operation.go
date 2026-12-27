@@ -176,7 +176,7 @@ func Escape(s string) string {
 // Render lists every field, escaped.
 func (o *Operation) Render() string {
 	var b strings.Builder
-	line := func(k, v string) { fmt.Fprintf(&b, "  %-18s %s\n", k, Escape(v)) }
+	line := func(k, v string) { fmt.Fprintf(&b, "  %-18s %s\n", Escape(k), Escape(v)) }
 	if o.Target != nil && o.Target.Production {
 		b.WriteString("  !!! PRODUCTION TARGET !!!\n")
 	}
@@ -214,7 +214,7 @@ func (o *Operation) Render() string {
 		if in.Files > 1 {
 			d += fmt.Sprintf(" (%d files)", in.Files)
 		}
-		line("input "+Escape(in.Path), d)
+		line("input "+in.Path, d)
 	}
 	if o.Tool.Path != "" {
 		line("tool", o.Tool.Path)

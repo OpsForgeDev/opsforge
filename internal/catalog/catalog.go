@@ -51,6 +51,10 @@ func relPath(s string) error {
 	if s == "" || len(s) > 512 || filepath.IsAbs(s) || !filepath.IsLocal(s) || filepath.Clean(s) != s || strings.HasPrefix(s, "-") || strings.ContainsAny(s, ":#@") {
 		return errors.New("must be a clean relative path inside the project, without : # or @")
 	}
+	// The tree digest bound to an approval leaves .git out.
+	if slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool { return strings.EqualFold(part, ".git") }) {
+		return errors.New("must not be in .git")
+	}
 	return nil
 }
 

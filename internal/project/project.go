@@ -199,15 +199,35 @@ func ResolveRoot(path, forbidden string) (string, error) {
 	if h, err := filepath.EvalSymlinks(home); err == nil {
 		home = h
 	}
-	if real == "/" || real == home || within(real, forbidden) || within(forbidden, real) {
+	if real == "/" || holds(home, real) && holds(real, home) || holds(real, forbidden) || holds(forbidden, real) {
 		return "", errors.New("this folder cannot be a project: it is /, your home or holds OpsForge state")
 	}
 	return real, nil
 }
 
-func within(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && filepath.IsLocal(rel)
+// holds reports whether path is dir or lies below it. Folders are compared as
+// files too, so the letter case of a case-insensitive filesystem does not matter.
+func holds(dir, path string) bool {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+		return true
+	}
+	want, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	for {
+		if got, err := os.Stat(path); err == nil && os.SameFile(want, got) {
+			return true
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
 }
 
 // Registry reads and writes projects/<id>.json.

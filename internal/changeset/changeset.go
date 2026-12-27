@@ -51,12 +51,13 @@ var refused = []string{".git", ".terraform", "terraform.tfstate", "terraform.tfs
 	".terraform.tfstate.lock.info"}
 
 // flagged paths change how an assistant or CI behaves.
-var flaggedDirs = []string{".claude", ".github", ".mcp.json"}
+var flaggedNames = []string{".claude", ".circleci", ".devcontainer", ".envrc", ".github", ".gitlab-ci.yml", ".husky",
+	".mcp.json", ".vscode", "agents.md", "claude.local.md", "claude.md", "gnumakefile", "jenkinsfile", "makefile"}
 
 // Flagged reports whether a change deserves a second look.
 func Flagged(p string) bool {
 	for _, part := range strings.Split(p, "/") {
-		if slices.Contains(flaggedDirs, strings.ToLower(part)) {
+		if slices.Contains(flaggedNames, strings.ToLower(part)) {
 			return true
 		}
 	}
@@ -76,7 +77,8 @@ func checkPath(p string) error {
 	for _, part := range strings.Split(p, "/") {
 		// Writing here would plant code that a later tool runs unreviewed, or
 		// replace state.
-		if slices.Contains(refused, strings.ToLower(part)) {
+		if low := strings.ToLower(part); slices.Contains(refused, low) || strings.HasSuffix(low, ".tfstate") ||
+			strings.Contains(low, ".tfstate.") {
 			return fmt.Errorf("changes to %s are refused", strings.ToLower(part))
 		}
 	}

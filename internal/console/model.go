@@ -216,7 +216,7 @@ func (m *Model) open() {
 func (m *Model) show(r *sdk.Request) {
 	m.current, m.back, m.screen, m.scroll = r, m.screen, review, 0
 	e := operation.Escape
-	body := []string{"operation    " + e(r.Operation), "status       " + string(r.Status), "request      " + r.ID}
+	body := []string{"operation    " + e(r.Operation), "status       " + e(string(r.Status)), "request      " + e(r.ID)}
 	if r.Environment != "" {
 		line := "environment  " + e(r.Environment)
 		if m.production(r) {
