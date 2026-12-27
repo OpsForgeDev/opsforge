@@ -45,7 +45,7 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | Waiting | Passed on Linux; on macOS, approving with `a` from this console is not confirmed |
+| M4 Console | Waiting | Passed on Linux; on macOS, history and approving with `a` from this console are not confirmed |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
@@ -84,8 +84,10 @@ agent that writes this file read the audit log.
   two to 111.
 - A second registration, approved; then a target request rejected with a reason.
   `audit verify`: ok, 118 events. The rejection is in the log.
-- The console's history showed the rejection with its reason. Reported by the
-  owner; reading the history writes no event.
+- The console themes: OK, checked on 2026-12-28. The saved theme choice was
+  last written at 00:15 that night, after the install.
+
+**Not run:** history.
 
 Whether the approvals were made from the console or from a command is not
 recorded.
@@ -301,7 +303,8 @@ named again. The roadmap's "Console design" was brought up to these rules.
 - **Not run** in a real terminal, as far as the audit log shows: the mark and
   the header border, the themes, the text cursor in a light theme's prompt,
   resizing, approval with Touch ID and a cancelled prompt, and the shell after
-  quitting. An earlier entry here said the owner had checked them.
+  quitting. An earlier entry here said the owner had checked them. The themes
+  have been checked since: see "Release check of the installed 0.0.2".
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
@@ -741,9 +744,9 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4):** rejecting and history are recorded under "Release
-   check of the installed 0.0.2". Left: approve with `a` and Touch ID from the
-   console.
+2. **Console on macOS (M4):** rejecting is recorded under "Release check of the
+   installed 0.0.2". Left: approve with `a` and Touch ID from the console, and
+   history.
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
