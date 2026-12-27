@@ -101,7 +101,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 
 | Step | Content | State |
 |---|---|---|
-| C1 Navigation | Reproduce both bugs with failing tests, then fix them, in a separate commit: back after help or history opened from a review can stay on that review; help can open already scrolled. Seen in the code, not reproduced | Not started |
+| C1 Navigation | Back after help or history opened from a review stayed on that review; help opened already scrolled. Both reproduced by failing tests, which also showed a third: after history, the review showed the audit log instead of the request. All fixed, separate commit | **Done**, `verify.sh` passed |
 | C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | Not started |
 | C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | Not started |
 | C4 Other screens | Requests, history and help in the same header, table and footer | Not started |

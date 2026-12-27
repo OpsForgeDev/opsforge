@@ -5,6 +5,7 @@ package console
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -41,7 +42,8 @@ type Model struct {
 	c             *sdk.Client
 	unprotected   bool
 	cwd           string
-	screen, back  screen
+	screen        screen
+	stack         []screen // the screens under this one
 	cursor        int
 	scroll        int
 	height        int
@@ -49,7 +51,8 @@ type Model struct {
 	projectList   []sdk.Project
 	requestList   []*sdk.Request
 	current       *sdk.Request
-	body          []string
+	body          []string // the review
+	log           []string // the history
 	message       string
 	input         *input
 	pendingAction Action
@@ -132,9 +135,7 @@ func (m *Model) Key(k string) Action {
 	case "q":
 		return Action{Quit: true}
 	case "?":
-		if m.screen != help {
-			m.back, m.screen = m.screen, help
-		}
+		m.enter(help)
 	case "H":
 		m.openHistory()
 	case "up", "k":
@@ -179,9 +180,37 @@ func (m *Model) type_(k string) {
 	}
 }
 
+// enter opens a screen at its top, on top of the current one. A screen that is
+// already open is returned to, so back always leads to the list.
+func (m *Model) enter(s screen) {
+	if m.screen == s {
+		return
+	}
+	m.scroll = 0
+	if i := slices.Index(m.stack, s); i >= 0 {
+		m.screen, m.stack = s, m.stack[:i]
+		return
+	}
+	m.stack = append(m.stack, m.screen)
+	m.screen = s
+}
+
+// lines is the text of a screen that scrolls.
+func (m *Model) lines() []string {
+	switch m.screen {
+	case review:
+		return m.body
+	case history:
+		return m.log
+	case help:
+		return helpText
+	}
+	return nil
+}
+
 func (m *Model) move(d int) {
-	if m.screen == review || m.screen == history || m.screen == help {
-		m.scroll = max(0, min(m.scroll+d, len(m.body)-1))
+	if text := m.lines(); m.screen == review || m.screen == history || m.screen == help {
+		m.scroll = max(0, min(m.scroll+d, len(text)-1))
 		return
 	}
 	m.cursor = max(0, min(m.cursor+d, m.rows()-1))
@@ -189,13 +218,11 @@ func (m *Model) move(d int) {
 
 func (m *Model) goBack() {
 	m.scroll = 0
-	switch m.screen {
-	case requests:
-		m.screen, m.cursor = projects, 0
-	case review:
-		m.screen = m.back
-	case history, help:
-		m.screen = m.back
+	if n := len(m.stack); n > 0 {
+		if m.screen == requests {
+			m.cursor = 0
+		}
+		m.screen, m.stack = m.stack[n-1], m.stack[:n-1]
 	}
 	m.reload()
 }
@@ -204,7 +231,8 @@ func (m *Model) open() {
 	switch {
 	case m.screen == projects && m.cursor < len(m.projectList):
 		p := m.projectList[m.cursor]
-		m.project, m.screen, m.cursor = &p, requests, 0
+		m.project, m.cursor = &p, 0
+		m.enter(requests)
 		m.reload()
 	case m.screen == projects && m.cursor < m.rows():
 		m.show(m.requestList[m.cursor-len(m.projectList)])
@@ -214,7 +242,8 @@ func (m *Model) open() {
 }
 
 func (m *Model) show(r *sdk.Request) {
-	m.current, m.back, m.screen, m.scroll = r, m.screen, review, 0
+	m.current = r
+	m.enter(review)
 	e := operation.Escape
 	body := []string{"operation    " + e(r.Operation), "status       " + e(string(r.Status)), "request      " + e(r.ID)}
 	if r.Environment != "" {
@@ -306,14 +335,12 @@ func (m *Model) openHistory() {
 	for _, p := range m.projectList {
 		names[p.ID] = p.Name
 	}
-	m.body = nil
+	m.log = nil
 	for _, ev := range events {
-		m.body = append(m.body, operation.Escape(fmt.Sprintf("%.19s  %-10s %-22s %s %s", ev.Time, ev.Kind, ev.Operation, names[ev.Project], ev.Detail)))
+		m.log = append(m.log, operation.Escape(fmt.Sprintf("%.19s  %-10s %-22s %s %s", ev.Time, ev.Kind, ev.Operation, names[ev.Project], ev.Detail)))
 	}
-	if m.screen != history {
-		m.back = m.screen
-	}
-	m.screen, m.scroll = history, 0
+	m.enter(history)
+	m.scroll = 0
 }
 
 var helpText = []string{
@@ -373,11 +400,8 @@ func (m *Model) View(height int) string {
 			line(cursor(i == m.cursor) + s)
 		}
 	case review, history, help:
-		body := m.body
+		body := m.lines()
 		title := map[screen]string{review: "review", history: "history, newest first", help: "help"}[m.screen]
-		if m.screen == help {
-			body = helpText
-		}
 		line("OpsForge > " + title)
 		line("")
 		room := max(5, height-6)

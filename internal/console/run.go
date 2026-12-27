@@ -104,7 +104,7 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 				return err
 			}
 			fmt.Print("\x1b[?1049h")
-			m.screen, m.cursor = projects, 0
+			m.screen, m.stack, m.cursor = projects, nil, 0
 			m.reload()
 			break
 		}
