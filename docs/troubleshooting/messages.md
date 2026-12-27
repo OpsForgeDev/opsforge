@@ -16,6 +16,8 @@ MCP entry on macOS in a temporary home folder.
 | `sudo does not ask for a password (NOPASSWD)` | Remove the `NOPASSWD` rule for your user: approval needs `sudo` to ask |
 | `Not approved: approval is offered after the last row` | Run `opsforge approve <id>` again, press only enter at each page, then answer |
 | `the request is expired`, or `(status is expired)` if it expired during the review | A request waits 15 minutes. Propose again |
+| `the request expired` † | The same limit, reached just as the approval was recorded. Nothing ran. Propose again |
+| `the project is not registered: request ... is expired` † (`opsforge init`) | The request lapsed before it was approved. Run `opsforge init` again |
 | `operation has expired`, then `the signer did not sign` (Linux) | An approval lasts 5 minutes, counted from before the review is shown. The request stays pending: approve again |
 | `approval has expired` (macOS) †, `the approval expired; nothing was run` † | The same limit. Approve again, or propose again if the request is closed |
 | `another operation is running for this project` | Approve again when it ends |
