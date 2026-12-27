@@ -6,7 +6,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ OpsForge 0.0.1 [3 waiting]                                install: protected │
+│ OpsForge 0.0.2 [3 waiting]                                install: protected │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Projects          Waiting           Applied today     Failed today
  2                 3                 1                 1
@@ -25,10 +25,10 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 - **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
-- **Alerts**, at most three and then a count, in this order: requests whose outcome is unknown, requests that expire within 5 minutes, and failures of the last 24 hours. An unknown one clears when a later request for the same operation, project and environment is applied. For file changes that can be a change to other files, so check the first one yourself.
+- **Alerts**, at most three and then a count, in this order: requests whose outcome is unknown, requests that expire within 5 minutes, and failures of the last 24 hours. An unknown one clears when a later request for the same operation, project and environment is applied. For a file change, that must be one later change to all the same files: one that shares only some of them clears nothing.
 - **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does.
 
-If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Saved requests are not deleted, so an install used for long enough can reach that.
+If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Requests that were cancelled, rejected or left to expire do not count, nor do those still waiting, so an assistant cannot use up that room with them. Applied and failed requests are not deleted and do count, and every request adds to the audit log, so an install used for long enough can reach either limit.
 
 The lists and the history refresh every 30 seconds. A review, a prompt and the approval do not. The selection stays on the same project or request when others appear. If the selected one is gone, enter and `r` do nothing until you move.
 

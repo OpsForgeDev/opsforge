@@ -136,12 +136,19 @@ func (s Store) list() ([]*Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []*Request
+	var ids []string
 	for _, e := range entries {
-		id, ok := strings.CutSuffix(e.Name(), ".json")
-		if !ok {
-			continue
+		if id, ok := strings.CutSuffix(e.Name(), ".json"); ok {
+			ids = append(ids, id)
 		}
+	}
+	return s.loadAll(ids)
+}
+
+// loadAll loads records, newest first. One that is gone is left out.
+func (s Store) loadAll(ids []string) ([]*Request, error) {
+	var out []*Request
+	for _, id := range ids {
 		r, err := s.load(id)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -211,22 +218,29 @@ func (s Store) List() (out []*Request, err error) {
 	return out, err
 }
 
-// Within reports ErrBound if there are more than count records, or more than
-// size bytes of them. It opens none.
-func (s Store) Within(count int, size int64) error {
-	return s.locked(func() error {
+// Bounded returns the records that skip does not name, newest first. It opens
+// at most count of them, of size bytes together, or returns ErrBound before it
+// opens any. Up to MaxPending records that live names are not counted: the
+// engine lets no more wait at once.
+func (s Store) Bounded(count int, size int64, skip, live map[string]bool) (out []*Request, err error) {
+	err = s.locked(func() error {
 		entries, err := os.ReadDir(s.Dir.Path("requests"))
 		if err != nil {
 			return err
 		}
+		var ids []string
+		free := MaxPending
 		for _, e := range entries {
-			if !strings.HasSuffix(e.Name(), ".json") {
+			id, ok := strings.CutSuffix(e.Name(), ".json")
+			if !ok || skip[id] {
+				continue
+			}
+			ids = append(ids, id)
+			if live[id] && free > 0 {
+				free--
 				continue
 			}
 			fi, err := e.Info()
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
 			if err != nil {
 				return err
 			}
@@ -234,8 +248,10 @@ func (s Store) Within(count int, size int64) error {
 				return ErrBound
 			}
 		}
-		return nil
+		out, err = s.loadAll(ids)
+		return err
 	})
+	return out, err
 }
 
 // Transition moves a request from one status to another under the queue lock.

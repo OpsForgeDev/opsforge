@@ -1,15 +1,19 @@
 package sdk
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/OpsForgeDev/opsforge/internal/catalog"
+	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 )
 
-// Read bound of the figures. Saved requests are never deleted. The audit log
-// has its own bound, state.MaxFile.
+// Read bound of the figures. Saved requests are never deleted, so those the
+// audit log says are closed without a run are not opened and do not count. The
+// audit log has its own bound, state.MaxFile.
 var (
 	maxRequests           = 10_000
 	maxRequestBytes int64 = 64 << 20
@@ -71,18 +75,65 @@ func (c *Client) Overview(now time.Time) (*Overview, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the projects could not be read: %w", err)
 	}
-	if err := c.in.Requests.Within(maxRequests, maxRequestBytes); err != nil {
-		return nil, fmt.Errorf("the saved requests could not be read: %w", err)
-	}
-	requests, err := c.Requests()
-	if err != nil {
-		return nil, fmt.Errorf("the saved requests could not be read: %w", err)
-	}
 	events, err := c.in.Audit.Read()
 	if err != nil {
 		return nil, fmt.Errorf("the audit log could not be read: %w", err)
 	}
+	skip, live, closed := fromAudit(now, events)
+	requests, err := c.in.Requests.Bounded(maxRequests, maxRequestBytes, skip, live)
+	if err == nil {
+		err = c.in.RecoverListed(requests)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the saved requests could not be read: %w", err)
+	}
+	requests = append(requests, closed...)
+	slices.SortStableFunc(requests, func(a, b *Request) int { return cmp.Compare(b.Created, a.Created) })
 	return overview(now, projects, requests, events)
+}
+
+// fromAudit sorts requests by their last event. skip: cancelled, rejected or
+// expired. An assistant can make any number of these, alone or by having them
+// turned down, and no alert needs their records; closed is what the log says
+// about them. live: still waiting. Every other request is in neither.
+func fromAudit(now time.Time, events []Event) (skip, live map[string]bool, closed []*Request) {
+	skip, live = map[string]bool{}, map[string]bool{}
+	last := map[string]string{}
+	for _, e := range events {
+		last[e.RequestID] = e.Kind
+	}
+	for _, e := range events {
+		at, err := time.Parse(time.RFC3339Nano, e.Time)
+		if e.Kind != "proposed" || err != nil {
+			continue
+		}
+		status := request.Status(last[e.RequestID])
+		switch status {
+		case request.Cancelled, request.Rejected:
+		case "proposed":
+			// Recorded just after the record's own clock started.
+			if now.Sub(at) < request.Lifetime {
+				live[e.RequestID] = true
+				continue
+			}
+			status = request.Expired
+		default:
+			continue
+		}
+		skip[e.RequestID] = true
+		closed = append(closed, &Request{ID: e.RequestID, ProjectID: e.Project, Operation: e.Operation, Status: status, Created: at.Unix()})
+	}
+	return skip, live, closed
+}
+
+// covers reports whether change b wrote every file of change a.
+func covers(a, b *Request) bool {
+	for _, f := range a.Changes {
+		if !slices.ContainsFunc(b.Changes, func(g changeset.File) bool { return g.Path == f.Path }) {
+			return false
+		}
+	}
+	return len(a.Changes) > 0
 }
 
 // overview counts. requests are newest first; "today" is in now's location.
@@ -104,7 +155,14 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 
 	type target struct{ project, environment, operation string }
 	byID := map[string]*Request{}
-	applied := map[target]int64{} // when the newest applied request was made
+	applied := map[target][]*Request{}
+	// settled: a later request for the same thing was applied. For a file
+	// change that is one change to all the same files.
+	settled := func(t target, r *Request) bool {
+		return slices.ContainsFunc(applied[t], func(a *Request) bool {
+			return a.Created > r.Created && (r.Operation != catalog.FileChange || covers(r, a))
+		})
+	}
 	var unknown, expiring, failed []Alert
 	for _, r := range requests {
 		byID[r.ID] = r
@@ -122,9 +180,9 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 				expiring = append(expiring, alert("expiring", r, at))
 			}
 		case request.Applied:
-			applied[t] = max(applied[t], r.Created)
+			applied[t] = append(applied[t], r)
 		case request.Unknown:
-			if r.Created >= applied[t] {
+			if !settled(t, r) {
 				unknown = append(unknown, alert("unknown", r, time.Time{}))
 			}
 		}

@@ -327,6 +327,12 @@ func (in *Intake) Recover() error {
 	if err != nil {
 		return err
 	}
+	return in.RecoverListed(all)
+}
+
+// RecoverListed is Recover for requests that were just read. It updates those
+// that it, or another process, moved on.
+func (in *Intake) RecoverListed(all []*request.Request) error {
 	for _, r := range all {
 		if r.Status != request.Approved && r.Status != request.Running {
 			continue
@@ -338,11 +344,12 @@ func (in *Intake) Recover() error {
 		if err != nil {
 			return err
 		}
-		_, err = in.Requests.Transition(r.ID, r.Status, request.Unknown, in.record("unknown"))
+		moved, err := in.Requests.Transition(r.ID, r.Status, request.Unknown, in.record("unknown"))
 		unlock()
 		if err != nil && !errors.Is(err, request.ErrState) {
 			return fmt.Errorf("recover %s: %w", r.ID, err)
 		}
+		*r = *moved
 	}
 	return nil
 }

@@ -122,8 +122,11 @@ How the figures are read (details chosen by the agent):
 - Bounds: the audit log at its existing 64 MiB limit, read whole because the
   hash chain cannot be checked from a part; 10,000 saved requests and 64 MiB of
   them. Over a bound counts as unreadable.
-- Saved requests are never deleted, so a long-used install can reach the bound
-  and lose its figures. Pruning is not in this plan.
+- Requests that the audit log shows as cancelled, rejected or expired are not
+  opened and do not count. Those still waiting (at most 16) are opened but do
+  not count.
+- Applied and failed requests count and are never deleted, so a long-used
+  install can still reach the bound. Pruning is not in this plan.
 - A project is marked when any of its environments is production or
   unconfirmed. The mark is `PRODUCTION`, or `PROD` below 80 columns.
 
@@ -138,6 +141,9 @@ Decided by the owner, 2026-12-27:
 - A failed alert stays 24 hours. An unknown one clears when a later request for
   the same project, environment and operation is applied. "Failed today" keeps
   local midnight.
+- Changed the same day: an unknown file change clears only when one later applied
+  change covers all the same files in that project and environment. Terraform
+  is as above.
 - At most 3 alerts, then "and N more". Tables scroll to keep the selection
   visible at any terminal height.
 
@@ -161,15 +167,41 @@ Result, 2026-12-27:
 - The 30 second refresh waits on the same terminal and reads only when there is
   input.
 - Keys typed ahead of the approval prompt still reach it, as in 0.0.1.
-- From the automatic review of C2: an assistant that proposes and cancels
-  without limit (L3, open) can reach the read bound. Then the console shows no
-  figures and no alerts, and says so. Not fixed.
-- From the same review: an unknown alert clears by project, environment and
-  operation, as decided. A later change to other files clears the alert of the
-  first. Not changed; the guide says so.
+- `fromAudit` in `sdk/overview.go` trusts the audit log on which requests are
+  closed. If a cancel was recorded but its record could not be saved, the console
+  does not count or list that request.
+
+### After C7, 2026-12-27
+
+- Both findings of the automatic review of C2 are handled in the reader, tests
+  first: the file-change rule above, and the bound. Cancelling was not the only
+  way: rejected and expired requests, or 16 waiting ones full of `<` (six bytes
+  each in the record), could reach it too.
+- This branch reports `0.0.2-dev`. `install.sh` of a development version refuses
+  to download. For a release, set the version in `internal/buildinfo` and in
+  `scripts/install.sh`; a test fails if they differ.
+- `verify.sh` passed (its parts at the same time). `e2e-linux.sh` arm64 and
+  amd64 passed.
+
+**Open, needs the owner: the audit log can still be filled.** One propose and
+cancel adds 709 bytes to it (measured), so about 94,000 of them reach 64 MiB. The
+time grows with the log (0.54 s for one event at 60 MiB), which makes that about
+14 hours without a pause, estimated. Then the console has no alerts, and nothing
+can be approved, rejected or run either: the engine fails closed. The reader
+cannot prevent this. Proposed, not built:
+
+1. `intake.create` refuses a proposal from an assistant once `audit.log` is over
+   48 MiB, with the existing `limit` error. Console and CLI proposals go on.
+2. The 16 MiB left hold about 47,000 events for people's decisions. An assistant
+   can only add the cancels of what already waits, at most 16.
+3. The console shows a fourth kind of alert above 48 MiB: "the audit log is
+   nearly full; assistants cannot propose".
+4. Not solved: an assistant can still use up its own 48 MiB. Going on then needs
+   a way to archive the log that keeps the chain, a separate decision.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
-branch; the second replaces the protected install with it:
+branch; the second replaces the protected install with it. `opsforge version`
+then says `0.0.2-dev`:
 
     DIST=bin/console-check PLATFORMS=darwin/arm64 sh scripts/release.sh
     sh scripts/install.sh --from bin/console-check
