@@ -30,6 +30,7 @@ type Assistant struct {
 	Dir    string // agents directory
 	Self   string // the opsforge binary the MCP entry must start
 	Config string // the file that holds the user's MCP servers
+	Home   string // the folder the CLI is asked from
 	Add    []string
 	Get    []string
 	Remove []string
@@ -46,7 +47,7 @@ func Assistants(home, self string) []Assistant {
 	}
 	self = stable(self)
 	return []Assistant{
-		{CLI: "claude", Self: self, File: "opsforge.md", Dir: filepath.Join(dir("CLAUDE_CONFIG_DIR", ".claude"), "agents"),
+		{CLI: "claude", Home: home, Self: self, File: "opsforge.md", Dir: filepath.Join(dir("CLAUDE_CONFIG_DIR", ".claude"), "agents"),
 			Config: filepath.Join(dir("CLAUDE_CONFIG_DIR", ""), ".claude.json"),
 			Add:    []string{"mcp", "add", "--scope", "user", serverName, "--", self, "mcp", "serve"},
 			Get:    []string{"mcp", "get", serverName},

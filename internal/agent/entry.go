@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,8 +37,9 @@ var errOther = errors.New("an MCP server named opsforge is not the user entry fo
 type entry struct {
 	exists, ours bool
 	// scope is claude's scope or copilot's source, "" if the output does not
-	// say; file is where copilot says a workspace entry is.
+	// say; file is where a workspace or project entry is.
 	scope, file string
+	atHome      bool // claude's project entry is in the home folder's .mcp.json
 }
 
 // Entry reports whether an opsforge MCP server is configured. (false, nil):
@@ -58,6 +60,9 @@ func (a Assistant) lookup(run Run) (entry, error) {
 	if err == nil {
 		e := entry{exists: true, ours: a.ours(out)}
 		e.scope, e.file = a.reported(out)
+		if a.CLI == "claude" && e.scope == "project" {
+			e.file, e.atHome = a.projectFile(out)
+		}
 		return e, nil
 	}
 	if !a.absent(out, errOut) {
@@ -125,6 +130,60 @@ func (a Assistant) reported(out string) (scope, file string) {
 	return v[serverName].Source, v[serverName].SourcePath
 }
 
+// projectFile finds the .mcp.json whose entry claude showed. claude reads the
+// home folder and every folder above it, but `claude mcp remove --scope project`
+// run there edits only the home folder's file; atHome means it is that one. With
+// no match, file names every .mcp.json that has an opsforge entry.
+func (a Assistant) projectFile(out string) (file string, atHome bool) {
+	home, err := filepath.EvalSymlinks(a.Home)
+	if err != nil {
+		return "", false
+	}
+	var holding []string
+	for dir := home; ; dir = filepath.Dir(dir) {
+		path := filepath.Join(dir, ".mcp.json")
+		var doc struct {
+			Servers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &doc) == nil && doc.Servers[serverName] != nil {
+			if shownAs(doc.Servers[serverName], out) {
+				return path, dir == home
+			}
+			holding = append(holding, path)
+		}
+		if dir == filepath.Dir(dir) {
+			return strings.Join(holding, " or "), false
+		}
+	}
+}
+
+// shownAs reports whether out is how claude 2.1.352 prints this .mcp.json entry.
+// It prints the values as written, and skips an entry with a value of the wrong
+// type, an unknown type, or nothing to start or call.
+func shownAs(raw json.RawMessage, out string) bool {
+	var e struct {
+		Type    string            `json:"type"`
+		Command string            `json:"command"`
+		Args    []string          `json:"args"`
+		Env     map[string]string `json:"env"`
+		URL     string            `json:"url"`
+	}
+	if json.Unmarshal(raw, &e) != nil {
+		return false
+	}
+	switch e.Type {
+	case "", "stdio":
+		start := "\n  Type: stdio\n  Command: " + e.Command + "\n"
+		if len(e.Args) > 0 {
+			return e.Command != "" && strings.Contains(out, start+"  Args: "+strings.Join(e.Args, " ")+"\n")
+		}
+		return e.Command != "" && strings.Contains(out, start) && !strings.Contains(out, "\n  Args: ")
+	case "http", "sse":
+		return e.URL != "" && strings.Contains(out, "\n  Type: "+e.Type+"\n  URL: "+e.URL+"\n")
+	}
+	return false
+}
+
 // checkConfig tells what a "not found" does not: claude reads some damaged files
 // as empty and says nothing about them.
 func (a Assistant) checkConfig() error {
@@ -158,10 +217,10 @@ func (a Assistant) advice(e entry) string {
 	switch {
 	case e.scope == "user":
 		return "Remove it with `" + a.CLI + " " + strings.Join(a.Remove, " ") + "`"
-	case a.CLI == "claude" && (e.scope == "local" || e.scope == "project"):
+	case a.CLI == "claude" && (e.scope == "local" || e.scope == "project" && e.atHome):
 		// Both belong to a folder: the one the lookup ran in.
 		return "Remove it with `cd ~ && claude mcp remove --scope " + e.scope + " " + serverName + "`"
-	case a.CLI == "copilot" && e.scope == "workspace" && e.file != "":
+	case (e.scope == "workspace" || e.scope == "project") && e.file != "":
 		return "Remove \"" + serverName + "\" from " + operation.Escape(e.file) + " by hand"
 	}
 	return "Edit it by hand: `" + a.CLI + " " + strings.Join(a.Get, " ") + "`, run in your home folder, shows it"

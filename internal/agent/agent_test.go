@@ -152,6 +152,18 @@ func assistant(t *testing.T, cli string) Assistant {
 	return Assistant{}
 }
 
+// homeEntry writes the .mcp.json behind a project entry of the home folder.
+func homeEntry(t *testing.T, a Assistant, command string) {
+	t.Helper()
+	if a.Home == "" {
+		return
+	}
+	entry := `{"mcpServers":{"opsforge":{"command":"` + command + `","args":["mcp","serve"]}}}`
+	if err := os.WriteFile(filepath.Join(a.Home, ".mcp.json"), []byte(entry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fake answers each get with the next of gets, the last one again after that,
 // and records what else was run. A get that fails prints on stderr.
 type fake struct {
@@ -314,7 +326,9 @@ func TestRemoveLeavesOtherEntry(t *testing.T) {
 	} {
 		f := found(c.out)
 		var out bytes.Buffer
-		err := Remove([]Assistant{assistant(t, c.cli)}, all, f.run, &out)
+		as := assistant(t, c.cli)
+		homeEntry(t, as, "/tmp/x")
+		err := Remove([]Assistant{as}, all, f.run, &out)
 		if f.ran != nil {
 			t.Errorf("%s, %s: ran %v", c.cli, c.what, f.ran)
 		}
@@ -378,7 +392,9 @@ func TestRemoveChecksWhatItDid(t *testing.T) {
 	// The user entry goes and one of another scope shows.
 	f := found(claudeEntry("user", "/opt/opsforge"), claudeEntry("project", "/tmp/x"))
 	var out bytes.Buffer
-	if err := Remove([]Assistant{assistant(t, "claude")}, all, f.run, &out); err != nil {
+	as := assistant(t, "claude")
+	homeEntry(t, as, "/tmp/x")
+	if err := Remove([]Assistant{as}, all, f.run, &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"MCP server opsforge removed", "left in place", "--scope project"} {
