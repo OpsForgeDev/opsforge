@@ -53,8 +53,10 @@ ok "S10: approver enrolled; key and list are root-owned"
 
 exec mkdir -p /home/dev/demo
 cd /home/dev/demo
-# name, environment, production?, six target variables, finish
-must "opsforge init" {demo dev no "" "" "" "" "" ""}
+# name, environment, production?, three target variables, finish. The protected
+# install does not ask for what only Docker uses.
+set log [must "opsforge init" {demo dev no "" "" "" ""}]
+if {[string first "DOCKER_HOST" $log] >= 0 || [string first "REGISTRY" $log] >= 0} { die "asked for Docker variables: $log" }
 if {[string first "demo" [exec opsforge project list]] < 0} { die "not registered" }
 ok "init and target approved through sudo and the signer"
 

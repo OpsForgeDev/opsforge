@@ -13,9 +13,13 @@ d() { docker ${context:+--context "$context"} "$@"; }
 # Without buildx the classic builder cannot assemble an image for another
 # architecture from two stages. Say so before spending minutes.
 native=$(d version -f '{{.Server.Arch}}')
-if [ "$arch" != "$native" ] && ! d buildx version >/dev/null 2>&1; then
-	echo "$arch on a $native daemon needs the docker buildx plugin (cliPluginsExtraDirs in the Docker config)" >&2
-	exit 1
+if [ "$arch" != "$native" ]; then
+	trap '[ -z "${buildx_tmp:-}" ] || rm -rf "$buildx_tmp"' EXIT
+	trap 'exit 1' INT TERM
+	use_buildx || {
+		echo "$arch on a $native daemon needs the docker buildx plugin; none found in: $BUILDX_DIRS" >&2
+		exit 1
+	}
 fi
 # Its own folder: the release archives in dist/ are left alone.
 out=bin/e2e-$arch

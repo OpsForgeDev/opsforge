@@ -286,7 +286,8 @@ No new injection or approval bypass found in the other changes.
 helpers that any program running as the user can change, also while a review is
 prepared, so the protected install refuses it. In unprotected mode this risk
 remains, and an approved Terraform provisioner or `external` data source can
-still start `docker` in either mode (open; read from the code, not tested). See [0003](docs/decisions/0003-docker-in-protected-mode.md).
+still start `docker` in either mode. The review warns about both (2026-12-27);
+that a planted plugin runs this way is read from the code, not tested. See [0003](docs/decisions/0003-docker-in-protected-mode.md).
 
 **The "nothing to change" refusal is a content check.** `change_propose` tells a
 caller whether its content equals a file, with no review and nothing recorded: a
@@ -350,7 +351,8 @@ amd64 daemon it runs natively.
 
 Limits: Rosetta is also a translation, so amd64 on real hardware has not been
 run. `e2e-linux.sh amd64` uses the same Rosetta context as `verify.sh` and needs
-the `buildx` plugin in the Docker config.
+the `buildx` plugin. If the Docker config does not load it, the script uses a
+temporary config that names the plugin's folder; `~/.docker` is only read.
 
 ## Your checks, in order
 

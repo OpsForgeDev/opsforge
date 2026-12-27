@@ -12,7 +12,8 @@ plugin, a credential helper and `ssh`, and checks that none runs, before and
 after approval.
 
 This does not cover Terraform: an approved configuration can run `docker` through
-a provisioner or an `external` data source. See the threat model.
+a provisioner or an `external` data source. The review warns about both; see the
+threat model.
 
 ## Problem
 

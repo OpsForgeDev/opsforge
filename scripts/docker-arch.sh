@@ -24,3 +24,31 @@ docker_for() {
 rosetta_check='if [ "$EMULATED" = 1 ] && ! grep -qi rosetta /proc/self/maps; then
     echo "amd64 is not running under Rosetta in this daemon"; exit 1
 fi'
+
+# Where buildx is looked for when docker does not already have it.
+: "${BUILDX_DIRS:=/opt/homebrew/lib/docker/cli-plugins /usr/local/lib/docker/cli-plugins /Applications/Docker.app/Contents/Resources/cli-plugins}"
+
+# use_buildx makes `docker buildx` work. If it does not already, DOCKER_CONFIG
+# is pointed at a temporary folder that names the plugin's folder; the user's
+# config is only read. The caller removes $buildx_tmp. It returns 1 if no plugin
+# is found.
+use_buildx() {
+    buildx_tmp=
+    docker buildx version >/dev/null 2>&1 && return 0
+    for dir in $BUILDX_DIRS; do
+        [ -x "$dir/docker-buildx" ] || continue
+        user_config=${DOCKER_CONFIG:-$HOME/.docker}
+        # The temporary config names no context: keep the current one.
+        if [ -z "${DOCKER_HOST:-}" ]; then
+            DOCKER_CONTEXT=$(docker context show)
+            export DOCKER_CONTEXT
+        fi
+        buildx_tmp=$(mktemp -d)
+        printf '{"cliPluginsExtraDirs":["%s"]}\n' "$dir" >"$buildx_tmp/config.json"
+        [ ! -d "$user_config/contexts" ] || ln -s "$user_config/contexts" "$buildx_tmp/contexts"
+        export DOCKER_CONFIG="$buildx_tmp"
+        docker buildx version >/dev/null 2>&1
+        return
+    done
+    return 1
+}

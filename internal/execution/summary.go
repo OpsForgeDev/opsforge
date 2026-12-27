@@ -32,6 +32,8 @@ type Summary struct {
 	Outputs []Change `json:"outputs"`
 	// Provisioners run commands during apply and do not show as changes.
 	Provisioners []string `json:"provisioners"`
+	// Externals are external data sources: each runs a program.
+	Externals []string `json:"externals"`
 }
 
 // String renders the summary, escaped.
@@ -46,6 +48,9 @@ func (s Summary) String() string {
 	}
 	for _, p := range s.Provisioners {
 		fmt.Fprintf(&b, "  RUNS     %s\n", operation.Escape(p))
+	}
+	for _, e := range s.Externals {
+		fmt.Fprintf(&b, "  RUNS     %s external data source\n", operation.Escape(e))
 	}
 	return b.String()
 }
@@ -78,6 +83,8 @@ func checkKeys(data []byte) error {
 type module struct {
 	Resources []struct {
 		Address      string `json:"address"`
+		Mode         string `json:"mode"`
+		Type         string `json:"type"`
 		Provisioners []struct {
 			Type string `json:"type"`
 		} `json:"provisioners"`
@@ -95,6 +102,18 @@ func (m module) provisioners(prefix string, out []string) []string {
 	}
 	for name, c := range m.ModuleCalls {
 		out = c.Module.provisioners(prefix+"module."+name+".", out)
+	}
+	return out
+}
+
+func (m module) externals(prefix string, out []string) []string {
+	for _, r := range m.Resources {
+		if r.Mode == "data" && r.Type == "external" {
+			out = append(out, prefix+r.Address)
+		}
+	}
+	for name, c := range m.ModuleCalls {
+		out = c.Module.externals(prefix+"module."+name+".", out)
 	}
 	return out
 }
@@ -132,7 +151,7 @@ func Summarize(data []byte) (Summary, error) {
 			RootModule module `json:"root_module"`
 		} `json:"configuration"`
 	}
-	s := Summary{Changes: []Change{}, Outputs: []Change{}, Provisioners: []string{}}
+	s := Summary{Changes: []Change{}, Outputs: []Change{}, Provisioners: []string{}, Externals: []string{}}
 	if err := checkKeys(data); err != nil {
 		return s, err
 	}
@@ -175,6 +194,8 @@ func Summarize(data []byte) (Summary, error) {
 	}
 	s.Provisioners = plan.Configuration.RootModule.provisioners("", s.Provisioners)
 	slices.Sort(s.Provisioners)
+	s.Externals = plan.Configuration.RootModule.externals("", s.Externals)
+	slices.Sort(s.Externals)
 	slices.SortFunc(s.Outputs, func(a, b Change) int { return strings.Compare(a.Address, b.Address) })
 	return s, nil
 }

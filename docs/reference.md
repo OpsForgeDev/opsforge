@@ -39,6 +39,8 @@ Docker, so the connection is not authenticated or encrypted.
 
 A target saved earlier that no longer passes stops the operation that needs it
 and names the command that fixes it. `REGISTRY` is only needed by `docker.push`.
+On a protected install, which does not run Docker, `init` and `project target`
+do not ask for `DOCKER_HOST` or `REGISTRY`; values already set are kept.
 
 ## Operations
 
@@ -90,6 +92,23 @@ rejection reasons are never returned. At most 16 requests wait at once.
 
 Saved requests hold proposed file contents, and saved plans can hold secrets.
 The state directory is readable only by you.
+
+## Programs Terraform runs
+
+The review of every Terraform step names the configuration files that declare a
+provisioner or an `external` data source. The review of `apply` also counts both
+in the reviewed plan, and lists each in the summary.
+
+The warning does not show what will be run, and it can miss:
+
+- a provider that runs programs itself. Providers are programs; none is
+  inspected.
+- at `plan` and earlier, a module outside the project folder, and a remote module
+  that `init` has not yet downloaded. The `apply` review reads them from the plan.
+- anything a named program goes on to start.
+
+It errs towards warning: a module that is never used, a link that cannot be ruled
+out, and a type written with an escape are all listed.
 
 ## Limits
 

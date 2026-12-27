@@ -324,6 +324,12 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 	if len(runs) > 0 {
 		op.Warnings = append(op.Warnings, "apply may run commands: provisioner blocks in "+strings.Join(runs, ", "))
 	}
+	if runs, err = execution.ExternalDataFiles(root); err != nil {
+		return err
+	}
+	if len(runs) > 0 {
+		op.Warnings = append(op.Warnings, "plan and apply may run programs: external data sources in "+strings.Join(runs, ", "))
+	}
 
 	var planPath string
 	store := a.artifacts()
@@ -380,9 +386,7 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 		c := sum.Summary.Counts
 		op.Reviewed = []operation.KV{{Name: "plan", Value: v("plan")}, {Name: "summary", Value: v("summary")},
 			{Name: "changes", Value: fmt.Sprintf("create %d, update %d, delete %d, replace %d", c.Create, c.Update, c.Delete, c.Replace)}}
-		if n := len(sum.Summary.Provisioners); n > 0 {
-			op.Warnings = append(op.Warnings, fmt.Sprintf("apply runs commands: %d provisioner(s)", n))
-		}
+		op.Warnings = append(op.Warnings, summaryWarnings(sum.Summary)...)
 		if c.Delete+c.Replace > 0 {
 			op.Warnings = append(op.Warnings, fmt.Sprintf("this plan DELETES %d and REPLACES %d resources", c.Delete, c.Replace))
 		}
@@ -555,4 +559,16 @@ func (a *Approver) checkBuilder(p *prepared) error {
 		}
 	}
 	return errors.New("the current buildx builder is not the daemon's own (driver docker); run `docker buildx use default`")
+}
+
+// summaryWarnings says what apply runs, from the reviewed plan.
+func summaryWarnings(s execution.Summary) []string {
+	var out []string
+	if n := len(s.Provisioners); n > 0 {
+		out = append(out, fmt.Sprintf("apply runs commands: %d provisioner(s)", n))
+	}
+	if n := len(s.Externals); n > 0 {
+		out = append(out, fmt.Sprintf("apply runs programs: %d external data source(s)", n))
+	}
+	return out
 }

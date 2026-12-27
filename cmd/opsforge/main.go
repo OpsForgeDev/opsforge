@@ -500,9 +500,13 @@ func (a *app) target(projectName, envName string) error {
 	var names []string
 	fmt.Fprintln(a.out, "target variables; enter keeps the shown value, - removes it")
 	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
-		v, err := a.variable(n, current.Vars[n])
-		if err != nil {
-			return err
+		v := current.Vars[n]
+		// Only Docker uses these, and the protected install does not run it:
+		// keep what is there without asking.
+		if !a.protected || n != project.RegistryVar && !slices.Contains(project.DockerVars, n) {
+			if v, err = a.variable(n, v); err != nil {
+				return err
+			}
 		}
 		if v != "" {
 			env.Vars[n] = v

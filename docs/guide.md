@@ -62,7 +62,8 @@ Each answer is checked as you type it; see the
 
 Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `DOCKER_HOST`
 and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
-not. Registering needs an approval.
+not. Registering needs an approval. A protected install does not ask for
+`DOCKER_HOST` or `REGISTRY`, which only Docker uses.
 
 Docker is **experimental** and in 0.0.1 works **only in unprotected mode**
 (`install.sh --user` or Homebrew). The protected install refuses `docker.*`:
@@ -74,7 +75,7 @@ mode has not been run end to end.
 Without the buildx plugin, `docker build` uses Docker's **legacy builder, which
 is deprecated**.
 
-Docker operations need `DOCKER_HOST`. `docker context ls` shows the socket of
+Docker operations, in unprotected mode, need `DOCKER_HOST`. `docker context ls` shows the socket of
 your daemon.
 
 ## A change, end to end

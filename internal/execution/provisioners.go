@@ -17,6 +17,11 @@ import (
 // finds a superset.
 var reProvisioner = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*provisioner[ \t/"*a-zA-Z_{-]`)
 
+// An external data source runs a program at plan and apply. Its type label can
+// be bare or quoted; a quoted label with an escape could spell any type, so it
+// counts too.
+var reExternal = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*data(?:[ \t]|/\*(?s:.*?)\*/)*(?:"external"|external\b|"[^"\n]*\\[^"\n]*")`)
+
 // jsonNames reports whether any key or string in the document is name. It reads
 // tokens, so a duplicated key cannot hide an earlier one, and escapes are
 // decoded. Unreadable JSON counts as a match: Terraform may still read it.
@@ -61,9 +66,21 @@ func binariesOnly(link string) bool {
 }
 
 // ProvisionerFiles lists every configuration file under root that declares a
-// provisioner and so may run commands on apply. No directory is skipped: a
-// module source can point anywhere in the project.
+// provisioner and so may run commands on apply.
 func ProvisionerFiles(rootDir string) ([]string, error) {
+	return configFiles(rootDir, reProvisioner.Match, func(data []byte) bool { return jsonNames(data, "provisioner") })
+}
+
+// ExternalDataFiles lists every configuration file under root that declares an
+// external data source.
+func ExternalDataFiles(rootDir string) ([]string, error) {
+	return configFiles(rootDir, reExternal.Match, func(data []byte) bool { return jsonNames(data, "data") && jsonNames(data, "external") })
+}
+
+// configFiles lists the files a test matches, and the links that cannot be ruled
+// out. No directory is skipped: a module source can point anywhere in the
+// project.
+func configFiles(rootDir string, hcl, jsonForm func([]byte) bool) ([]string, error) {
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
 		return nil, err
@@ -93,7 +110,7 @@ func ProvisionerFiles(rootDir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if isJSON && jsonNames(data, "provisioner") || !isJSON && reProvisioner.Match(data) {
+		if isJSON && jsonForm(data) || !isJSON && hcl(data) {
 			out = append(out, p)
 		}
 		return nil
