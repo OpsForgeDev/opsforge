@@ -30,10 +30,15 @@ run by the owner.
   and `brew test` passed on this Mac (the test runs `opsforge version` only), the
   binary was identical to the release's, then `brew uninstall`. The protected
   install was unchanged.
-- README install path: the agent cloned `v0.0.2` and ran `sh scripts/install.sh`,
-  which stopped at `sudo`, for want of a terminal. **Not completed.**
-- **Not tested:** `agent install` and a Touch ID approval from a Homebrew
-  install; installing from the release on Linux; installing over 0.0.1.
+- README install path, on macOS arm64, from the published `v0.0.2`: the owner
+  ran the clone and `sh scripts/install.sh`. Reported by the owner:
+  `opsforge version` said `0.0.2`; `doctor` said protected, with both MCP entries
+  correct and one warning, about a `terraform` on `PATH`; `audit verify` reported
+  122 events. The agent then compared the installed `opsforge` and
+  `opsforge-helper` with the published archive: identical.
+- **Not tested:** a Touch ID approval from that install; `agent install` and a
+  Touch ID approval from a Homebrew install; installing from the release on
+  Linux; installing over 0.0.1.
 
 ## Release 0.0.1, 2026-12-27
 
@@ -834,5 +839,4 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-The owner runs the README's install of `v0.0.2` and records the result. After
-that the public docs on the website (M7).
+The public docs on the website (M7).

@@ -15,10 +15,10 @@ The script downloads the archive and `SHA256SUMS` from the 0.0.2 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 
-**These commands have not been run against the published 0.0.2 release.** For
-0.0.1 they were run on an Apple silicon Mac: the script downloaded from the
-release, installed, and `opsforge doctor` said protected, without a Touch ID
-approval from that install. They were not run on Linux.
+These commands were run against the published 0.0.2 release on an Apple silicon
+Mac: the script installed from the release, and `opsforge doctor` said
+protected, without a Touch ID approval from that install. **They have not been
+run on Linux.**
 
 This is the **protected** install: root-owned files in `/usr/local`.
 

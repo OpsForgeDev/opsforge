@@ -153,8 +153,7 @@ Do not rely on these yet:
 - a Touch ID approval from a `--user` (unprotected) install, and any Docker
   operation on one;
 - `opsforge agent install` and a Touch ID approval from a Homebrew install;
-- `scripts/install.sh` downloading from the 0.0.2 release, and from any release
-  on Linux;
+- `scripts/install.sh` downloading from a release on Linux;
 - a Touch ID approval from a macOS install made from a release;
 - installing 0.0.2 over 0.0.1;
 - `opsforge project target` on macOS, and `approver remove`;
