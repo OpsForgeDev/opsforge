@@ -143,7 +143,7 @@ func (m *Model) figureRows() []string {
 }
 
 func (m *Model) unavailable() string {
-	return "Figures not available: " + plain(m.figuresErr.Error())
+	return "Figures and alerts not available: " + plain(m.figuresErr.Error())
 }
 
 func indent(lines []string) []string {
@@ -354,7 +354,17 @@ func (m *Model) render(p page, height int) string {
 		}
 	}
 	if len(strip) > 0 && room() < need {
-		strip = m.summary()
+		// The footer does not turn named alerts into a count. The keys go first:
+		// the help has them. A message then takes rows from the table, and is cut
+		// only when a single row is left. A prompt being typed stays whole.
+		if m.figures != nil && m.input == nil && room()+len(foot) >= need {
+			foot = foot[:said]
+			if over := min(1, need) - room(); over > 0 {
+				foot = foot[:len(foot)-over]
+			}
+		} else {
+			strip = m.summary()
+		}
 	}
 	if room() < min(1, need) {
 		border = 0
@@ -504,7 +514,7 @@ func pointer(on bool) string {
 func (m *Model) projectsPage() page {
 	p := page{figures: true, keep: m.near,
 		empty: "none yet: press n to register a folder, or run `opsforge init` in it",
-		keys:  []string{"enter open", "n register", "H history", "t theme", "? help", "q quit"}}
+		keys:  []string{"enter open", "n register", "H history", "? help", "q quit"}}
 	if m.isWide() {
 		p.columns = []column{{"Project", 27, false}, {"Waiting", 7, true}, {"Last operation", 20, false}, {"Status", 13, false}}
 	} else {

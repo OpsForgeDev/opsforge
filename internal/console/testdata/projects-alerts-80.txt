@@ -15,4 +15,4 @@
 ┃ ! terraform.init in website failed at 12-26 16:00                            ┃
 ┃   and 1 more                                                                 ┃
 ┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
- enter open  n register  H history  t theme  ? help  q quit
+ enter open  n register  H history  ? help  q quit

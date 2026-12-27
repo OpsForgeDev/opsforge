@@ -1,8 +1,8 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ >_▘ OPSFORGE 0.0.1 [waiting: not available]               install: protected │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- Figures not available: the audit log could not be read: audit chain broken at
- line 3
+ Figures and alerts not available: the audit log could not be read: audit chain
+ broken at line 3
 ┌─────────────────────────────┬─────────┬──────────────────────┬───────────────┐
 │ Project                     │ Waiting │ Last operation       │ Status        │
 ├─────────────────────────────┼─────────┼──────────────────────┼───────────────┤
@@ -10,4 +10,4 @@
 │   PRODUCTION website        │       - │ -                    │ -             │
 │   billing                   │       - │ project.register     │ pending       │
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
- enter open  n register  H history  t theme  ? help  q quit
+ enter open  n register  H history  ? help  q quit

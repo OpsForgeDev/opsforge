@@ -269,7 +269,7 @@ func TestListWithoutFigures(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := NewModel(sdk.New(in), false, "/")
-	if v := m.View(30); !strings.Contains(v, "Figures not available: the audit log") || !strings.Contains(v, "demo") {
+	if v := m.View(30); !strings.Contains(v, "Figures and alerts not available: the audit log") || !strings.Contains(v, "demo") {
 		t.Fatal(v)
 	}
 	if keys(m, "enter", "enter"); m.screen != review {

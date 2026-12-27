@@ -13,4 +13,4 @@
 \e[2m┃\e[22m   failed at 10:02                    \e[2m┃\e[22m
 \e[2m┃\e[22m ! expires: terraform.plan shop-infra \e[2m┃\e[22m
 \e[2m enter open  n register  H history\e[22m
-\e[2m t theme  ? help  q quit\e[22m
+\e[2m ? help  q quit\e[22m

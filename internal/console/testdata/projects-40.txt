@@ -13,4 +13,4 @@
 ┃   failed at 10:02                    ┃
 ┃ ! expires: terraform.plan shop-infra ┃
  enter open  n register  H history
- t theme  ? help  q quit
+ ? help  q quit
