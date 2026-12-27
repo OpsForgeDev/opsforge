@@ -1,6 +1,6 @@
 # Build state
 
-Updated 2026-12-26. `origin` is the private repository `OpsForgeDev/opsforge`,
+Updated 2026-12-27. `origin` is the private repository `OpsForgeDev/opsforge`,
 with history rewritten by the owner to fix the commit author. The local tracking
 ref shows `origin/main` at `35ee79f`. Later commits are **local only**: they are
 pushed only when the owner asks.
@@ -17,7 +17,7 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | Waiting | Passed on Linux; no console run reported on macOS |
+| M4 Console | Waiting | Passed on Linux; the owner ran the macOS check, result not recorded |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
 | M7 Docker and release | Waiting | Nothing published; Docker only in unprotected mode, never run end to end there |
@@ -119,7 +119,9 @@ Exit test: the whole flow runs in the console with no ID typed.
   history, help, register a folder, SDK.
 - Tested: model tests; on Linux, open project, open request, approve with `a`.
 - **Not tested on a real terminal:** reject, history and register from the
-  console. No console run on macOS has been reported.
+  console by the agent. The owner reported on 2026-12-27 that they ran the
+  console check on macOS. The report did not give the build or the result of each
+  step, so M4 is not marked done here.
 
 ### M5 Install and agent
 
@@ -397,9 +399,9 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4),** if the approvals so far did not go through it: run
-   `opsforge` in a registered folder, open a request, press `a`, use Touch ID.
-   Also reject one and open the history.
+2. **Console on macOS (M4):** run by the owner, reported 2026-12-27. To mark M4
+   done, record that open, approve with `a` and Touch ID, reject and history
+   worked.
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
@@ -419,6 +421,10 @@ Run from the repository folder. Stop at the first failure.
   `golang.org/x` code (BSD-3-Clause). `scripts/scan.sh` checks it.
 - `gitleaks` 8.30.1 found no secret in the history or the tracked files.
 - Nothing has been pushed or published. Publication waits for the owner.
+
+Release text for 0.0.1 is in `README.md`, `docs/guide.md` and
+`docs/release-notes-0.0.1.md`. The plan is a new public `OpsForgeDev/opsforge`
+repository, with the current private one kept under another name.
 
 ## Board and GitHub items (M0, waiting for your approval)
 

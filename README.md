@@ -5,8 +5,9 @@ and file changes. Nothing runs until you approve it in your own terminal.
 
 The engine holds no AI. You use your own assistant (Claude Code or Copilot CLI).
 
-**Status: 0.0.1 in development. Not released.** `BUILD.md` says what has been
-tested and what has not.
+**Status: 0.0.1, a public beta.** Read the
+[release notes](docs/release-notes-0.0.1.md) before you use it. `BUILD.md` says
+what has been tested and what has not.
 
 ```
 // Eraser.io cloud architecture
@@ -32,7 +33,21 @@ Approver > State: audit, single use
 Approver > Tools: approved operation
 ```
 
-In 0.0.1 Docker works only in unprotected mode. `docker` runs plugins and
+## Install
+
+macOS on Apple silicon, or Linux on arm64 or amd64:
+
+    git clone --branch v0.0.1 https://github.com/OpsForgeDev/opsforge
+    cd opsforge
+    sh scripts/install.sh
+
+## Limits to know first
+
+- **"Not production" is not enforced on where Terraform connects.**
+- A program running as you can swap a saved plan before `apply`.
+- The binaries are not notarized, and `brew install` is untested.
+
+In 0.0.1 Docker works only in unprotected mode, and is untested there. `docker` runs plugins and
 credential helpers that any program running as you can change, so the protected
 install does not run it.
 

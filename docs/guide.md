@@ -7,11 +7,27 @@ only: **no provider and no cloud account has been tested.**
 
 ## Install
 
-There is no release yet, so build the archives and install from them. This needs
-Go 1.27, and on macOS the Xcode command line tools.
+You need macOS on Apple silicon, or Linux on arm64 or amd64.
+
+    git clone --branch v0.0.1 https://github.com/OpsForgeDev/opsforge
+    cd opsforge
+    sh scripts/install.sh
+
+The script downloads the archive and `SHA256SUMS` from the 0.0.1 release and
+checks one against the other. That catches a damaged download, not a replaced
+release. **This download had not been run when 0.0.1 was published.**
+
+To build from source instead, with Go 1.27 and on macOS the Xcode command line
+tools:
 
     sh scripts/release.sh
     sh scripts/install.sh --from dist
+
+The binaries are not notarized. macOS is expected to block an archive downloaded
+with a browser; use the script.
+
+Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
+mode**, where a program running as you can replace OpsForge. It is **untested**.
 
 This is the **protected** install: root-owned files in `/usr/local`.
 
@@ -70,7 +86,7 @@ Docker is **experimental** and in 0.0.1 works **only in unprotected mode**
 `docker` runs plugins and credential helpers from places any program running as
 you can change, so a root-owned `docker` would not protect you. See
 [decision record 0003](decisions/0003-docker-in-protected-mode.md). Unprotected
-mode has not been run end to end.
+mode has not been run end to end, so treat Docker as untested.
 
 Without the buildx plugin, `docker build` uses Docker's **legacy builder, which
 is deprecated**.
@@ -123,7 +139,7 @@ Do not rely on these yet:
 - Terraform with any provider, and any cloud account;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
-- the `--user` (unprotected) install, the Homebrew formula, downloading a release;
+- the `--user` (unprotected) install, `brew install`, downloading the release;
 - `opsforge project target`, `approver list` and `approver remove` as commands;
 - rejecting, history and registering from the console on a real terminal;
 - uninstalling on macOS.
