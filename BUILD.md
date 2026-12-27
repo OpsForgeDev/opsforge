@@ -265,7 +265,10 @@ named again. The roadmap's "Console design" was brought up to these rules.
 - `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed. On a
   pseudo-terminal the built console painted the themes, kept the choice across a
   restart, took the variable over it, and gave the terminal back.
-- **Not tested:** how the mark and the themes look in a real terminal.
+- The owner checked in a real terminal, 2026-12-27: the mark and the header
+  border, the themes, the text cursor in a light theme's prompt, resizing,
+  approval with Touch ID and a cancelled prompt, and the shell after quitting.
+  The other checks in the list below are not recorded.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
@@ -694,6 +697,7 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Console 0.0.2: the owner's terminal checks, then a pull request for #3. After that the public docs on the website (M7). M4 is open
-until the owner records the result of the console check; the checks above cover
-it.
+Console 0.0.2, with #3 and #5, is pull request #4. Record the rest of the
+terminal checks above. After that the public docs on the website (M7). M4 is
+open until the owner records the result of the console check; the checks above
+cover it.
