@@ -157,7 +157,6 @@ Do not rely on these yet:
   on Linux;
 - a Touch ID approval from a macOS install made from a release;
 - installing 0.0.2 over 0.0.1;
-- the console's themes, and approving and registering from it, on a real
-  terminal;
+- history, and approving and registering from the console, on a real terminal;
 - `opsforge project target` on macOS, and `approver remove`;
 - uninstalling on macOS.
