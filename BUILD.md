@@ -107,7 +107,7 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 | C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
 | C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost. **Security review open** |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | **Done**, `verify.sh` passed. Production red, selected row bold, borders and keys dim; the review and the alert have none |
-| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | Not started |
+| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Written.** Real-terminal checks wait for the owner |
 
 A snapshot of the review screen and the unprotected-mode alert is taken before
 C3 and must not change.
@@ -141,9 +141,55 @@ Decided by the owner, 2026-12-27:
 - At most 3 alerts, then "and N more". Tables scroll to keep the selection
   visible at any terminal height.
 
-**Security review required before merge:** C5 changes the handoff to
-`opsforge approve` (terminal and cursor restored before it starts). The refresh
-reads the same terminal and belongs to that review.
+Result, 2026-12-27:
+
+- `verify.sh` passed after each step. After C1 it ran as one command; from C2 its
+  host, arm64 and amd64 parts ran at the same time, with the same commands.
+- `e2e-linux.sh` arm64 and amd64 (Rosetta): passed on the code of C6. The
+  console flow in it now runs through the new screens. `dist/` unchanged.
+- No change in `go.mod`, `cmd`, `internal/approver`, `internal/approval`,
+  `internal/signing` or `internal/signer`. The snapshots of the review screen
+  and the alert, taken before C3, still match.
+- **Not tested:** how it looks in a real terminal; Touch ID from this console;
+  resizing (a new size shows at the next key or refresh).
+- Also changed: the history shows local time instead of UTC.
+
+**Security review required before merge**, not done:
+
+- The handoff in `internal/console/run.go`: the terminal and cursor are restored
+  before `opsforge approve` starts, and signals end the console again meanwhile.
+- The 30 second refresh waits on the same terminal and reads only when there is
+  input.
+- Keys typed ahead of the approval prompt still reach it, as in 0.0.1.
+- From the automatic review of C2: an assistant that proposes and cancels
+  without limit (L3, open) can reach the read bound. Then the console shows no
+  figures and no alerts, and says so. Not fixed.
+- From the same review: an unknown alert clears by project, environment and
+  operation, as decided. A later change to other files clears the alert of the
+  first. Not changed; the guide says so.
+
+Checks for the owner, in a real terminal on macOS. The first command builds this
+branch; the second replaces the protected install with it:
+
+    DIST=bin/console-check PLATFORMS=darwin/arm64 sh scripts/release.sh
+    sh scripts/install.sh --from bin/console-check
+
+1. Open `opsforge` at 80 columns or more: borders line up, no line wraps.
+2. Narrow the window below 80, press a key: the short layout, nothing wraps.
+   Make it a few lines high: the selected row stays visible.
+3. Light and dark theme: dim borders and keys readable, `PRODUCTION` red. Then
+   `NO_COLOR=1 opsforge` and `TERM=dumb opsforge`: no colour, marks still there.
+4. Have an assistant propose a change while the project list is open: it appears
+   within 30 seconds and the selection does not move.
+5. Open a request, wait 40 seconds: the review does not change. Open `?` and `H`
+   from it and go back with `h`: the same review, then the list.
+6. Approve with `a` and Touch ID; do it again and cancel the prompt. Both times
+   the prompt looks as before, the cursor is visible, and the console comes back.
+7. Reject with `r` and a reason. Then press `r` again without moving: nothing.
+8. Register a folder with `n`: the cursor shows while typing.
+9. Leave with `q`, with Ctrl-C, and with `kill` from another window: the shell
+   echoes what you type and has a cursor.
+10. `opsforge audit verify` is ok.
 
 ## Each step
 
@@ -545,6 +591,7 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Console 0.0.2, from C1. Then the public docs on the website (M7). M4 is open
-until the owner records the result of the console check. Changes to `main` go
-through a pull request.
+Console 0.0.2: the owner's terminal checks, then the security review, then a
+pull request for #3. After that the public docs on the website (M7). M4 is open
+until the owner records the result of the console check; the checks above cover
+it.

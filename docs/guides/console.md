@@ -2,6 +2,40 @@
 
 Run `opsforge` with no arguments. It lists projects and pending requests, shows a review, rejects with a reason, and shows the history from the audit log. To approve, it starts `opsforge approve` on the same terminal, so the [review screen](../concepts/approvals-and-review.md) and Touch ID or `sudo` are the same. In unprotected mode it shows a warning first.
 
+## What it shows
+
+```
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ OpsForge 0.0.1 [3 waiting]                                install: protected │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ Projects          Waiting           Applied today     Failed today
+ 2                 3                 1                 1
+┌─────────────────────────────┬─────────┬──────────────────────┬───────────────┐
+│ Project                     │ Waiting │ Last operation       │ Status        │
+├─────────────────────────────┼─────────┼──────────────────────┼───────────────┤
+│ > shop-infra                │       1 │ terraform.plan       │ pending       │
+│   PRODUCTION website        │       1 │ terraform.apply      │ pending       │
+│   billing                   │       1 │ project.register     │ pending       │
+└─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
+┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
+┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
+ enter open  n register  H history  ? help  q quit
+```
+
+- **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
+- **A folder waiting to be registered** is listed with the projects. Open it to review it.
+- **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
+- **Alerts**, at most three and then a count, in this order: requests whose outcome is unknown, requests that expire within 5 minutes, and failures of the last 24 hours. An unknown one clears when a later request for the same operation, project and environment is applied. For file changes that can be a change to other files, so check the first one yourself.
+- **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does.
+
+If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Saved requests are not deleted, so an install used for long enough can reach that.
+
+The lists and the history refresh every 30 seconds. A review, a prompt and the approval do not. The selection stays on the same project or request when others appear. If the selected one is gone, enter and `r` do nothing until you move.
+
+Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text.
+
+## Keys
+
 | Key | Does |
 |---|---|
 | arrows or `h j k l` | Move; `l` or enter opens, `h` or esc goes back |
@@ -18,4 +52,5 @@ A rejection reason stays on your machine: it is not returned to the assistant.
 
 - Linux: open a project, open a request, approve with `a`, in the end-to-end checks.
 - macOS: the owner ran the console check; its result is not recorded.
-- **Not tested on a real terminal:** rejecting, history and registering from the console.
+- macOS and Linux, on a pseudo-terminal in the tests: the terminal and cursor are restored after quit, Ctrl-C, an error, SIGTERM and SIGHUP, and before the approver starts.
+- **Not tested on a real terminal:** the layout described here; rejecting, history and registering from the console.
