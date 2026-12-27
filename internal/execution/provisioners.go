@@ -26,7 +26,7 @@ var reExternal = regexp.MustCompile(`(?m)(^|[{};]|\*/)[ \t]*data(?:[ \t]|/\*(?s:
 // tokens, so a duplicated key cannot hide an earlier one, and escapes are
 // decoded. Unreadable JSON counts as a match: Terraform may still read it.
 func jsonNames(data []byte, name string) bool {
-	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	d := json.NewDecoder(bytes.NewReader(data))
 	for {
 		t, err := d.Token()
 		if err == io.EOF {
@@ -110,6 +110,8 @@ func configFiles(rootDir string, hcl, jsonForm func([]byte) bool) ([]string, err
 		if err != nil {
 			return err
 		}
+		// Terraform skips a byte order mark; neither test may trip over it.
+		data = bytes.TrimPrefix(data, []byte("\ufeff"))
 		if isJSON && jsonForm(data) || !isJSON && hcl(data) {
 			out = append(out, p)
 		}

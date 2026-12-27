@@ -11,6 +11,7 @@ import (
 func TestProvisionerFiles(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
+		"bom.tf":                      "\ufeffprovisioner \"local-exec\" {}",
 		"removed.tf":                  "removed {\n  from = terraform_data.a\n  provisioner \"local-exec\" {\n    when = destroy\n  }\n}\n",
 		"oneline.tf":                  `removed { provisioner "local-exec" {} }`,
 		"comment.tf":                  `/* x */ provisioner/* y */"local-exec" {}`,
@@ -28,7 +29,7 @@ func TestProvisionerFiles(t *testing.T) {
 		os.WriteFile(p, []byte(content), 0o644)
 	}
 	got, err := ProvisionerFiles(root)
-	want := []string{".git/x.tf", ".terraform/modules/m.tf", "a/.terraform/providers/y.tf", "comment.tf", "dup.tf.json", "mod/esc.tf.json", "oneline.tf", "removed.tf"}
+	want := []string{".git/x.tf", ".terraform/modules/m.tf", "a/.terraform/providers/y.tf", "bom.tf", "comment.tf", "dup.tf.json", "mod/esc.tf.json", "oneline.tf", "removed.tf"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatal(got, err)
 	}

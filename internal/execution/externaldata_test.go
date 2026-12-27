@@ -12,6 +12,8 @@ import (
 func TestExternalDataFiles(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
+		// Terraform skips a byte order mark.
+		"bom.tf":                  "\ufeffdata \"external\" \"a\" {}",
 		"plain.tf":                "data \"external\" \"a\" {\n  program = [\"x\"]\n}\n",
 		"bare.tf":                 `data external a { program = ["x"] }`,
 		"tight.tf":                `data"external""a"{}`,
@@ -29,7 +31,7 @@ func TestExternalDataFiles(t *testing.T) {
 		os.WriteFile(p, []byte(content), 0o644)
 	}
 	got, err := ExternalDataFiles(root)
-	want := []string{".terraform/modules/m.tf", "bare.tf", "comment.tf", "escaped.tf", "mod/j.tf.json", "oneline.tf", "plain.tf", "tight.tf"}
+	want := []string{".terraform/modules/m.tf", "bare.tf", "bom.tf", "comment.tf", "escaped.tf", "mod/j.tf.json", "oneline.tf", "plain.tf", "tight.tf"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatal(got, err)
 	}
