@@ -1,9 +1,12 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/OpsForgeDev/opsforge/internal/project"
@@ -55,5 +58,72 @@ func TestFindingAssistantFromProject(t *testing.T) {
 		if _, err := os.Stat(marker); err == nil {
 			t.Fatalf("%v ran a binary from the project:\n%s", args, out)
 		}
+	}
+}
+
+// Each assistant's failure is on its own line, and what a CLI printed stays
+// escaped. Errors of other commands stay on one line.
+func TestAgentErrorsHaveLineBreaks(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("opsforge refuses to run as root")
+	}
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	home, bin := filepath.Join(base, "home"), filepath.Join(base, "bin")
+	os.MkdirAll(home, 0o700)
+	os.MkdirAll(bin, 0o755)
+	// claude fails to add, with two lines and an escape code; copilot has an
+	// entry of another program.
+	for cli, script := range map[string]string{
+		"claude":  "#!/bin/sh\n[ \"$2\" = add ] && printf 'first\\033[2J\\nsecond\\n'\nexit 1\n",
+		"copilot": "#!/bin/sh\necho '{\"opsforge\":{\"source\":\"user\",\"command\":\"/bin/echo\",\"args\":[\"mcp\",\"serve\"]}}'\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, cli), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	self, _ := os.Executable()
+	cmd := exec.Command(self, "agent", "install")
+	cmd.Dir = home
+	cmd.Env = []string{"OPSFORGE_TEST_AS_MAIN=1", "HOME=" + home, "PATH=" + bin + ":/usr/bin:/bin"}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err == nil {
+		t.Fatal("no error")
+	}
+	got := strings.Split(strings.TrimSuffix(stderr.String(), "\n"), "\n")
+	want := []string{
+		`opsforge: claude: adding the MCP server failed: first\x1b[2J`,
+		`opsforge: second`,
+		"opsforge: copilot: an MCP server named opsforge is not the user entry for this binary; not changed. Remove it with `copilot mcp remove opsforge` and install again",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// Removing: both entries are this binary's, and both removals fail.
+	exe, _ := filepath.EvalSymlinks(self)
+	for cli, entry := range map[string]string{
+		"claude":  "printf 'Scope: User config\\nCommand: " + exe + "\\nArgs: mcp serve\\n'",
+		"copilot": `echo '{"opsforge":{"source":"user","command":"` + exe + `","args":["mcp","serve"]}}'`,
+	} {
+		script := "#!/bin/sh\n[ \"$2\" = get ] && { " + entry + "; exit 0; }\necho refused\nexit 1\n"
+		if err := os.WriteFile(filepath.Join(bin, cli), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd = exec.Command(self, "agent", "remove")
+	cmd.Dir = home
+	cmd.Env = []string{"OPSFORGE_TEST_AS_MAIN=1", "HOME=" + home, "PATH=" + bin + ":/usr/bin:/bin"}
+	stderr.Reset()
+	cmd.Stderr = &stderr
+	cmd.Run()
+	if got, want := stderr.String(), "opsforge: claude: refused\nopsforge: copilot: refused\n"; got != want {
+		t.Errorf("remove: got %q, want %q", got, want)
+	}
+
+	var other strings.Builder
+	report(&other, errors.New("no file a\nopsforge: approved"))
+	if got := other.String(); got != `opsforge: no file a\nopsforge: approved`+"\n" {
+		t.Errorf("a value started a line of its own: %q", got)
 	}
 }
