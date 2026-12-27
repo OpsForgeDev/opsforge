@@ -236,6 +236,12 @@ named again. The roadmap's "Console design" was brought up to these rules.
   saved requests, so a loop can slow the queue. An assistant with a shell can use
   the CLI, which is not limited.
 
+**After the pull request (#4)**, 2026-12-27, tests first:
+
+- A review found that a short window dropped the reason the figures could not be
+  read and showed no alerts. It now says `! figures and alerts not available`,
+  down to two lines high.
+
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
 then says `0.0.2-dev`:

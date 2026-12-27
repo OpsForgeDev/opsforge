@@ -1,6 +1,7 @@
 package console
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -101,6 +102,34 @@ func TestAlertsInSmallWindows(t *testing.T) {
 			v := checkFits(t, withAlerts(t, w, 16), w, h)
 			if !(strings.Contains(v, "outcome") && strings.Contains(v, "failed")) && !strings.Contains(v, "unknown 1, failed 1, expiring 16") {
 				t.Errorf("%dx%d:\n%s", w, h, v)
+			}
+		}
+	}
+}
+
+// Without figures there are no alerts. Every window with a line to spare says
+// so, also one too small for the reason.
+func TestUnreadableFiguresInSmallWindows(t *testing.T) {
+	err := errors.New("the saved requests could not be read: request record 0123456789abcdef0123456789abcdef is unreadable")
+	for _, w := range []int{40, 79, 80, 100} {
+		for _, listed := range []bool{true, false} {
+			m := fixture(t, w)
+			m.figures, m.figuresErr = nil, err
+			if !listed {
+				m.projectList, m.requestList = nil, nil
+			}
+			var silent []int
+			for h := 2; h <= 40; h++ {
+				v := checkFits(t, m, w, h)
+				if !strings.Contains(v, "not available") && !strings.Contains(v, "n/a") {
+					silent = append(silent, h)
+				}
+				if listed && !strings.Contains(v, "> ") {
+					t.Errorf("%dx%d: the selection is gone:\n%s", w, h, v)
+				}
+			}
+			if silent != nil {
+				t.Errorf("%d columns, projects listed %v: nothing says so at heights %v", w, listed, silent)
 			}
 		}
 	}

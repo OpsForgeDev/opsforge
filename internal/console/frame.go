@@ -271,8 +271,12 @@ func (m *Model) strip() []string {
 	return out
 }
 
-// summary is the strip in one line, for a window too small for it.
+// summary is the strip in one line, for a window too small for it. Without
+// figures there is nothing to count, and the line says that instead.
 func (m *Model) summary() []string {
+	if m.figures == nil {
+		return []string{"! figures and alerts not available"}
+	}
 	count := map[string]int{}
 	for _, a := range m.figures.Alerts {
 		count[a.Kind]++
@@ -343,15 +347,14 @@ func (m *Model) render(p page, height int) string {
 	need := min(3, len(p.rows))
 	for _, part := range []*[]string{&figures, &crumb, &head, &stopped} {
 		if room() < need {
+			if part == &figures && len(figures) > 0 && m.figures == nil {
+				strip = m.summary() // the reason goes with them
+			}
 			*part = nil
 		}
 	}
 	if len(strip) > 0 && room() < need {
-		if m.figures != nil {
-			strip = m.summary()
-		} else {
-			strip = nil
-		}
+		strip = m.summary()
 	}
 	if room() < min(1, need) {
 		border = 0
