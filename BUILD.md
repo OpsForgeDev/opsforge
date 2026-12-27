@@ -1,6 +1,6 @@
 # Build state
 
-Updated 2026-12-28. **0.0.1 is released**; see "Release 0.0.1". `origin` is the
+Updated 2026-12-28. **0.0.2 is released**; see "Release 0.0.2". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
@@ -8,6 +8,32 @@ the owner asks.
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
+
+## Release 0.0.2, 2026-12-28
+
+- Tag `v0.0.2` at commit `198fb54` (#7, #8, #9). The release is immutable:
+  <https://github.com/OpsForgeDev/opsforge/releases/tag/v0.0.2>
+- Checksums:
+
+      aac43c685ec5249fdba16b6f2f0a1e6b8e80338834ed26b00fec223798173288  opsforge_0.0.2_darwin_arm64.tar.gz
+      5e4e3c1aa42c71eb2fdedf82ff22123a6ac10c3c99e9cb132d614424c1779d9a  opsforge_0.0.2_linux_amd64.tar.gz
+      74f5b81d52fef2966f36fe4f3b1fedbeec51df45ef4ed588d699f6a43ca1c0cf  opsforge_0.0.2_linux_arm64.tar.gz
+
+- Before publishing, on `198fb54`: `verify.sh` passed, and `e2e-linux.sh` passed
+  on arm64 and on amd64 under Rosetta. The Linux binaries in the release archives
+  are byte-identical to the ones those runs built. The owner's installed
+  `opsforge` and `opsforge-helper` were identical to the macOS archive.
+- After publishing: `gh release verify v0.0.2` passed; the four files,
+  downloaded, were identical to the local ones and each passed
+  `gh release verify-asset`.
+- Homebrew tap: formula updated by `OpsForgeDev/homebrew-tap#1`. `brew install`
+  and `brew test` passed on this Mac (the test runs `opsforge version` only), the
+  binary was identical to the release's, then `brew uninstall`. The protected
+  install was unchanged.
+- README install path: the agent cloned `v0.0.2` and ran `sh scripts/install.sh`,
+  which stopped at `sudo`, for want of a terminal. **Not completed.**
+- **Not tested:** `agent install` and a Touch ID approval from a Homebrew
+  install; installing from the release on Linux; installing over 0.0.1.
 
 ## Release 0.0.1, 2026-12-27
 
@@ -45,10 +71,10 @@ run by the owner.
 | M1 Engine core | **Done** | |
 | M2 Approval | **Done** | |
 | M3 File changes and MCP | **Done** | |
-| M4 Console | Waiting | Passed on Linux; on macOS, history and approving with `a` from this console are not confirmed |
+| M4 Console | **Done** | |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | Waiting | 0.0.1 released; website docs not started; Docker never run end to end in unprotected mode |
+| M7 Docker and release | Waiting | 0.0.1 and 0.0.2 released; website docs not started; Docker never run end to end in unprotected mode |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -87,8 +113,6 @@ agent that writes this file read the audit log.
 - The console themes: OK, checked on 2026-12-28. The saved theme choice was
   last written at 00:15 that night, after the install.
 
-**Not run:** history.
-
 Whether the approvals were made from the console or from a command is not
 recorded.
 
@@ -96,6 +120,15 @@ The agent, not the owner, compared the installed `opsforge` and
 `opsforge-helper` with the first draft release's macOS archive: identical. From
 its shell `opsforge version` said `0.0.2`, and `doctor` said protected with both
 MCP entries.
+
+On the `0.0.2` built from `198fb54`, the released one:
+
+- A folder registered from the console, approved there with `a` and Touch ID.
+  The log holds it; `audit verify`: ok, 122 events.
+- The console's history showed it and the earlier rejection. Reported by the
+  owner.
+- `opsforge version` said `0.0.2`, and `doctor` said protected, with both MCP
+  entries and one warning, about a `terraform` on `PATH`.
 
 ## Earlier reports the audit log does not support
 
@@ -744,9 +777,7 @@ Run from the repository folder. Stop at the first failure.
 1. **Left from M5:** run `opsforge agent install` over an unedited file from an
    earlier build, and start Copilot outside any project to see that it asks.
 
-2. **Console on macOS (M4):** rejecting is recorded under "Release check of the
-   installed 0.0.2". Left: approve with `a` and Touch ID from the console, and
-   history.
+2. **Console on macOS (M4):** done. See "Release check of the installed 0.0.2".
 
 3. **The new `init` and `target` behaviour.** Run `opsforge init` again in a
    registered folder, edit an environment, and check that pressing enter
@@ -780,8 +811,7 @@ publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
   first draft release was built from it. Its pages stated checks the audit log
   does not support, so it is replaced by a build of the commit that holds this
   correction.
-- **Not done:** publishing, tag, Homebrew tap. **Not run:** anything from a
-  published `0.0.2`.
+- Published: see "Release 0.0.2".
 
 ## Board and GitHub items (M0, waiting for your approval)
 
@@ -804,7 +834,5 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Replace the draft release with a build of this commit. The owner installs it.
-Then, when the owner says so: publish `v0.0.2`, verify it, update the Homebrew
-formula, and run the README's install. After that the public docs on the website
-(M7).
+The owner runs the README's install of `v0.0.2` and records the result. After
+that the public docs on the website (M7).
