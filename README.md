@@ -41,9 +41,9 @@ macOS on Apple silicon, or Linux on arm64 or amd64:
     cd opsforge
     sh scripts/install.sh
 
-Installing 0.0.2 from the published release has not been run. For 0.0.1 it was
-run on an Apple silicon Mac, giving a protected install, without a Touch ID
-approval from it; it was not run on Linux.
+Installing 0.0.2 from the published release was run on an Apple silicon Mac,
+giving a protected install, without a Touch ID approval from it; it has not been
+run on Linux.
 
 ## Limits to know first
 
