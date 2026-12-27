@@ -777,8 +777,8 @@ publishing, so the copies at tag `v0.0.1` still call `brew install` untested.
   first draft release was built from it. Its pages stated checks the audit log
   does not support, so it is replaced by a build of the commit that holds this
   correction.
-- **Not done:** publishing, tag, Homebrew tap. **Not run:** `release.sh` for
-  the macOS archive of `0.0.2`, and anything from a published `0.0.2`.
+- **Not done:** publishing, tag, Homebrew tap. **Not run:** anything from a
+  published `0.0.2`.
 
 ## Board and GitHub items (M0, waiting for your approval)
 
