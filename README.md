@@ -40,4 +40,5 @@ install does not run it.
 - [Reference](docs/reference.md): commands, operations, files, limits.
 - [Threat model](docs/threat-model.md): what is and is not protected.
 
-Licence: Apache 2.0, Mirko Lantieri.
+Licence: Apache 2.0, Mirko Lantieri. The binaries include third-party code;
+see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

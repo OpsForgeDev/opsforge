@@ -373,10 +373,16 @@ Run from the repository folder. Stop at the first failure.
    install` and `opsforge doctor`: it says Docker is not used. Ask the agent for
    a Docker build: it says why it cannot.
 
-5. **Before anything is published.** Decide whether `opsforge-roadmap.md` (it has
-   Pro pricing) and the two agent source files at the root go into the
-   repository; they are not committed. The embedded copies of the agent files
-   are.
+5. **Before anything is published.** Decide what happens to the history and to
+   this file (see "Release preparation"). The root plan and agent source files
+   are not committed; the embedded copies of the agent files are.
+
+## Release preparation, 2026-12-27
+
+- Release archives now carry `THIRD_PARTY_NOTICES`: the binaries hold Go and
+  `golang.org/x` code (BSD-3-Clause). `scripts/scan.sh` checks it.
+- `gitleaks` 8.30.1 found no secret in the history or the tracked files.
+- Nothing has been pushed or published. Publication waits for the owner.
 
 ## Board and GitHub items (M0, waiting for your approval)
 

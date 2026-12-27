@@ -13,6 +13,7 @@ class Opsforge < Formula
   def install
     bin.install "opsforge"
     libexec.install "opsforge-helper"
+    prefix.install "THIRD_PARTY_NOTICES"
   end
 
   def caveats

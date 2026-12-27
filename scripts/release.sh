@@ -22,7 +22,7 @@ for p in $platforms; do
 		[ "$(uname -s)" = Darwin ] || { echo "the macOS helper needs a Mac"; exit 1; }
 		swiftc -O -target arm64-apple-macosx14.0 -o "$stage/opsforge-helper" helper/macos/main.swift
 	fi
-	cp LICENSE "$stage/"
+	cp LICENSE THIRD_PARTY_NOTICES "$stage/"
 	COPYFILE_DISABLE=1 tar --no-xattrs -C "$stage" -czf "$dist/opsforge_${version}_${os}_${arch}.tar.gz" .
 	rm -rf "${stage:?}"
 done

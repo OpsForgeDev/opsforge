@@ -22,7 +22,13 @@ for m in $(printf '%s\n' "$modules" | sort -u); do
 	esac
 	dir=$(go list -m -f '{{.Dir}}' "$m")
 	case $m in
-	golang.org/x/*) grep -q 'Redistribution and use in source and binary forms' "$dir/LICENSE" || { echo "scan: licence of $m changed"; exit 1; } ;;
+	golang.org/x/*)
+		grep -q 'Redistribution and use in source and binary forms' "$dir/LICENSE" || { echo "scan: licence of $m changed"; exit 1; }
+		# BSD-3-Clause: a binary release carries the notice.
+		grep -qF "$m" THIRD_PARTY_NOTICES && [ "$(grep -cxF -f "$dir/LICENSE" THIRD_PARTY_NOTICES)" -ge "$(grep -c . "$dir/LICENSE")" ] ||
+			{ echo "scan: THIRD_PARTY_NOTICES does not carry the licence of $m"; exit 1; }
+		;;
 	esac
 done
+grep -q 'cp LICENSE THIRD_PARTY_NOTICES ' scripts/release.sh || { echo "scan: release.sh does not pack the notices"; exit 1; }
 echo "scan: ok"
