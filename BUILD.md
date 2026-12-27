@@ -580,16 +580,20 @@ Not pushed. The version is still `0.0.2-dev`.
 - R1: the theme hint left the footer. The key hints, then a message, make way
   before a named alert becomes a count.
 - R2: without figures the screen says `Figures and alerts not available`.
+- [#6](https://github.com/OpsForgeDev/opsforge/issues/6), the two `agent` fixes
+  (commits `97a60e9`, `aa12f0a`):
 - `agent remove` leaves an `opsforge` MCP entry that is not the user entry for
   this binary. A `claude` entry of the home folder hides the user entry, so
   then both stay; checked with the real `claude` 2.1.352.
 - The errors of `agent install` and `remove` are each on their own line.
 - Expiry messages: six expiry paths were run through the approver with a moved
-  clock and a stand-in signer. Each message is on the troubleshooting page, and
-  the request is left as the page says. Not triggered: `the request expired`,
-  which needs the clock to pass the limit between two reads; it is not on the
-  page. No test ties the page to the code.
-- R3 (`PRODUCTION` is faint in some themes) is a draft issue, not published.
+  clock and a stand-in signer, and each left the request as the page says. Two
+  messages were missing from the page and are now on it, both read from the
+  code and not triggered: `the request expired`, and the one `opsforge init`
+  prints for a request that lapsed. `internal/docscheck` now fails when an
+  expiry message in the code is not on the page.
+- R3 (`PRODUCTION` is faint in some themes) is a draft item on the project
+  board.
 - N2 and the Homebrew checks moved to 0.0.3.
 
 ## Known limits
