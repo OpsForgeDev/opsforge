@@ -80,6 +80,4 @@ A rejection reason stays on your machine: it is not returned to the assistant.
 
 - Linux: open a project, open a request, approve with `a`, in the end-to-end checks.
 - macOS and Linux, on a pseudo-terminal in the tests: the terminal and cursor are restored after quit, Ctrl-C, an error, SIGTERM and SIGHUP, and before the approver starts.
-- macOS, in a real terminal, by the owner: the mark, the themes, the cursor in a prompt, resizing, approval with Touch ID and a cancelled prompt, and the shell after quitting.
-- macOS, in a real terminal, by the owner at `d45ce17`: the terminal checks, rejecting, history and registering from the console among them.
-- **Not recorded from a real terminal:** the figures and alerts.
+- **Not run in a real terminal:** the screen, its figures and alerts, themes, approving, rejecting, history and registering from the console.
