@@ -102,10 +102,10 @@ Each step: a test that fails first, then the code, `verify.sh`, the result here.
 | Step | Content | State |
 |---|---|---|
 | C1 Navigation | Back after help or history opened from a review stayed on that review; help opened already scrolled. Both reproduced by failing tests, which also showed a third: after history, the review showed the audit log instead of the request. All fixed, separate commit | **Done**, `verify.sh` passed |
-| C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | **Done**, `verify.sh` passed. Alerts are ordered unknown, expiring, failed, so that failures of the last 24 hours cannot push out a request about to expire |
+| C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | **Done**, `verify.sh` passed. Alert rules changed after the security review |
 | C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | **Done**, `verify.sh` passed. The end-to-end script now waits for "Last operation" instead of the old title |
 | C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
-| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost. **Security review open** |
+| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost |
 | C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | **Done**, `verify.sh` passed. Production red, selected row bold, borders and keys dim; the review and the alert have none |
 | C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Written.** Real-terminal checks wait for the owner |
 
@@ -118,15 +118,18 @@ How the figures are read (details chosen by the agent):
   time of the outcome. `refused` (approved, then not started) counts as failed,
   because its request is saved as `failed`.
 - Unknown comes from saved requests: when an outcome cannot be recorded, there
-  is no audit event for it.
+  is no audit event for it. It is dated by the request's last event.
 - Bounds: the audit log at its existing 64 MiB limit, read whole because the
   hash chain cannot be checked from a part; 10,000 saved requests and 64 MiB of
   them. Over a bound counts as unreadable.
 - Requests that the audit log shows as cancelled, rejected or expired are not
   opened and do not count. Those still waiting (at most 16) are opened but do
   not count.
-- Applied and failed requests count and are never deleted, so a long-used
-  install can still reach the bound. Pruning is not in this plan.
+- Requests that ran are never deleted. Those whose outcome the log holds are
+  opened only while the bound has room, the latest written first; for the rest
+  the log stands in. Failures of an operation other than a file change, in the
+  last 24 hours, and unknown ones of the last 7 days, are always opened: their
+  alert needs the environment. Pruning is not in this plan.
 - A project is marked when any of its environments is production or
   unconfirmed. The mark is `PRODUCTION`, or `PROD` below 80 columns.
 
@@ -138,13 +141,12 @@ Decided by the owner, 2026-12-27:
   could take keys meant for the approval prompt.
 - The selection follows the project or request ID. If the selected item is gone,
   `r` and enter do nothing until the user moves.
-- A failed alert stays 24 hours. An unknown one clears when a later request for
-  the same project, environment and operation is applied. "Failed today" keeps
-  local midnight.
-- Changed the same day: an unknown file change clears only when one later applied
-  change covers all the same files in that project and environment. Terraform
-  is as above.
-- At most 3 alerts, then "and N more". Tables scroll to keep the selection
+- A failed alert stays 24 hours. "Failed today" keeps local midnight.
+- Changed after the security review: an unknown alert stays 7 days and nothing
+  clears it. The earlier rules that did are removed.
+- At most 3 unknown and failed alerts, then "and N more". Requests about to
+  expire take one line, with a count. In a window too small for the strip, one
+  line counts unknown, failed and expiring. Tables scroll to keep the selection
   visible at any terminal height.
 
 Result, 2026-12-27:
@@ -160,13 +162,14 @@ Result, 2026-12-27:
   resizing (a new size shows at the next key or refresh).
 - Also changed: the history shows local time instead of UTC.
 
-**Security review required before merge**, not done:
+**Security review required before merge** (done, see below). It was to cover:
 
 - The handoff in `internal/console/run.go`: the terminal and cursor are restored
   before `opsforge approve` starts, and signals end the console again meanwhile.
 - The 30 second refresh waits on the same terminal and reads only when there is
   input.
-- Keys typed ahead of the approval prompt still reach it, as in 0.0.1.
+- Keys typed ahead of the approval prompt do not reach it: `ask` in
+  `cmd/opsforge` drops them (`TestAskDropsTypedAhead`).
 - `fromAudit` in `sdk/overview.go` trusts the audit log on which requests are
   closed. If a cancel was recorded but its record could not be saved, the console
   does not count or list that request.
@@ -182,6 +185,24 @@ Result, 2026-12-27:
   `scripts/install.sh`; a test fails if they differ.
 - `verify.sh` passed (its parts at the same time). `e2e-linux.sh` arm64 and
   amd64 passed.
+
+**Security review of `fae742e..e272a49`**, 2026-12-27: no Critical or High, three
+Medium, four Low. Fixed, tests first:
+
+- M1, unknown alerts hidden by the clearing rules: the rules are removed.
+- M2, alerts pushed away by proposals: as under "Decided by the owner".
+- L1, 11 applied 1 MiB changes ended the figures: see "How the figures are read".
+- L2, a terminal changed by the approver's child was given back at quit: it is
+  restored when the child ends.
+- L3, Ctrl-C was lost when read with another key.
+- L4, a wrong sentence here about typed-ahead keys.
+- Also: `TestApprovalHandoff` failed in a terminal with colour. The console
+  tests now set `NO_COLOR`.
+
+Not fixed, by the owner's decision: M3, an assistant can slow approve and reject
+(`docs/security/known-limits.md`; also in 0.0.1). Its issue is drafted, not
+published. The roadmap's "Console design" still says at most 3 alerts of all
+kinds.
 
 **The audit log can no longer be filled by an assistant**, approved by the owner
 2026-12-27, tests first:
@@ -635,7 +656,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Console 0.0.2: the owner's terminal checks, then the security review, then a
-pull request for #3. After that the public docs on the website (M7). M4 is open
+Console 0.0.2: the owner's terminal checks, then a pull request for #3. After that the public docs on the website (M7). M4 is open
 until the owner records the result of the console check; the checks above cover
 it.

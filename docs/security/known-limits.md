@@ -75,6 +75,24 @@
     earlier plans and builds no longer count.
   - An assistant with its own shell is not held by the limit: it can run
     `opsforge init`, or change the log itself.
+- **An assistant can make your approve and reject wait.** Every propose and
+  status call reads all saved requests while it holds the queue lock, and yours
+  wait for that lock. Requests are never deleted, so the wait grows with them,
+  and with the number of MCP servers calling. The 48 MiB limit does not stop it:
+  a proposal is refused only after that read. Measured on macOS arm64 with a
+  full log, 40 cancelled 1 MiB proposals and 6 servers calling in a loop: a
+  reject took about 5 s, and so did the read that starts an approval, against
+  about 15 ms in an empty state folder. No approval failed in that test. Whether
+  enough records can make one outlast its 5 minutes is not tested. Nothing runs
+  without approval because of this. It is in 0.0.1 too. To shorten the wait,
+  stop the assistants.
+- **An unknown outcome is an alert for 7 days only.** Open the console after a
+  run that died. The history keeps the event. If the outcome could not be
+  recorded at all, the history ends at `started`.
+- **The console can trust the audit log over a saved request.** If an outcome
+  was written to the log but the request could not be saved, the request is
+  `unknown`. The console reads such records while there is room for them, the
+  latest first; past that it shows what the log says.
 - **Some folders are not part of the tree bound to a Terraform step:** `.git`,
   `<directory>/.terraform/providers` and the `.git` folders of downloaded
   modules. They may hold no `.tf` or `.tf.json` file, so no module runs from

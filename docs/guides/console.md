@@ -17,19 +17,20 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 │   PRODUCTION website        │       1 │ terraform.apply      │ pending       │
 │   billing                   │       1 │ project.register     │ pending       │
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
-┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
+┃ ! 1 request expires within 5 min                                             ┃
  enter open  n register  H history  ? help  q quit
 ```
 
 - **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
-- **Alerts**, at most three and then a count, in this order: requests whose outcome is unknown, requests that expire within 5 minutes, and failures of the last 24 hours. An unknown one clears when a later request for the same operation, project and environment is applied. For a file change, that must be one later change to all the same files: one that shares only some of them clears nothing.
+- **Alerts.** First the requests whose outcome is unknown, then the failures of the last 24 hours: at most three of the two, then a count. Below them, one line says how many requests expire within 5 minutes, marked `PRODUCTION` if any of them is on production.
+- **An unknown outcome stays for 7 days.** Nothing clears it sooner: a later run that succeeds does not say what the unknown one did. Check the real state yourself. After 7 days it is still in the history, but no longer an alert.
 - **"The audit log is nearly full; assistants cannot propose"** is shown below the alerts and does not take the place of one. See [below](#when-the-audit-log-is-nearly-full).
-- **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does.
+- **Below 80 columns** the figures and the last operation are left out. In a very small window other parts go too, before the selected row does. Alerts that do not fit become one line, such as `! unknown 1, failed 1, expiring 3`. Only a window with a single line for them and the selected row shows the row alone, and below 38 columns the line is cut.
 
-If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Requests that were cancelled, rejected or left to expire do not count, nor do those still waiting, so an assistant cannot use up that room with them. Applied and failed requests are not deleted and do count, and every request adds to the audit log, so an install used for long enough can reach either limit.
+If the saved requests or the audit log cannot be read in full, the console says why and shows no figures and no alerts. The lists still work if the requests can be read. The figures are read from at most 10,000 saved requests, 64 MiB of them, and 64 MiB of audit log. Requests that were cancelled, rejected or left to expire do not count, nor do those still waiting, so an assistant cannot use up that room with them. Requests that ran are opened only while there is room, the latest first; for the others the audit log stands in. Every request adds to the audit log, so an install used for long enough can reach that limit.
 
 The lists and the history refresh every 30 seconds. A review, a prompt and the approval do not. The selection stays on the same project or request when others appear. If the selected one is gone, enter and `r` do nothing until you move.
 
