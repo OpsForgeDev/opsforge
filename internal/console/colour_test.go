@@ -1,6 +1,7 @@
 package console
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -51,7 +52,7 @@ func TestColourOnlyColours(t *testing.T) {
 					t.Fatalf("%dx%d, screen %d: the text changed:\n%s", w, h, s, got)
 				}
 				for _, l := range strings.Split(got, "\n") {
-					bold, dim, red := false, false, false
+					bold, dim, red, green := false, false, false, false
 					for _, code := range sgr.FindAllString(l, -1) {
 						for _, c := range strings.Split(strings.Trim(code, "\x1b[m"), ";") {
 							switch c {
@@ -63,14 +64,17 @@ func TestColourOnlyColours(t *testing.T) {
 								bold, dim = false, false
 							case "31":
 								red = true
+							case "7", "27": // the block of the mark
+							case "32":
+								green = true
 							case "39":
-								red = false
+								red, green = false, false
 							default:
 								t.Fatalf("unexpected code %q", code)
 							}
 						}
 					}
-					if bold || dim || red {
+					if bold || dim || red || green {
 						t.Fatalf("a style runs on after %q", l)
 					}
 				}
@@ -100,4 +104,33 @@ func TestReviewAndAlertHaveNoColour(t *testing.T) {
 	}
 	m.screen = alert
 	snapshot(t, "alert", m.View(30))
+}
+
+// Every screen of the shared layout carries the website's mark and the name: the
+// prompt in a block, and the green spark beside it.
+func TestBrand(t *testing.T) {
+	for _, w := range []int{40, 80} {
+		m := fixture(t, w)
+		m.project = &m.projectList[0]
+		for _, s := range []screen{projects, requests, history, help} {
+			m.screen, m.colour = s, false
+			if lines := strings.Split(m.View(30), "\n"); !strings.HasPrefix(lines[1], "│ >_▘ OPSFORGE 0.0.1 [") {
+				t.Errorf("%d columns, screen %d: %q", w, s, lines[1])
+			}
+			m.colour = true
+			if v := m.View(30); !strings.Contains(v, "\x1b[7m>_\x1b[27m\x1b[32m▘ OPSFORGE\x1b[39m") {
+				t.Errorf("%d columns, screen %d, no mark: %q", w, s, strings.Split(v, "\n")[1])
+			}
+		}
+	}
+}
+
+// The longer mark does not cut the header of a narrow window.
+func TestNarrowHeaderIsWhole(t *testing.T) {
+	m := fixture(t, 40)
+	m.version = "0.0.2-dev"
+	m.figures, m.figuresErr = nil, errors.New("x")
+	if v := m.View(30); !strings.Contains(v, "│ >_▘ OPSFORGE 0.0.2-dev [waiting n/a] │") {
+		t.Error(v)
+	}
 }

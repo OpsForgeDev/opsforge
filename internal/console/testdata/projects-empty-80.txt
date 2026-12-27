@@ -1,5 +1,5 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ OpsForge 0.0.1 [0 waiting]                                install: protected │
+│ >_▘ OPSFORGE 0.0.1 [0 waiting]                            install: protected │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Projects          Waiting           Applied today     Failed today
  0                 0                 0                 0

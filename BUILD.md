@@ -241,6 +241,9 @@ named again. The roadmap's "Console design" was brought up to these rules.
 - A review found that a short window dropped the reason the figures could not be
   read and showed no alerts. It now says `! figures and alerts not available`,
   down to two lines high.
+- The owner asked for branding. The header carries the website's mark,
+  `>_▘ OPSFORGE`, in place of a first `◆` that was never committed. The review
+  and the unprotected alert are unchanged.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`

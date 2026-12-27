@@ -6,7 +6,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ OpsForge 0.0.2 [3 waiting]                                install: protected │
+│ >_▘ OPSFORGE 0.0.2 [3 waiting]                            install: protected │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Projects          Waiting           Applied today     Failed today
  2                 3                 1                 1
@@ -22,6 +22,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
  enter open  n register  H history  ? help  q quit
 ```
 
+- **Header.** Every screen but the review and the unprotected alert starts with `>_▘ OPSFORGE`, the version, the number waiting and the install mode. `>_▘` is the mark of the website: a block with the prompt cut out of it, and a green square beside it.
 - **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
@@ -34,7 +35,7 @@ If the saved requests or the audit log cannot be read in full, the console says 
 
 The lists and the history refresh every 30 seconds. A review, a prompt and the approval do not. The selection stays on the same project or request when others appear. If the selected one is gone, enter and `r` do nothing until you move.
 
-Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text.
+Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text. The square and the name in the header are green.
 
 ## When the audit log is nearly full
 

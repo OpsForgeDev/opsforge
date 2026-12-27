@@ -1,5 +1,5 @@
 \e[2m╭──────────────────────────────────────────────────────────────────────────────╮\e[22m
-\e[2m│\e[22m OpsForge 0.0.1 [3 waiting]                                install: protected \e[2m│\e[22m
+\e[2m│\e[22m \e[7m>_\e[27m\e[32m▘ OPSFORGE\e[39m 0.0.1 [3 waiting]                            install: protected \e[2m│\e[22m
 \e[2m╰──────────────────────────────────────────────────────────────────────────────╯\e[22m
  Projects          Waiting           Applied today     Failed today
  2                 3                 1                 1

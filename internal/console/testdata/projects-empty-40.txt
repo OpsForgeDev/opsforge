@@ -1,5 +1,5 @@
 ╭──────────────────────────────────────╮
-│ OpsForge 0.0.1 [0 waiting]           │
+│ >_▘ OPSFORGE 0.0.1 [0 waiting]       │
 │ install: protected                   │
 ╰──────────────────────────────────────╯
  none yet: press n to register a folder,

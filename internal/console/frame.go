@@ -15,6 +15,15 @@ import (
 // Below this width the figures and some columns are left out.
 const wide = 80
 
+// The mark of opsforgedev.com in one line: a block with the prompt cut out of it
+// (reverse video), and the green spark in its notch. Values are ASCII by the time
+// they are on screen, so none can imitate it.
+const (
+	prompt = ">_"
+	name   = "▘ OPSFORGE"
+	brand  = prompt + name
+)
+
 // Alerts shown before "and N more".
 const maxAlerts = 3
 
@@ -104,7 +113,7 @@ func (m *Model) header() []string {
 	w := m.width
 	waiting, mode := "waiting: not available", "install: protected"
 	if !m.isWide() {
-		waiting = "waiting: n/a"
+		waiting = "waiting n/a"
 	}
 	if m.figures != nil {
 		waiting = fmt.Sprintf("%d waiting", m.figures.Waiting)
@@ -112,7 +121,7 @@ func (m *Model) header() []string {
 	if m.unprotected {
 		mode = "install: UNPROTECTED"
 	}
-	title := "OpsForge " + m.version + " [" + waiting + "]"
+	title := brand + " " + m.version + " [" + waiting + "]"
 	out := []string{box("╭", "─", "╮", w)}
 	if m.isWide() {
 		out = append(out, "│ "+pad(title, w-4-len(mode))+mode+" │")
@@ -618,7 +627,7 @@ func (m *Model) helpPage() page {
 	return p
 }
 
-// Styles, as SGR codes. 22 ends both.
+// Styles, as SGR codes. 22 ends bold and dim.
 const (
 	bold = "1"
 	dim  = "2"
@@ -629,8 +638,8 @@ func useColour(getenv func(string) string) bool {
 	return getenv("NO_COLOR") == "" && getenv("TERM") != "" && getenv("TERM") != "dumb"
 }
 
-// paint colours a finished line: borders dim, the selected row bold, the
-// production mark red. Values are plain ASCII by now, so a border character is
+// paint colours a finished line: borders dim, the selected row bold, the spark
+// and name green, the production mark red. Values are plain ASCII by now, so a border character is
 // never part of one.
 func (m *Model) paint(l, style string) string {
 	if !m.colour || l == "" {
@@ -640,6 +649,7 @@ func (m *Model) paint(l, style string) string {
 		style = bold
 	}
 	text := func(s string) string {
+		s = strings.Replace(s, brand, "\x1b[7m"+prompt+"\x1b[27m\x1b[32m"+name+"\x1b[39m", 1)
 		if mark := strings.TrimSpace(m.mark()); strings.Contains(s, mark+" ") {
 			s = strings.Replace(s, mark, "\x1b[31m"+mark+"\x1b[39m", 1)
 		}

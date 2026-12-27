@@ -1,5 +1,5 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ OpsForge 0.0.1 [waiting: not available]                   install: protected │
+│ >_▘ OPSFORGE 0.0.1 [waiting: not available]               install: protected │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Figures not available: the audit log could not be read: audit chain broken at
  line 3
