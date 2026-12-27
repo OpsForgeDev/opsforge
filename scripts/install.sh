@@ -53,7 +53,7 @@ root_only() {
 }
 
 if [ "$uninstall" = 1 ]; then
-	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal failed; continuing"
+	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal is not complete, see above; continuing"
 	if [ "$mode" = protected ]; then
 		sudo rm -f /usr/local/bin/opsforge
 		if [ "$os" = linux ]; then sudo rm -f /usr/local/libexec/opsforge-signer; else sudo rm -f /usr/local/libexec/opsforge-helper; fi

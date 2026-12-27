@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ func TestInstallUpdatesAnEarlierVersion(t *testing.T) {
 	a := Assistants(t.TempDir(), "/x/opsforge")[0]
 	a.Dir = t.TempDir()
 	path := filepath.Join(a.Dir, a.File)
-	absent := func(string, ...string) (string, error) { return "", exec.ErrNotFound }
+	notFound := func(cli string, _ ...string) (string, error) { return absent(cli), errExit }
 	ok := func(string, ...string) (string, error) { return "", nil }
 	var out bytes.Buffer
 	install := func() {
@@ -41,7 +40,7 @@ func TestInstallUpdatesAnEarlierVersion(t *testing.T) {
 		// The MCP entry is added: "get" fails, "add" works.
 		if err := a.install(func(cli string, args ...string) (string, error) {
 			if args[1] == "get" {
-				return absent(cli, args...)
+				return notFound(cli, args...)
 			}
 			return ok(cli, args...)
 		}, &out); err != nil {
@@ -80,7 +79,7 @@ func TestInstallUpdatesAnEarlierVersion(t *testing.T) {
 	// Remove takes an unedited earlier version with it.
 	os.Remove(path)
 	os.WriteFile(path, old, 0o644)
-	if err := Remove([]Assistant{a}, func(string) bool { return false }, absent, &out); err != nil {
+	if err := Remove([]Assistant{a}, all, notFound, &out); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); err == nil {

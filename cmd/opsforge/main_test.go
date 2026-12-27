@@ -74,8 +74,9 @@ func TestAgentErrorsHaveLineBreaks(t *testing.T) {
 	// claude fails to add, with two lines and an escape code; copilot has an
 	// entry of another program.
 	for cli, script := range map[string]string{
-		"claude":  "#!/bin/sh\n[ \"$2\" = add ] && printf 'first\\033[2J\\nsecond\\n'\nexit 1\n",
-		"copilot": "#!/bin/sh\necho '{\"opsforge\":{\"source\":\"user\",\"command\":\"/bin/echo\",\"args\":[\"mcp\",\"serve\"]}}'\n",
+		"claude": "#!/bin/sh\n[ \"$2\" = add ] && { printf 'first\\033[2J\\nsecond\\n'; exit 1; }\n" +
+			"echo 'No MCP server named \"opsforge\". Run `claude mcp add` to add one.' >&2\nexit 1\n",
+		"copilot": "#!/bin/sh\necho '" + copilotJSON("/bin/echo") + "'\n",
 	} {
 		if err := os.WriteFile(filepath.Join(bin, cli), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
@@ -94,7 +95,7 @@ func TestAgentErrorsHaveLineBreaks(t *testing.T) {
 	want := []string{
 		`opsforge: claude: adding the MCP server failed: first\x1b[2J`,
 		`opsforge: second`,
-		"opsforge: copilot: an MCP server named opsforge is not the user entry for this binary; not changed. Remove it with `copilot mcp remove opsforge` and install again",
+		"opsforge: copilot: an MCP server named opsforge is not the user entry for this binary; not changed. Remove it with `copilot mcp remove opsforge`, then install again",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -103,8 +104,9 @@ func TestAgentErrorsHaveLineBreaks(t *testing.T) {
 	// Removing: both entries are this binary's, and both removals fail.
 	exe, _ := filepath.EvalSymlinks(self)
 	for cli, entry := range map[string]string{
-		"claude":  "printf 'Scope: User config\\nCommand: " + exe + "\\nArgs: mcp serve\\n'",
-		"copilot": `echo '{"opsforge":{"source":"user","command":"` + exe + `","args":["mcp","serve"]}}'`,
+		"claude": "printf 'opsforge:\\n  Scope: User config (available in all your projects)\\n  Status: x\\n  Type: stdio\\n" +
+			"  Command: " + exe + "\\n  Args: mcp serve\\n\\nTo remove this server, run: claude mcp remove opsforge -s user\\n'",
+		"copilot": "echo '" + copilotJSON(exe) + "'",
 	} {
 		script := "#!/bin/sh\n[ \"$2\" = get ] && { " + entry + "; exit 0; }\necho refused\nexit 1\n"
 		if err := os.WriteFile(filepath.Join(bin, cli), []byte(script), 0o755); err != nil {
@@ -117,7 +119,8 @@ func TestAgentErrorsHaveLineBreaks(t *testing.T) {
 	stderr.Reset()
 	cmd.Stderr = &stderr
 	cmd.Run()
-	if got, want := stderr.String(), "opsforge: claude: refused\nopsforge: copilot: refused\n"; got != want {
+	const failed = ": removing the MCP server failed: refused\n"
+	if got, want := stderr.String(), "opsforge: claude"+failed+"opsforge: copilot"+failed; got != want {
 		t.Errorf("remove: got %q, want %q", got, want)
 	}
 
@@ -125,5 +128,39 @@ func TestAgentErrorsHaveLineBreaks(t *testing.T) {
 	report(&other, errors.New("no file a\nopsforge: approved"))
 	if got := other.String(); got != `opsforge: no file a\nopsforge: approved`+"\n" {
 		t.Errorf("a value started a line of its own: %q", got)
+	}
+}
+
+func copilotJSON(command string) string {
+	return `{"opsforge":{"tools":["*"],"source":"user","command":"` + command + `","args":["mcp","serve"],"enabled":true}}`
+}
+
+// Without the assistants' CLIs their MCP entries are not looked at, and that is
+// not success.
+func TestAgentEntriesNotChecked(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("opsforge refuses to run as root")
+	}
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	self, _ := os.Executable()
+	run := func(args ...string) (string, string, error) {
+		cmd := exec.Command(self, args...)
+		cmd.Dir = home
+		cmd.Env = []string{"OPSFORGE_TEST_AS_MAIN=1", "HOME=" + home, "PATH=/usr/bin:/bin"}
+		var out, errOut strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		err := cmd.Run()
+		return out.String(), errOut.String(), err
+	}
+	_, stderr, err := run("agent", "remove")
+	const skipped = ": not on PATH; MCP entry not checked\n"
+	if err == nil || stderr != "opsforge: claude"+skipped+"opsforge: copilot"+skipped {
+		t.Errorf("remove: %v %q", err, stderr)
+	}
+	out, _, _ := run("doctor")
+	for _, cli := range []string{"claude", "copilot"} {
+		if want := cli + ": not installed; MCP entry not checked"; !strings.Contains(out, want) {
+			t.Errorf("doctor: no %q in %q", want, out)
+		}
 	}
 }
