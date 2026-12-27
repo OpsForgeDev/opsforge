@@ -1,10 +1,12 @@
 package sdk
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/intake"
+	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/internal/project"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 	"github.com/OpsForgeDev/opsforge/internal/state"
@@ -61,14 +64,15 @@ func TestAlerts(t *testing.T) {
 		evs  []Event
 		want string
 	}{
-		"failed for 24 hours":     {nil, []Event{ev("failed", "a", "new", 24*time.Hour-time.Second), ev("refused", "b", "old", 24*time.Hour)}, "failed:new"},
-		"expires within 5 min":    {[]*Request{req("a", request.Pending, "now", "", 10*time.Minute), req("b", request.Pending, "later", "", 10*time.Minute-time.Second)}, nil, "expiring:now"},
-		"unknown":                 {[]*Request{req("a", request.Unknown, "x", "dev", 48*time.Hour)}, nil, "unknown:x"},
-		"unknown, applied later":  {[]*Request{req("b", request.Applied, "x", "dev", time.Hour), req("a", request.Unknown, "x", "dev", 48*time.Hour)}, nil, ""},
-		"unknown, applied before": {[]*Request{req("a", request.Unknown, "x", "dev", time.Hour), req("b", request.Applied, "x", "dev", 48*time.Hour)}, nil, "unknown:x"},
-		"unknown, same second":    {[]*Request{req("a", request.Unknown, "x", "dev", time.Hour), req("b", request.Applied, "x", "dev", time.Hour)}, nil, "unknown:x"},
-		"unknown, other target":   {[]*Request{req("b", request.Applied, "x", "prod", 0), req("c", request.Applied, "y", "dev", 0), req("d", request.Failed, "x", "dev", 0), req("a", request.Unknown, "x", "dev", time.Hour)}, nil, "unknown:x"},
-		"order":                   {[]*Request{req("a", request.Pending, "p", "", 14*time.Minute), req("b", request.Unknown, "u", "", time.Hour)}, []Event{ev("failed", "c", "f", time.Hour)}, "unknown:u expiring:p failed:f"},
+		"failed for 24 hours":  {nil, []Event{ev("failed", "a", "new", 24*time.Hour-time.Second), ev("refused", "b", "old", 24*time.Hour)}, "failed:new"},
+		"expires within 5 min": {[]*Request{req("a", request.Pending, "now", "", 10*time.Minute), req("b", request.Pending, "later", "", 10*time.Minute-time.Second)}, nil, "expiring:now"},
+		"unknown":              {[]*Request{req("a", request.Unknown, "x", "dev", 48*time.Hour)}, nil, "unknown:x"},
+		// Nothing that happens later clears an unknown outcome: not a change
+		// proposed after it and applied, in any files or folder.
+		"unknown, applied later": {[]*Request{req("b", request.Applied, "x", "dev", time.Hour), req("a", request.Unknown, "x", "dev", 48*time.Hour)}, nil, "unknown:x"},
+		"unknown for 7 days":     {[]*Request{req("a", request.Unknown, "young", "", 7*24*time.Hour-time.Second), req("b", request.Unknown, "old", "", 7*24*time.Hour)}, nil, "unknown:young"},
+		"unknown by the log":     {[]*Request{req("a", request.Unknown, "x", "", 30*24*time.Hour)}, []Event{ev("unknown", "a", "x", time.Hour)}, "unknown:x"},
+		"order":                  {[]*Request{req("a", request.Pending, "p", "", 14*time.Minute), req("b", request.Unknown, "u", "", time.Hour)}, []Event{ev("failed", "c", "f", time.Hour)}, "unknown:u expiring:p failed:f"},
 	} {
 		o, err := overview(now, web, c.rs, c.evs)
 		if err != nil || kinds(o) != c.want {
@@ -130,44 +134,135 @@ func TestOverviewUnreadable(t *testing.T) {
 	})
 }
 
-func change(id string, s request.Status, ago time.Duration, paths ...string) *Request {
-	r := req(id, s, catalog.FileChange, "", ago)
-	for _, p := range paths {
-		r.Changes = append(r.Changes, changeset.File{Path: p})
+// A later applied change to the same files does not say what the unknown one
+// did.
+func TestUnknownFileChangeIsNotCleared(t *testing.T) {
+	change := func(id string, st request.Status, ago time.Duration) *Request {
+		r := req(id, st, catalog.FileChange, "", ago)
+		r.Changes = []changeset.File{{Path: "a"}, {Path: "b"}}
+		return r
 	}
-	return r
+	o, err := overview(now, web, []*Request{change("b", request.Applied, 0), change("u", request.Unknown, time.Hour)}, nil)
+	if err != nil || kinds(o) != "unknown:file.change" {
+		t.Fatal(kinds(o), err)
+	}
 }
 
-// An unknown file change is settled only by one later applied change to all of
-// its files.
-func TestUnknownFileChange(t *testing.T) {
-	const applied, hour = request.Applied, time.Hour
-	other := change("b", applied, 0, "a", "b")
-	other.ProjectID = "p2"
-	env := change("b", applied, 0, "a", "b")
-	env.Environment = "dev"
-	for name, c := range map[string]struct {
-		later []*Request
-		clear bool
-	}{
-		"same files":            {[]*Request{change("b", applied, 0, "b", "a")}, true},
-		"more files":            {[]*Request{change("b", applied, 0, "a", "c", "b")}, true},
-		"partial overlap":       {[]*Request{change("b", applied, 0, "a", "c")}, false},
-		"one of the files":      {[]*Request{change("b", applied, 0, "b")}, false},
-		"other files":           {[]*Request{change("b", applied, 0, "c", "d")}, false},
-		"half each":             {[]*Request{change("b", applied, 0, "a"), change("c", applied, 0, "b")}, false},
-		"other case":            {[]*Request{change("b", applied, 0, "A", "b")}, false},
-		"not applied":           {[]*Request{change("b", request.Failed, 0, "a", "b"), change("c", request.Pending, 0, "a", "b")}, false},
-		"other project":         {[]*Request{other}, false},
-		"other environment":     {[]*Request{env}, false},
-		"same second":           {[]*Request{change("b", applied, hour, "a", "b")}, false},
-		"earlier":               {[]*Request{change("b", applied, 2*hour, "a", "b")}, false},
-		"partial, then in full": {[]*Request{change("c", applied, 0, "a"), change("b", applied, time.Minute, "a", "b")}, true},
-	} {
-		o, err := overview(now, web, append(c.later, change("u", request.Unknown, hour, "a", "b")), nil)
-		if err != nil || strings.Contains(kinds(o), "unknown") == c.clear {
-			t.Errorf("%s: alerts %q (%v)", name, kinds(o), err)
+// Records whose outcome the audit log holds give way when there are more than
+// are read, so that any number of them cannot switch the figures off.
+func TestClosedRequestsCannotHideAlerts(t *testing.T) {
+	d, err := state.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := intake.New(d)
+	if err := in.Projects.Save(&project.Project{ID: "p1", Name: "demo", Root: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	// finish proposes a change and records the outcome as the approver does.
+	finish := func(st request.Status, logged string) string {
+		t.Helper()
+		id, err := in.ProposeChange("s", "demo", []changeset.Input{{Path: "x", Content: strings.Repeat("<", 1<<10)}})
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, to := range []request.Status{request.Approved, request.Running, st} {
+			from := map[request.Status]request.Status{request.Approved: request.Pending, request.Running: request.Approved}[to]
+			kind := map[request.Status]string{request.Approved: "approved", request.Running: "started"}[to]
+			if to == st {
+				from, kind = request.Running, logged
+			}
+			if _, err := in.Requests.Transition(id, from, to, func(r *request.Request) error {
+				if kind == "" {
+					return nil
+				}
+				return in.Audit.Append(intake.Event(kind, r))
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	defer func(n int, b int64) { maxRequests, maxRequestBytes = n, b }(maxRequests, maxRequestBytes)
+	maxRequestBytes = 20 << 10 // room for two of them
+
+	for range 4 {
+		finish(request.Applied, "applied")
+		finish(request.Failed, "failed")
+		finish(request.Unknown, "unknown")
+	}
+	o, err := New(in).Overview(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.AppliedToday != 4 || o.FailedToday != 4 || len(o.Alerts) != 8 {
+		t.Fatal(o.AppliedToday, o.FailedToday, kinds(o))
+	}
+	for _, a := range o.Alerts {
+		if a.Project != "demo" || a.Operation != catalog.FileChange {
+			t.Fatal(a)
+		}
+	}
+	if l := o.Activity["p1"].Last; l == nil || l.Status == request.Pending {
+		t.Fatal(l)
+	}
+
+	// The log got "applied" but the record could not be saved: the record is
+	// read while there is room, newest first, and its word counts.
+	time.Sleep(10 * time.Millisecond)
+	lost := finish(request.Unknown, "")
+	r, err := in.Requests.Get(lost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Audit.Append(intake.Event("applied", r)); err != nil {
+		t.Fatal(err)
+	}
+	o, err = New(in).Overview(time.Now())
+	if err != nil || len(o.Alerts) != 9 {
+		t.Fatal(kinds(o), err)
+	}
+}
+
+// An unknown outcome that the log does not record yet is found, and shown, at
+// once, however long ago the run started.
+func TestRecoveredRequestIsShownAtOnce(t *testing.T) {
+	d, err := state.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := intake.New(d)
+	if err := in.Projects.Save(&project.Project{ID: "p1", Name: "demo", Root: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := in.ProposeChange("s", "demo", []changeset.Input{{Path: "x", Content: "x\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.Requests.Transition(id, request.Pending, request.Approved, nil); err != nil {
+		t.Fatal(err)
+	}
+	// A log written a month ago: the run was approved then and never ended.
+	var log []byte
+	prev := ""
+	for i, kind := range []string{"proposed", "approved"} {
+		e := Event{Seq: i + 1, Time: time.Now().Add(-30 * 24 * time.Hour).UTC().Format(time.RFC3339Nano), Kind: kind,
+			RequestID: id, Project: "p1", Operation: catalog.FileChange, Refs: []operation.KV{}, Prev: prev}
+		b, _ := json.Marshal(e)
+		e.Hash = operation.Digest(b)
+		prev = e.Hash
+		b, _ = json.Marshal(e)
+		log = append(log, append(b, '\n')...)
+	}
+	if err := os.WriteFile(d.Path("audit.log"), log, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o, err := New(in).Overview(time.Now())
+	if err != nil || kinds(o) != "unknown:file.change" {
+		t.Fatal(kinds(o), err)
+	}
+	if o, err = New(in).Overview(time.Now().Add(8 * 24 * time.Hour)); err != nil || len(o.Alerts) != 0 {
+		t.Fatal(kinds(o), err)
 	}
 }
 
@@ -236,7 +331,18 @@ func TestBulkRequestsCannotHideAlerts(t *testing.T) {
 	check("pending", time.Now(), request.MaxPending, request.Pending)
 	check("expired", time.Now().Add(request.Lifetime+time.Second), 0, request.Expired)
 
-	// The bound still holds for the rest.
+	// The bound still holds for the rest: a run whose outcome is not in the log.
+	maxRequestBytes = 64 << 20
+	waiting, err := in.Requests.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := waiting[slices.IndexFunc(waiting, func(r *request.Request) bool { return r.Status == request.Pending })]
+	if _, err := in.Requests.Transition(open.ID, request.Pending, request.Approved, func(r *request.Request) error {
+		return in.Audit.Append(intake.Event("approved", r))
+	}); err != nil {
+		t.Fatal(err)
+	}
 	maxRequests = 0
 	if o, err := New(in).Overview(time.Now()); o != nil || !errors.Is(err, ErrBound) {
 		t.Fatal("count:", o, err)
@@ -249,14 +355,14 @@ func TestBulkRequestsCannotHideAlerts(t *testing.T) {
 
 // Records the audit log does not know are read, and counted.
 func TestUnrecordedRequestsCount(t *testing.T) {
-	skip, live, closed := fromAudit(now, []Event{
+	skip, live, closed, settled := fromAudit(now, []Event{
 		ev("proposed", "expired", "x", request.Lifetime), ev("proposed", "live", "x", request.Lifetime-time.Second),
 		ev("proposed", "cancelled", "x", 2*time.Minute), ev("cancelled", "cancelled", "x", time.Minute),
 		ev("proposed", "started", "x", time.Hour), ev("approved", "started", "x", time.Hour), ev("started", "started", "x", time.Hour),
 		{Kind: "proposed", RequestID: "odd", Time: "noon"},
 	})
-	if len(skip) != 2 || !skip["expired"] || !skip["cancelled"] || len(live) != 1 || !live["live"] || len(closed) != 2 {
-		t.Fatal(skip, live, closed)
+	if len(skip) != 2 || !skip["expired"] || !skip["cancelled"] || len(live) != 1 || !live["live"] || len(closed) != 2 || len(settled) != 0 {
+		t.Fatal(skip, live, closed, settled)
 	}
 }
 

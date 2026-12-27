@@ -221,31 +221,45 @@ func (s Store) List() (out []*Request, err error) {
 // Bounded returns the records that skip does not name, newest first. It opens
 // at most count of them, of size bytes together, or returns ErrBound before it
 // opens any. Up to MaxPending records that live names are not counted: the
-// engine lets no more wait at once.
-func (s Store) Bounded(count int, size int64, skip, live map[string]bool) (out []*Request, err error) {
+// engine lets no more wait at once. Those that optional names are opened last,
+// the latest written first, and left out where they do not fit.
+func (s Store) Bounded(count int, size int64, skip, live, optional map[string]bool) (out []*Request, err error) {
 	err = s.locked(func() error {
 		entries, err := os.ReadDir(s.Dir.Path("requests"))
 		if err != nil {
 			return err
 		}
 		var ids []string
+		var rest []fs.FileInfo
 		free := MaxPending
 		for _, e := range entries {
 			id, ok := strings.CutSuffix(e.Name(), ".json")
 			if !ok || skip[id] {
 				continue
 			}
-			ids = append(ids, id)
 			if live[id] && free > 0 {
 				free--
+				ids = append(ids, id)
 				continue
 			}
 			fi, err := e.Info()
 			if err != nil {
 				return err
 			}
+			if optional[id] {
+				rest = append(rest, fi)
+				continue
+			}
 			if count, size = count-1, size-fi.Size(); count < 0 || size < 0 {
 				return ErrBound
+			}
+			ids = append(ids, id)
+		}
+		slices.SortFunc(rest, func(a, b fs.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
+		for _, fi := range rest {
+			if count > 0 && fi.Size() <= size {
+				count, size = count-1, size-fi.Size()
+				ids = append(ids, strings.TrimSuffix(fi.Name(), ".json"))
 			}
 		}
 		out, err = s.loadAll(ids)

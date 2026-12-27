@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
-	"github.com/OpsForgeDev/opsforge/internal/changeset"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 )
 
 // Read bound of the figures. Saved requests are never deleted, so those the
-// audit log says are closed without a run are not opened and do not count. The
-// audit log has its own bound, state.MaxFile.
+// audit log says are closed without a run are not opened and do not count, and
+// those whose outcome it holds are opened only while there is room. The audit
+// log has its own bound, state.MaxFile.
 var (
 	maxRequests           = 10_000
 	maxRequestBytes int64 = 64 << 20
@@ -25,6 +25,7 @@ var ErrBound = request.ErrBound
 const (
 	expiringWithin = 5 * time.Minute
 	failedFor      = 24 * time.Hour
+	unknownFor     = 7 * 24 * time.Hour
 )
 
 // Alert is a request a person should look at.
@@ -82,13 +83,33 @@ func (c *Client) Overview(now time.Time) (*Overview, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the audit log could not be read: %w", err)
 	}
-	skip, live, closed := fromAudit(now, events)
-	requests, err := c.in.Requests.Bounded(maxRequests, maxRequestBytes, skip, live)
+	skip, live, closed, settled := fromAudit(now, events)
+	optional := map[string]bool{}
+	for _, r := range settled {
+		optional[r.ID] = true
+	}
+	requests, err := c.in.Requests.Bounded(maxRequests, maxRequestBytes, skip, live, optional)
+	inFlight := slices.ContainsFunc(requests, func(r *Request) bool {
+		return r.Status == request.Approved || r.Status == request.Running
+	})
 	if err == nil {
 		err = c.in.RecoverListed(requests)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("the saved requests could not be read: %w", err)
+	}
+	if inFlight { // recovery may have added the event that dates an alert
+		if events, err = c.in.Audit.Read(); err != nil {
+			return nil, fmt.Errorf("the audit log could not be read: %w", err)
+		}
+	}
+	for _, r := range requests {
+		delete(optional, r.ID)
+	}
+	for _, r := range settled {
+		if optional[r.ID] { // not opened: the log stands in for it
+			closed = append(closed, r)
+		}
 	}
 	requests = append(requests, closed...)
 	slices.SortStableFunc(requests, func(a, b *Request) int { return cmp.Compare(b.Created, a.Created) })
@@ -105,45 +126,62 @@ func (c *Client) Overview(now time.Time) (*Overview, error) {
 // fromAudit sorts requests by their last event. skip: cancelled, rejected or
 // expired. An assistant can make any number of these, alone or by having them
 // turned down, and no alert needs their records; closed is what the log says
-// about them. live: still waiting. Every other request is in neither.
-func fromAudit(now time.Time, events []Event) (skip, live map[string]bool, closed []*Request) {
+// about them. live: still waiting. settled: what the log says about one that
+// ran, or was to run, and whose record the figures can do without. An alert for
+// an operation other than a file change needs the environment, which only the
+// record holds. Every other request is in none of these.
+func fromAudit(now time.Time, events []Event) (skip, live map[string]bool, closed, settled []*Request) {
 	skip, live = map[string]bool{}, map[string]bool{}
-	last := map[string]string{}
+	last := map[string]Event{}
 	for _, e := range events {
-		last[e.RequestID] = e.Kind
+		last[e.RequestID] = e
+	}
+	// old: the last event is too old to be an alert, or has no readable time.
+	old := func(e Event, after time.Duration) bool {
+		at, err := time.Parse(time.RFC3339Nano, e.Time)
+		return err != nil || now.Sub(at) >= after
 	}
 	for _, e := range events {
 		at, err := time.Parse(time.RFC3339Nano, e.Time)
 		if e.Kind != "proposed" || err != nil {
 			continue
 		}
-		status := request.Status(last[e.RequestID])
-		switch status {
-		case request.Cancelled, request.Rejected:
+		r := &Request{ID: e.RequestID, ProjectID: e.Project, Operation: e.Operation, Created: at.Unix()}
+		end := last[e.RequestID]
+		file := e.Operation == catalog.FileChange
+		switch end.Kind {
+		case "cancelled", "rejected":
+			r.Status = request.Status(end.Kind)
 		case "proposed":
 			// Recorded just after the record's own clock started.
 			if now.Sub(at) < request.Lifetime {
 				live[e.RequestID] = true
 				continue
 			}
-			status = request.Expired
+			r.Status = request.Expired
+		case "applied":
+			r.Status = request.Applied
+			settled = append(settled, r)
+			continue
+		case "failed", "refused":
+			if file || old(end, failedFor) {
+				r.Status = request.Failed
+				settled = append(settled, r)
+			}
+			continue
+		case "unknown":
+			if file || old(end, unknownFor) {
+				r.Status = request.Unknown
+				settled = append(settled, r)
+			}
+			continue
 		default:
 			continue
 		}
 		skip[e.RequestID] = true
-		closed = append(closed, &Request{ID: e.RequestID, ProjectID: e.Project, Operation: e.Operation, Status: status, Created: at.Unix()})
+		closed = append(closed, r)
 	}
-	return skip, live, closed
-}
-
-// covers reports whether change b wrote every file of change a.
-func covers(a, b *Request) bool {
-	for _, f := range a.Changes {
-		if !slices.ContainsFunc(b.Changes, func(g changeset.File) bool { return g.Path == f.Path }) {
-			return false
-		}
-	}
-	return len(a.Changes) > 0
+	return skip, live, closed, settled
 }
 
 // overview counts. requests are newest first; "today" is in now's location.
@@ -163,16 +201,16 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 		return a
 	}
 
-	type target struct{ project, environment, operation string }
-	byID := map[string]*Request{}
-	applied := map[target][]*Request{}
-	// settled: a later request for the same thing was applied. For a file
-	// change that is one change to all the same files.
-	settled := func(t target, r *Request) bool {
-		return slices.ContainsFunc(applied[t], func(a *Request) bool {
-			return a.Created > r.Created && (r.Operation != catalog.FileChange || covers(r, a))
-		})
+	// An unknown outcome is dated by its last event: "unknown", or "started" if
+	// the outcome could not be recorded.
+	lastEvent := map[string]time.Time{}
+	for _, e := range events {
+		if at, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
+			lastEvent[e.RequestID] = at
+		}
 	}
+
+	byID := map[string]*Request{}
 	var unknown, expiring, failed []Alert
 	for _, r := range requests {
 		byID[r.ID] = r
@@ -180,7 +218,6 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 		if act.Last == nil {
 			act.Last = r
 		}
-		t := target{r.ProjectID, r.Environment, r.Operation}
 		switch r.Status {
 		case request.Pending:
 			o.Pending = append(o.Pending, r)
@@ -189,10 +226,13 @@ func overview(now time.Time, projects []Project, requests []*Request, events []E
 			if at := time.Unix(r.Expires, 0); at.Sub(now) <= expiringWithin {
 				expiring = append(expiring, alert("expiring", r, at))
 			}
-		case request.Applied:
-			applied[t] = append(applied[t], r)
 		case request.Unknown:
-			if !settled(t, r) {
+			// Nothing that happens later says what it did, so nothing clears it.
+			since, ok := lastEvent[r.ID]
+			if !ok {
+				since = time.Unix(r.Created, 0)
+			}
+			if now.Sub(since) < unknownFor {
 				unknown = append(unknown, alert("unknown", r, time.Time{}))
 			}
 		}
