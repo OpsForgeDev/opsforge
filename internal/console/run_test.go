@@ -72,7 +72,7 @@ func start(t *testing.T, self string, env ...string) *session {
 	}
 	s.before = s.termios()
 	s.cmd = exec.Command(os.Args[0], "-test.run=^TestConsoleProcess$")
-	s.cmd.Env = append(append(os.Environ(), "CONSOLE_TEST_STATE="+in.Dir.Root, "CONSOLE_TEST_SELF="+self), env...)
+	s.cmd.Env = append(append(os.Environ(), "CONSOLE_TEST_STATE="+in.Dir.Root, "CONSOLE_TEST_SELF="+self, "NO_COLOR=1"), env...) // the tests match plain text
 	s.cmd.Stdin, s.cmd.Stdout, s.cmd.Stderr = s.slave, s.slave, &s.stderr
 	go func() {
 		b := make([]byte, 4096)
@@ -236,6 +236,45 @@ func TestApprovalHandoff(t *testing.T) {
 	if v := s.text()[back:at]; !strings.Contains(v, enterAlt) || !strings.Contains(v, hideCursor) {
 		t.Fatalf("the console did not come back: %q", v)
 	}
+	s.send("q")
+	s.restored(0)
+}
+
+func TestCtrlCAmongOtherKeys(t *testing.T) {
+	for _, s := range []string{"\x03\x03", "j\x03", "\x1b[B\x03", "\x03q"} {
+		for _, typing := range []bool{false, true} {
+			if k := Keys([]byte(s), typing); len(k) != 1 || k[0] != "ctrl-c" {
+				t.Errorf("%q: %q", s, k)
+			}
+		}
+	}
+}
+
+// A child that leaves the terminal changed does not change what the console
+// gives back.
+func TestChildLeavesTerminalChanged(t *testing.T) {
+	t.Parallel()
+	self := filepath.Join(t.TempDir(), "self")
+	if err := os.WriteFile(self, []byte("#!/bin/sh\nstty -echo\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t, self)
+	if _, err := s.in.ProposeChange("s", "demo", []changeset.Input{{Path: "a", Content: "x\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	s.run()
+	at := s.until(0, "> PRODUCTION demo")
+	s.send("l")
+	at = s.until(at, "pending requests")
+	s.send("l")
+	at = s.until(at, "a approve")
+	s.send("a")
+	at = s.until(at, "press enter to return")
+	if *s.termios() != *s.before {
+		t.Error("the terminal was not restored after the approver")
+	}
+	s.send("\r")
+	s.until(at, "Last operation")
 	s.send("q")
 	s.restored(0)
 }

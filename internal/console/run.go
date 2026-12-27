@@ -2,6 +2,7 @@ package console
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +23,10 @@ import (
 // Keys splits one terminal read into key names. Several printable characters at
 // once are a paste; outside a text prompt they are ignored.
 func Keys(b []byte, typing bool) []string {
+	// Ctrl-C leaves, also when it is read together with other keys.
+	if bytes.IndexByte(b, 0x03) >= 0 {
+		return []string{"ctrl-c"}
+	}
 	switch s := string(b); s {
 	case "\x1b[A", "\x1bOA":
 		return []string{"up"}
@@ -37,8 +42,6 @@ func Keys(b []byte, typing bool) []string {
 		return []string{"esc"}
 	case "\x7f", "\b":
 		return []string{"backspace"}
-	case "\x03":
-		return []string{"ctrl-c"}
 	default:
 		if strings.HasPrefix(s, "\x1b") {
 			return nil
@@ -209,13 +212,16 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 				continue
 			}
 			// The approver must find the terminal as the console found it.
+			found := s.old
 			if err := s.leave(); err != nil {
 				return fmt.Errorf("the terminal could not be restored; nothing was approved: %w", err)
 			}
 			if err := s.stopped(); err != nil {
 				return err // it came too late for the wait above
 			}
-			approve(self, a.Approve)
+			if err := approve(self, a.Approve, fd, found); err != nil {
+				return err
+			}
 			if s, err = enterScreen(fd); err != nil {
 				s = &screenMode{} // nothing to undo
 				return err
@@ -241,13 +247,19 @@ func (m *Model) draw() {
 	fmt.Print("\x1b[?25l\x1b[H\x1b[2J" + view + cursor)
 }
 
-// approve starts the approver on this terminal and waits for the person.
-func approve(self, id string) {
+// approve starts the approver on this terminal and waits for the person. The
+// terminal is then put back as found: the approver, or a program it ran, may
+// have left it changed, and the console must not keep that and give it back.
+func approve(self, id string, fd int, found *term.State) error {
 	cmd := exec.Command(self, "approve", id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Println("approve ended with an error")
 	}
+	if err := term.Restore(fd, found); err != nil {
+		return fmt.Errorf("the terminal could not be restored: %w", err)
+	}
 	fmt.Print("\npress enter to return to the console")
 	bufio.NewReader(os.Stdin).ReadString('\n')
+	return nil
 }
