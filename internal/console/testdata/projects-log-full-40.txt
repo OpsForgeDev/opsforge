@@ -1,0 +1,23 @@
+╭──────────────────────────────────────╮
+│ >_▘ OPSFORGE 0.0.1 [3 waiting]       │
+│ install: protected                   │
+╰──────────────────────────────────────╯
+┌────────────────┬─────────┬───────────┐
+│ Project        │ Waiting │ Status    │
+├────────────────┼─────────┼───────────┤
+│ > shop-infra   │       1 │ pending   │
+│   PROD website │       1 │ pending   │
+│   billing      │       1 │ register  │
+└────────────────┴─────────┴───────────┘
+┃ ! PROD terraform.apply in website    ┃
+┃   failed at 10:02                    ┃
+┃ ! terraform.apply in website:        ┃
+┃   outcome unknown                    ┃
+┃ ! terraform.init in website failed   ┃
+┃   at 12-26 16:00                     ┃
+┃   and 1 more                         ┃
+┃ ! expires: terraform.plan shop-infra ┃
+┃ ! the audit log is nearly full;      ┃
+┃   assistants cannot propose          ┃
+ enter open  n register  H history
+ t theme  ? help  q quit

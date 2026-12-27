@@ -30,9 +30,11 @@ MCP entry on macOS in a temporary home folder.
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `Docker works only in unprotected mode` | Expected in 0.0.1 on a protected install. Do not work around it |
+| `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
 | `audit chain broken` | Nothing runs while the log is broken, and OpsForge does not repair it. Keep a copy as evidence and move `audit.log` out of the [state folder](../reference/files-and-limits.md). A new log starts, and earlier plans and builds no longer count: plan or build again |
+| `audit.log: record too large` | The audit log passed 64 MiB. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `the request is unknown` | The process died mid-run. The assistant sees `closed`. Check the real state yourself; it is never run again |
 | `a folder left out of the approval may not hold Terraform configuration` | Move or rename the `.tf` or `.tf.json` file named. It is in `.git`, in `.terraform/providers` or in the `.git` of a downloaded module. A branch named like `x.tf` does this too |
 | `links and special files are refused` | Replace the link named with a real file or folder. A project tree bound to Terraform or a build context may not contain links |
@@ -43,6 +45,7 @@ MCP entry on macOS in a temporary home folder.
 |---|---|
 | `nothing to change: every file already has this content` | There is nothing to approve |
 | `too many requests are waiting` | At most 16 wait. Approve or reject some, or let them expire |
+| `OpsForge accepts no more proposals from assistants` | The audit log is nearly full. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `this operation has no target; do not name an environment` | Propose it again without an environment |
 | `... was changed and is not overwritten` | You edited the agent file; it is left as it is. To get the shipped one, move yours away and run `opsforge agent install` |
 | `an MCP server named opsforge is not the user entry for this binary` | Run the removal command in the message, then `opsforge agent install`. If `claude` finds no user entry, the entry is local to your home folder: `cd ~ && claude mcp remove --scope local opsforge` |

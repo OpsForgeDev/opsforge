@@ -10,7 +10,7 @@ set -eu
 user_path=${PATH:-}
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
-version=0.0.1
+version=0.0.2-dev
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
 from=
@@ -75,6 +75,15 @@ cleanup() {
 }
 trap cleanup EXIT
 archive=opsforge_${version}_${os}_${arch}.tar.gz
+case $version in
+*-dev)
+	[ -n "$from" ] || {
+		echo "$version is a development version and has no release."
+		echo "Build it with scripts/release.sh and use --from DIR, or install a release tag."
+		exit 1
+	}
+	;;
+esac
 for f in "$archive" SHA256SUMS; do
 	if [ -n "$from" ]; then
 		cp "$from/$f" "$tmp/$f"

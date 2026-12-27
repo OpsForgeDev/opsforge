@@ -1,0 +1,7 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ >_▘ OPSFORGE 0.0.1 [0 waiting]                            install: protected │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ Projects          Waiting           Applied today     Failed today
+ 0                 0                 0                 0
+ none yet: press n to register a folder, or run `opsforge init` in it
+ enter open  n register  H history  t theme  ? help  q quit

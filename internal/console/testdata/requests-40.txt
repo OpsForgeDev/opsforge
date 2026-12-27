@@ -1,0 +1,13 @@
+╭──────────────────────────────────────╮
+│ >_▘ OPSFORGE 0.0.1 [3 waiting]       │
+│ install: protected                   │
+╰──────────────────────────────────────╯
+ website > pending requests
+┌────────────────────────┬─────────────┐
+│ Operation              │ Environment │
+├────────────────────────┼─────────────┤
+│ > PROD terraform.apply │ prod        │
+│   file.change          │             │
+└────────────────────────┴─────────────┘
+ enter review  r reject  h back
+ H history  ? help  q quit

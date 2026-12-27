@@ -1,0 +1,10 @@
+OpsForge > review
+
+operation    terraform.apply
+status       pending
+request      0123456789abcdef0123456789abcdef
+environment  prod   !!! PRODUCTION !!!
+param        plan = a\x1b[2J
+param        summary = b
+
+reason for rejecting (enter to confirm, esc to cancel): no

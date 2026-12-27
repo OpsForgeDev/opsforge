@@ -50,6 +50,7 @@ var next = map[Status][]Status{
 
 var (
 	ErrLimit = errors.New("limit: too many requests are waiting")
+	ErrBound = errors.New("there are more saved requests than are read for this")
 	ErrState = errors.New("request is not in a state that allows this")
 	reID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
@@ -135,12 +136,19 @@ func (s Store) list() ([]*Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []*Request
+	var ids []string
 	for _, e := range entries {
-		id, ok := strings.CutSuffix(e.Name(), ".json")
-		if !ok {
-			continue
+		if id, ok := strings.CutSuffix(e.Name(), ".json"); ok {
+			ids = append(ids, id)
 		}
+	}
+	return s.loadAll(ids)
+}
+
+// loadAll loads records, newest first. One that is gone is left out.
+func (s Store) loadAll(ids []string) ([]*Request, error) {
+	var out []*Request
+	for _, id := range ids {
 		r, err := s.load(id)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -207,6 +215,56 @@ func (s Store) Get(id string) (r *Request, err error) {
 // List returns all requests, newest first.
 func (s Store) List() (out []*Request, err error) {
 	err = s.locked(func() error { out, err = s.list(); return err })
+	return out, err
+}
+
+// Bounded returns the records that skip does not name, newest first. It opens
+// at most count of them, of size bytes together, or returns ErrBound before it
+// opens any. Up to MaxPending records that live names are not counted: the
+// engine lets no more wait at once. Those that optional names are opened last,
+// the latest written first, and left out where they do not fit.
+func (s Store) Bounded(count int, size int64, skip, live, optional map[string]bool) (out []*Request, err error) {
+	err = s.locked(func() error {
+		entries, err := os.ReadDir(s.Dir.Path("requests"))
+		if err != nil {
+			return err
+		}
+		var ids []string
+		var rest []fs.FileInfo
+		free := MaxPending
+		for _, e := range entries {
+			id, ok := strings.CutSuffix(e.Name(), ".json")
+			if !ok || skip[id] {
+				continue
+			}
+			if live[id] && free > 0 {
+				free--
+				ids = append(ids, id)
+				continue
+			}
+			fi, err := e.Info()
+			if err != nil {
+				return err
+			}
+			if optional[id] {
+				rest = append(rest, fi)
+				continue
+			}
+			if count, size = count-1, size-fi.Size(); count < 0 || size < 0 {
+				return ErrBound
+			}
+			ids = append(ids, id)
+		}
+		slices.SortFunc(rest, func(a, b fs.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
+		for _, fi := range rest {
+			if count > 0 && fi.Size() <= size {
+				count, size = count-1, size-fi.Size()
+				ids = append(ids, strings.TrimSuffix(fi.Name(), ".json"))
+			}
+		}
+		out, err = s.loadAll(ids)
+		return err
+	})
 	return out, err
 }
 

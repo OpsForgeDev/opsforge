@@ -1,0 +1,6 @@
+!!! UNPROTECTED MODE !!!
+
+OpsForge is not installed in a root-owned location. A program running as
+you can replace it, and then an approval means nothing.
+
+press any key

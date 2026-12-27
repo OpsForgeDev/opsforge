@@ -91,6 +91,212 @@ tests skip `TestTerraformFlow` because they have no terraform.
 On this Mac, protected mode refuses Homebrew's `terraform` because your user can
 change it. See check 3.
 
+## Console 0.0.2: plan approved by the owner, 2026-12-27
+
+Issue [#3](https://github.com/OpsForgeDev/opsforge/issues/3), branch
+`feat/console-0.0.2`. The screen and its rules are in `opsforge-roadmap.md`,
+"Console design". The owner approved the mockups and the decisions below.
+
+Each step: a test that fails first, then the code, `verify.sh`, the result here.
+
+| Step | Content | State |
+|---|---|---|
+| C1 Navigation | Back after help or history opened from a review stayed on that review; help opened already scrolled. Both reproduced by failing tests, which also showed a third: after history, the review showed the audit log instead of the request. All fixed, separate commit | **Done**, `verify.sh` passed |
+| C2 Figures | One bounded read of saved requests and the audit log in `sdk`: counts, last operation per project, alerts | **Done**, `verify.sh` passed. Alert rules changed after the security review |
+| C3 Projects screen | Header, figures, table, alert strip, footer; layout below 80 columns; long lists scroll | **Done**, `verify.sh` passed. The end-to-end script now waits for "Last operation" instead of the old title |
+| C4 Other screens | Requests, history and help in the same header, table and footer | **Done**, `verify.sh` passed. The alert strip is on the projects screen only, as in the approved mockups |
+| C5 Terminal | Hide the cursor; restore it and the terminal on quit, Ctrl-C, error, SIGTERM, SIGHUP and before approval | **Done**, `verify.sh` passed. Tested on a pseudo-terminal on all three platforms: quit, Ctrl-C, error, SIGTERM, SIGHUP, SIGINT, a prompt, and the handoff. A signal just before the approver starts stops the console instead of being lost |
+| C6 Colour | Plain ANSI; off with `NO_COLOR` or `TERM=dumb`; every mark is also text | **Done**, `verify.sh` passed. Production red, selected row bold, borders and keys dim; the review and the alert have none |
+| C7 Docs and checks | `docs/guides/console.md`; the list of real-terminal checks | **Written.** Real-terminal checks wait for the owner |
+
+A snapshot of the review screen and the unprotected-mode alert is taken before
+C3 and must not change.
+
+How the figures are read (details chosen by the agent):
+
+- Applied and failed today come from the audit log, the only record with the
+  time of the outcome. `refused` (approved, then not started) counts as failed,
+  because its request is saved as `failed`.
+- Unknown comes from saved requests: when an outcome cannot be recorded, there
+  is no audit event for it. It is dated by the request's last event.
+- Bounds: the audit log at its existing 64 MiB limit, read whole because the
+  hash chain cannot be checked from a part; 10,000 saved requests and 64 MiB of
+  them. Over a bound counts as unreadable.
+- Requests that the audit log shows as cancelled, rejected or expired are not
+  opened and do not count. Those still waiting (at most 16) are opened but do
+  not count.
+- Requests that ran are never deleted. Those whose outcome the log holds are
+  opened only while the bound has room, the latest written first; for the rest
+  the log stands in. Failures of an operation other than a file change, in the
+  last 24 hours, and unknown ones of the last 7 days, are always opened: their
+  alert needs the environment. Pruning is not in this plan.
+- A project is marked when any of its environments is production or
+  unconfirmed. The mark is `PRODUCTION`, or `PROD` below 80 columns.
+
+Decided by the owner, 2026-12-27:
+
+- Soon to expire means 5 minutes or less.
+- The list and history screens redraw every 30 seconds; never a review, a prompt
+  or during approval. One reader of the terminal, with a timeout: a second one
+  could take keys meant for the approval prompt.
+- The selection follows the project or request ID. If the selected item is gone,
+  `r` and enter do nothing until the user moves.
+- A failed alert stays 24 hours. "Failed today" keeps local midnight.
+- Changed after the security review: an unknown alert stays 7 days and no later
+  run clears it. The earlier rules that did are removed. One case can end it
+  sooner (`docs/security/known-limits.md`).
+- At most 3 unknown and failed alerts, then "and N more". Requests about to
+  expire take one line: one request is named by operation and project, two or
+  more are counted. In a window too small for the strip, one line counts
+  unknown, failed and expiring. Tables scroll to keep the selection
+  visible at any terminal height.
+
+Result, 2026-12-27:
+
+- `verify.sh` passed after each step. After C1 it ran as one command; from C2 its
+  host, arm64 and amd64 parts ran at the same time, with the same commands.
+- `e2e-linux.sh` arm64 and amd64 (Rosetta): passed on the code of C6. The
+  console flow in it now runs through the new screens. `dist/` unchanged.
+- No change in `go.mod`, `cmd`, `internal/approver`, `internal/approval`,
+  `internal/signing` or `internal/signer`. The snapshots of the review screen
+  and the alert, taken before C3, still match.
+- **Not tested:** how it looks in a real terminal; Touch ID from this console;
+  resizing (a new size shows at the next key or refresh).
+- Also changed: the history shows local time instead of UTC.
+
+**Security review required before merge** (done, see below). It was to cover:
+
+- The handoff in `internal/console/run.go`: the terminal and cursor are restored
+  before `opsforge approve` starts, and signals end the console again meanwhile.
+- The 30 second refresh waits on the same terminal and reads only when there is
+  input.
+- Keys typed ahead of the approval prompt do not reach it: `ask` in
+  `cmd/opsforge` drops them (`TestAskDropsTypedAhead`).
+- `fromAudit` in `sdk/overview.go` trusts the audit log on which requests are
+  closed. If a cancel was recorded but its record could not be saved, the console
+  does not count or list that request.
+
+### After C7, 2026-12-27
+
+- Both findings of the automatic review of C2 are handled in the reader, tests
+  first: the file-change rule above, and the bound. Cancelling was not the only
+  way: rejected and expired requests, or 16 waiting ones full of `<` (six bytes
+  each in the record), could reach it too.
+- This branch reports `0.0.2-dev`. `install.sh` of a development version refuses
+  to download. For a release, set the version in `internal/buildinfo` and in
+  `scripts/install.sh`; a test fails if they differ.
+- `verify.sh` passed (its parts at the same time). `e2e-linux.sh` arm64 and
+  amd64 passed.
+
+**Security review of `fae742e..e272a49`**, 2026-12-27: no Critical or High, three
+Medium, four Low. Fixed, tests first:
+
+- M1, unknown alerts hidden by the clearing rules: the rules are removed.
+- M2, alerts pushed away by proposals: as under "Decided by the owner".
+- L1, 11 applied 1 MiB changes ended the figures: see "How the figures are read".
+- L2, a terminal changed by the approver's child was given back at quit: it is
+  restored when the child ends.
+- L3, Ctrl-C was lost when read with another key.
+- L4, a wrong sentence here about typed-ahead keys.
+- Also: `TestApprovalHandoff` failed in a terminal with colour. The console
+  tests now set `NO_COLOR`.
+
+Not fixed, by the owner's decision: M3, an assistant can slow approve and reject
+(`docs/security/known-limits.md`; also in 0.0.1). Its issue is drafted, not
+published.
+
+Changed by the owner after that, test first: a single request about to expire is
+named again. The roadmap's "Console design" was brought up to these rules.
+
+**The audit log can no longer be filled by an assistant**, approved by the owner
+2026-12-27, tests first:
+
+- `audit.AppendAssistant` refuses an entry that would take the log past 48 MiB.
+  The size is checked under the lock that the write holds. An entry is taken as
+  at least 512 bytes, so that the console says "full" exactly when the next
+  proposal is refused: the log may stop just below 48 MiB and stay there.
+- Everything the MCP server can reach uses it: both propose tools, and
+  `operation_status`, which records a dead run as unknown. That one is left for
+  the next command of a person, and reads `pending` until then. Refused and
+  invalid requests write nothing. Cancelling is exempt: at most 16 entries.
+- The refusal is code `limit` with a fixed text. A full log is refused before it
+  is read, so refusals hold the audit lock briefly.
+- The console line comes after the alerts, outside the count of three, and goes
+  before them in a small window: an assistant can cause it, so it must not hide
+  a request.
+- Tests: MCP servers in 4 processes; 6 processes on the audit log alone, because
+  requests also hold the queue lock, which hid a check made outside the audit
+  lock. On a copy with that fault only the second test failed.
+- `audit.Log.Limit` lowers the limit for tests. Only Go code can set it; one test
+  uses the real 48 MiB.
+- **0.0.1 has the problem**, reproduced on its source with a filled log. The note
+  is in `docs/security/known-limits.md`. No GitHub issue is open for it yet.
+- Not solved: assistants stay stopped until a person moves the log away, because
+  nothing archives it and keeps the chain. A refused proposal still reads the
+  saved requests, so a loop can slow the queue. An assistant with a shell can use
+  the CLI, which is not limited.
+
+**After the pull request (#4)**, 2026-12-27, tests first:
+
+- A review found that a short window dropped the reason the figures could not be
+  read and showed no alerts. It now says `! figures and alerts not available`,
+  down to two lines high.
+- The owner asked for branding. The header carries the website's mark,
+  `>_▘ OPSFORGE`, in place of a first `◆` that was never committed. The review
+  and the unprotected alert are unchanged.
+- `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed with both
+  changes.
+
+**Themes and the website mark**, issue
+[#5](https://github.com/OpsForgeDev/opsforge/issues/5), tests first:
+
+- The owner chose: the website's mark in the header, themes that paint the
+  background, `t` to cycle them with the choice saved, and a new issue.
+- Below 80 columns the header says `waiting n/a`, without the colon, so that
+  the line is whole with the longer mark.
+- The values are each theme's published palette, read 2026-12-27: dracula-theme
+  `1e04a4b`, nord `005e87e`, gruvbox `0401386`, solarized `4f90b03`, catppuccin
+  palette `07d02aa`, Tokyo Night `bfd3890`, One Dark (atom) `8ae45ca`, Monokai
+  (VS Code) `f93fdeb`. Website colours from `opsforge-website` on `main`.
+- Changed from a palette, for reading: Nord's PRODUCTION is nord12, not nord11.
+  Tokyo Night's selected row is its selection colour with the alpha applied. The
+  website has no red, so PRODUCTION there is ours.
+- With 256 colours a text colour is the nearest index that keeps its contrast.
+- `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed. On a
+  pseudo-terminal the built console painted the themes, kept the choice across a
+  restart, took the variable over it, and gave the terminal back.
+- The owner checked in a real terminal, 2026-12-27: the mark and the header
+  border, the themes, the text cursor in a light theme's prompt, resizing,
+  approval with Touch ID and a cancelled prompt, and the shell after quitting.
+  The other checks in the list below are not recorded.
+
+Checks for the owner, in a real terminal on macOS. The first command builds this
+branch; the second replaces the protected install with it. `opsforge version`
+then says `0.0.2-dev`:
+
+    DIST=bin/console-check PLATFORMS=darwin/arm64 sh scripts/release.sh
+    sh scripts/install.sh --from bin/console-check
+
+1. Open `opsforge` at 80 columns or more: borders line up, no line wraps. The
+   header starts with `>_▘ OPSFORGE`, and `▘` does not push the border out.
+   Press `t` through every theme: text, keys and `PRODUCTION` are readable; in a
+   light theme, check the cursor in the reject prompt.
+2. Narrow the window below 80, press a key: the short layout, nothing wraps.
+   Make it a few lines high: the selected row stays visible.
+3. Light and dark theme: dim borders and keys readable, `PRODUCTION` red. Then
+   `NO_COLOR=1 opsforge` and `TERM=dumb opsforge`: no colour, marks still there.
+4. Have an assistant propose a change while the project list is open: it appears
+   within 30 seconds and the selection does not move.
+5. Open a request, wait 40 seconds: the review does not change. Open `?` and `H`
+   from it and go back with `h`: the same review, then the list.
+6. Approve with `a` and Touch ID; do it again and cancel the prompt. Both times
+   the prompt looks as before, the cursor is visible, and the console comes back.
+7. Reject with `r` and a reason. Then press `r` again without moving: nothing.
+8. Register a folder with `n`: the cursor shows while typing.
+9. Leave with `q`, with Ctrl-C, and with `kill` from another window: the shell
+   echoes what you type and has a cursor.
+10. `opsforge audit verify` is ok.
+
 ## Each step
 
 ### M0 Foundation
@@ -491,5 +697,7 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-The public docs on the website (M7). M4 is open until the owner records the
-result of the console check. Changes to `main` go through a pull request.
+Console 0.0.2, with #3 and #5, is pull request #4. Record the rest of the
+terminal checks above. After that the public docs on the website (M7). M4 is
+open until the owner records the result of the console check; the checks above
+cover it.

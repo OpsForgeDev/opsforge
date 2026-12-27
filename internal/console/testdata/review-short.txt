@@ -1,0 +1,10 @@
+OpsForge > review
+
+operation    terraform.apply
+status       pending
+request      0123456789abcdef0123456789abcdef
+environment  prod   !!! PRODUCTION !!!
+param        plan = a\x1b[2J
+-- 1 more lines, down or j --
+
+a approve   r reject   h back   ? help   q quit

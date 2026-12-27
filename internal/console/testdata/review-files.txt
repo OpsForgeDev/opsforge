@@ -1,0 +1,15 @@
+OpsForge > review
+
+operation    file.change
+status       rejected
+request      0123456789abcdef0123456789abcdef
+rejected     no
+
+--- .github/x (new file)  <- changes how assistants or CI behave
++ one
++ two
+
+--- main.tf (new file)
++ x
+
+a approve   r reject   h back   ? help   q quit

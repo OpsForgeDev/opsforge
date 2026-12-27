@@ -3,12 +3,15 @@
 package console
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 
-	"github.com/OpsForgeDev/opsforge/internal/catalog"
+	"github.com/OpsForgeDev/opsforge/internal/buildinfo"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
 	"github.com/OpsForgeDev/opsforge/sdk"
 )
@@ -41,15 +44,30 @@ type Model struct {
 	c             *sdk.Client
 	unprotected   bool
 	cwd           string
-	screen, back  screen
-	cursor        int
+	screen        screen
+	stack         []screen // the screens under this one
+	selected      string   // ID of a project or request; "" or one that is gone selects nothing
+	near          int      // where the selection is, or was
+	top           int      // first row on screen
 	scroll        int
-	height        int
+	width         int
+	colour        bool
+	depth         int  // colours the terminal shows
+	theme         int  // index in themes
+	themeSet      bool // by OPSFORGE_THEME
+	cursorRow     int  // of the text cursor, if the last view set it
+	cursorCol     int
+	version       string
+	now           func() time.Time
+	figures       *sdk.Overview // nil: figuresErr says why
+	figuresErr    error
 	project       *sdk.Project
 	projectList   []sdk.Project
 	requestList   []*sdk.Request
 	current       *sdk.Request
-	body          []string
+	body          []string // the review
+	log           []sdk.Event
+	logErr        error
 	message       string
 	input         *input
 	pendingAction Action
@@ -57,11 +75,12 @@ type Model struct {
 
 // NewModel starts on the project list, after the unprotected alert if needed.
 func NewModel(c *sdk.Client, unprotected bool, cwd string) *Model {
-	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, height: 30}
+	m := &Model{c: c, unprotected: unprotected, cwd: cwd, screen: projects, width: wide, now: time.Now, version: buildinfo.Version}
 	if unprotected {
 		m.screen = alert
 	}
 	m.reload()
+	m.choose(0)
 	return m
 }
 
@@ -71,38 +90,100 @@ func (m *Model) fail(err error) {
 	}
 }
 
-// rows of the current list. A pending registration appears with the projects.
+// list is the list on screen, or the one under the current screen.
+func (m *Model) list() screen {
+	if m.screen == requests || slices.Contains(m.stack, requests) {
+		return requests
+	}
+	return projects
+}
+
+// reload reads the lists and the figures. Without figures the lists still work.
+// A pending registration appears with the projects.
 func (m *Model) reload() {
-	all, err := m.c.Requests()
-	m.fail(err)
-	list, err := m.c.Projects()
-	m.fail(err)
-	m.projectList = list
+	var all []*sdk.Request
+	m.figures, m.figuresErr = m.c.Overview(m.now())
+	if m.figuresErr == nil {
+		m.projectList, all = m.figures.Projects, m.figures.Pending
+	} else {
+		var err error
+		all, err = m.c.Requests()
+		m.fail(err)
+		m.projectList, err = m.c.Projects()
+		m.fail(err)
+	}
 	m.requestList = nil
 	known := map[string]bool{}
-	for _, p := range list {
+	for _, p := range m.projectList {
 		known[p.ID] = true
 	}
+	inProject := m.list() == requests
 	for _, r := range all {
 		if !sdk.IsPending(r) {
 			continue
 		}
-		if m.screen == requests && m.project != nil && r.ProjectID == m.project.ID ||
-			m.screen != requests && !known[r.ProjectID] {
+		if inProject && r.ProjectID == m.project.ID || !inProject && !known[r.ProjectID] {
 			m.requestList = append(m.requestList, r)
 		}
 	}
-	m.cursor = max(0, min(m.cursor, m.rows()-1))
+	if i := m.index(); i >= 0 {
+		m.near = i
+	}
 }
 
-func (m *Model) rows() int {
-	switch m.screen {
-	case projects:
-		return len(m.projectList) + len(m.requestList)
-	case requests:
-		return len(m.requestList)
+// ids of the rows of the list.
+func (m *Model) ids() []string {
+	var out []string
+	if m.list() == projects {
+		for _, p := range m.projectList {
+			out = append(out, p.ID)
+		}
 	}
-	return 0
+	for _, r := range m.requestList {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// index of the selected row, or -1 when it is gone.
+func (m *Model) index() int { return slices.Index(m.ids(), m.selected) }
+
+// choose selects a row; nothing in an empty list.
+func (m *Model) choose(i int) {
+	ids := m.ids()
+	m.selected, m.near = "", 0
+	if len(ids) > 0 {
+		m.near = max(0, min(i, len(ids)-1))
+		m.selected = ids[m.near]
+	}
+}
+
+// Tick refreshes the lists and the history, and reports whether to redraw. It
+// leaves a review, a prompt, help and the alert alone.
+func (m *Model) Tick() bool {
+	if m.input != nil || m.screen != projects && m.screen != requests && m.screen != history {
+		return false
+	}
+	if errors.Is(m.figuresErr, sdk.ErrBound) {
+		return false // too many records to read them all again and again
+	}
+	m.reload()
+	if m.screen == history {
+		m.loadHistory()
+	}
+	return true
+}
+
+// Home returns to the project list after an approval.
+func (m *Model) Home() {
+	fromProject := m.list() == requests
+	m.screen, m.stack, m.scroll = projects, nil, 0
+	m.reload()
+	m.choose(0)
+	if fromProject {
+		m.selected = m.project.ID
+		m.near = max(0, m.index())
+	}
 }
 
 // Ask opens a one-line text prompt.
@@ -122,21 +203,23 @@ func (m *Model) Key(k string) Action {
 		m.pendingAction = Action{}
 		return a
 	}
-	m.message = ""
 	if m.screen == alert {
 		m.screen = projects
 		m.reload()
 		return Action{}
 	}
+	m.message = ""
 	switch k {
 	case "q":
 		return Action{Quit: true}
 	case "?":
-		if m.screen != help {
-			m.back, m.screen = m.screen, help
-		}
+		m.enter(help)
 	case "H":
 		m.openHistory()
+	case "t":
+		if m.screen != review {
+			m.nextTheme()
+		}
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":
@@ -179,42 +262,83 @@ func (m *Model) type_(k string) {
 	}
 }
 
-func (m *Model) move(d int) {
-	if m.screen == review || m.screen == history || m.screen == help {
-		m.scroll = max(0, min(m.scroll+d, len(m.body)-1))
+// enter opens a screen at its top, on top of the current one. A screen that is
+// already open is returned to, so back always leads to the list.
+func (m *Model) enter(s screen) {
+	if m.screen == s {
 		return
 	}
-	m.cursor = max(0, min(m.cursor+d, m.rows()-1))
+	m.scroll = 0
+	if i := slices.Index(m.stack, s); i >= 0 {
+		m.screen, m.stack = s, m.stack[:i]
+		return
+	}
+	m.stack = append(m.stack, m.screen)
+	m.screen = s
+}
+
+func (m *Model) move(d int) {
+	n := -1
+	switch m.screen {
+	case review:
+		n = len(m.body)
+	case history:
+		n = len(m.log)
+	case help:
+		n = max(len(helpRows), len(helpNarrow))
+	}
+	if n >= 0 {
+		m.scroll = max(0, min(m.scroll+d, n-1))
+		return
+	}
+	i := m.index()
+	if i < 0 {
+		m.choose(m.near) // the first move after the selected row went selects again
+		return
+	}
+	m.choose(i + d)
 }
 
 func (m *Model) goBack() {
 	m.scroll = 0
-	switch m.screen {
-	case requests:
-		m.screen, m.cursor = projects, 0
-	case review:
-		m.screen = m.back
-	case history, help:
-		m.screen = m.back
+	if n := len(m.stack); n > 0 {
+		if m.screen == requests {
+			m.selected = m.project.ID
+		}
+		m.screen, m.stack = m.stack[n-1], m.stack[:n-1]
 	}
 	m.reload()
 }
 
 func (m *Model) open() {
-	switch {
-	case m.screen == projects && m.cursor < len(m.projectList):
-		p := m.projectList[m.cursor]
-		m.project, m.screen, m.cursor = &p, requests, 0
-		m.reload()
-	case m.screen == projects && m.cursor < m.rows():
-		m.show(m.requestList[m.cursor-len(m.projectList)])
-	case m.screen == requests && m.cursor < m.rows():
-		m.show(m.requestList[m.cursor])
+	i := m.index()
+	if i < 0 || m.screen != projects && m.screen != requests {
+		return
 	}
+	if m.screen == projects && i < len(m.projectList) {
+		p := m.projectList[i]
+		m.project = &p
+		m.enter(requests)
+		m.reload()
+		m.choose(0)
+		return
+	}
+	m.show(m.request())
+}
+
+// request is the selected one, or nil.
+func (m *Model) request() *sdk.Request {
+	for _, r := range m.requestList {
+		if r.ID == m.selected {
+			return r
+		}
+	}
+	return nil
 }
 
 func (m *Model) show(r *sdk.Request) {
-	m.current, m.back, m.screen, m.scroll = r, m.screen, review, 0
+	m.current = r
+	m.enter(review)
 	e := operation.Escape
 	body := []string{"operation    " + e(r.Operation), "status       " + e(string(r.Status)), "request      " + e(r.ID)}
 	if r.Environment != "" {
@@ -245,10 +369,9 @@ func (m *Model) show(r *sdk.Request) {
 }
 
 func (m *Model) production(r *sdk.Request) bool {
-	for _, p := range m.projectList {
-		if p.ID == r.ProjectID {
-			env, ok := p.Env(r.Environment)
-			return !ok || env.IsProduction()
+	for i := range m.projectList {
+		if p := &m.projectList[i]; p.ID == r.ProjectID {
+			return sdk.IsProduction(p, r.Environment)
 		}
 	}
 	return true
@@ -259,8 +382,8 @@ func (m *Model) reject() {
 	switch {
 	case m.screen == review:
 		r = m.current
-	case m.screen == requests && m.cursor < m.rows():
-		r = m.requestList[m.cursor]
+	case m.screen == requests:
+		r = m.request()
 	}
 	if r == nil || !sdk.IsPending(r) {
 		return
@@ -300,35 +423,22 @@ func (m *Model) register() {
 }
 
 func (m *Model) openHistory() {
-	events, err := m.c.History()
-	m.fail(err)
-	names := map[string]string{}
-	for _, p := range m.projectList {
-		names[p.ID] = p.Name
-	}
-	m.body = nil
-	for _, ev := range events {
-		m.body = append(m.body, operation.Escape(fmt.Sprintf("%.19s  %-10s %-22s %s %s", ev.Time, ev.Kind, ev.Operation, names[ev.Project], ev.Detail)))
-	}
-	if m.screen != history {
-		m.back = m.screen
-	}
-	m.screen, m.scroll = history, 0
+	m.loadHistory()
+	m.enter(history)
+	m.scroll = 0
 }
 
-var helpText = []string{
-	"arrows or h j k l   move; l or enter opens, h or esc goes back",
-	"a                   approve the request on screen (asks for Touch ID or sudo)",
-	"r                   reject with a reason",
-	"n                   register a folder (project list)",
-	"H                   history (the audit log)",
-	"?                   this help",
-	"q                   quit",
+// loadHistory keeps the reader's place: new events are added above it.
+func (m *Model) loadHistory() {
+	before := len(m.log)
+	m.log, m.logErr = m.c.History()
+	if m.scroll > 0 {
+		m.scroll += max(0, len(m.log)-before)
+	}
 }
 
 // View renders the screen. Every value from records is escaped.
 func (m *Model) View(height int) string {
-	m.height = height
 	var b strings.Builder
 	line := func(s string) { b.WriteString(s + "\n") }
 	e := operation.Escape
@@ -342,43 +452,16 @@ func (m *Model) View(height int) string {
 		line("press any key")
 		return b.String()
 	case projects:
-		line("OpsForge projects")
-		line("")
-		if m.rows() == 0 {
-			line("  none yet: press n to register a folder, or run `opsforge init` in it")
-		}
-		for i, p := range m.projectList {
-			line(cursor(i == m.cursor) + e(p.Name) + "  " + e(p.Root))
-		}
-		for i, r := range m.requestList {
-			line(cursor(i+len(m.projectList) == m.cursor) + "pending: " + e(r.Operation) + " " + e(r.ProjectName))
-		}
+		return m.render(m.projectsPage(), height)
 	case requests:
-		line("OpsForge > " + e(m.project.Name) + " > pending requests")
-		line("")
-		if m.rows() == 0 {
-			line("  no request is waiting")
-		}
-		for i, r := range m.requestList {
-			s := e(r.Operation)
-			if r.Operation == catalog.FileChange {
-				s += fmt.Sprintf(" (%d files)", len(r.Changes))
-			}
-			if r.Environment != "" {
-				s += "  " + e(r.Environment)
-				if m.production(r) {
-					s += "  !!! PRODUCTION"
-				}
-			}
-			line(cursor(i == m.cursor) + s)
-		}
-	case review, history, help:
+		return m.render(m.requestsPage(), height)
+	case history:
+		return m.render(m.historyPage(), height)
+	case help:
+		return m.render(m.helpPage(), height)
+	case review:
 		body := m.body
-		title := map[screen]string{review: "review", history: "history, newest first", help: "help"}[m.screen]
-		if m.screen == help {
-			body = helpText
-		}
-		line("OpsForge > " + title)
+		line("OpsForge > review")
 		line("")
 		room := max(5, height-6)
 		end := min(len(body), m.scroll+room)
@@ -397,18 +480,6 @@ func (m *Model) View(height int) string {
 	if m.message != "" {
 		line(e(m.message))
 	}
-	switch m.screen {
-	case review:
-		line("a approve   r reject   h back   ? help   q quit")
-	default:
-		line("? help   H history   q quit")
-	}
+	line("a approve   r reject   h back   ? help   q quit")
 	return b.String()
-}
-
-func cursor(on bool) string {
-	if on {
-		return "> "
-	}
-	return "  "
 }
