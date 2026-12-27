@@ -52,6 +52,11 @@ type Model struct {
 	scroll        int
 	width         int
 	colour        bool
+	depth         int  // colours the terminal shows
+	theme         int  // index in themes
+	themeSet      bool // by OPSFORGE_THEME
+	cursorRow     int  // of the text cursor, if the last view set it
+	cursorCol     int
 	version       string
 	now           func() time.Time
 	figures       *sdk.Overview // nil: figuresErr says why
@@ -198,12 +203,12 @@ func (m *Model) Key(k string) Action {
 		m.pendingAction = Action{}
 		return a
 	}
-	m.message = ""
 	if m.screen == alert {
 		m.screen = projects
 		m.reload()
 		return Action{}
 	}
+	m.message = ""
 	switch k {
 	case "q":
 		return Action{Quit: true}
@@ -211,6 +216,10 @@ func (m *Model) Key(k string) Action {
 		m.enter(help)
 	case "H":
 		m.openHistory()
+	case "t":
+		if m.screen != review {
+			m.nextTheme()
+		}
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":

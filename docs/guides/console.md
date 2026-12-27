@@ -19,7 +19,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
 ┃ ! PRODUCTION terraform.apply in website failed at 10:02                      ┃
 ┃ ! terraform.plan in shop-infra expires in 4 min                              ┃
- enter open  n register  H history  ? help  q quit
+ enter open  n register  H history  t theme  ? help  q quit
 ```
 
 - **Header.** Every screen but the review and the unprotected alert starts with `>_▘ OPSFORGE`, the version, the number waiting and the install mode. `>_▘` is the mark of the website: a block with the prompt cut out of it, and a green square beside it.
@@ -35,7 +35,18 @@ If the saved requests or the audit log cannot be read in full, the console says 
 
 The lists and the history refresh every 30 seconds. A review, a prompt and the approval do not. The selection stays on the same project or request when others appear. If the selected one is gone, enter and `r` do nothing until you move.
 
-Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text. The square and the name in the header are green.
+Colour is off when `NO_COLOR` is set or `TERM` is `dumb`. Every mark is also text.
+
+## Themes
+
+Press `t` to go to the next theme. The console remembers it.
+
+`opsforge` (the default, in the website's dark colours), `opsforge-light`, `dracula`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`, `catppuccin` (Mocha), `tokyo-night`, `one-dark`, `monokai` and `terminal`, which keeps your terminal's own colours and background.
+
+- A theme paints the projects, requests, history and help screens, background included. **The review and the unprotected alert always keep your terminal's colours**, as does `opsforge approve`.
+- `OPSFORGE_THEME=nord opsforge` chooses one for that run. `t` still works; the variable wins again at the next start.
+- Themes need 24-bit or 256 colours (`COLORTERM=truecolor`, or a `TERM` with `256color`). With fewer, the console looks like `terminal`. With 256, each colour is the nearest one that is still as readable.
+- The text cursor in a prompt keeps your terminal's cursor colour, which can be faint on a theme much lighter or darker than the terminal.
 
 ## When the audit log is nearly full
 
@@ -59,6 +70,7 @@ The history and the alerts start empty, so look at any unknown outcome first. Ea
 | `r` | Reject with a reason |
 | `n` | Register a folder, from the project list |
 | `H` | History |
+| `t` | Next colour theme |
 | `?` | Help |
 | `q` | Quit |
 
@@ -69,4 +81,4 @@ A rejection reason stays on your machine: it is not returned to the assistant.
 - Linux: open a project, open a request, approve with `a`, in the end-to-end checks.
 - macOS: the owner ran the console check; its result is not recorded.
 - macOS and Linux, on a pseudo-terminal in the tests: the terminal and cursor are restored after quit, Ctrl-C, an error, SIGTERM and SIGHUP, and before the approver starts.
-- **Not tested on a real terminal:** the layout described here; rejecting, history and registering from the console.
+- **Not tested on a real terminal:** the layout described here; the mark and the themes; rejecting, history and registering from the console.

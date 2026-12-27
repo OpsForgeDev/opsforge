@@ -20,4 +20,4 @@
 ┃ ! the audit log is nearly full;      ┃
 ┃   assistants cannot propose          ┃
  enter open  n register  H history
- ? help  q quit
+ t theme  ? help  q quit

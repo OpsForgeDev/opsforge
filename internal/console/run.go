@@ -173,7 +173,7 @@ func Run(c *sdk.Client, unprotected bool, self string) error {
 		return err
 	}
 	m := NewModel(c, unprotected, cwd)
-	m.colour = useColour(os.Getenv)
+	m.loadTheme(os.Getenv)
 	s, err := enterScreen(fd)
 	if err != nil {
 		return err
@@ -239,10 +239,14 @@ func (m *Model) draw() {
 		width, height = wide, 24
 	}
 	m.width = width
+	m.cursorRow, m.cursorCol = 0, 0
 	view := strings.ReplaceAll(strings.TrimSuffix(m.View(height), "\n"), "\n", "\r\n")
 	cursor := ""
 	if m.input != nil {
 		cursor = "\x1b[?25h" // at the end of the text being typed
+		if m.cursorRow > 0 {
+			cursor = fmt.Sprintf("\x1b[%d;%dH", m.cursorRow, m.cursorCol) + cursor
+		}
 	}
 	fmt.Print("\x1b[?25l\x1b[H\x1b[2J" + view + cursor)
 }

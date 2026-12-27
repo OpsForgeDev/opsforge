@@ -9,6 +9,9 @@
 | `/etc/opsforge/keys` (Linux) | Signer keys, root only |
 | `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS). A `--user` install on macOS has the helper in `~/.local/libexec` |
 
+The file `theme` in that state directory holds the name of the console's theme,
+and nothing else. `OPSFORGE_THEME` overrides it; see [themes](../guides/console.md#themes).
+
 Saved requests hold proposed file contents, and saved plans can hold secrets.
 The state directory is readable only by you.
 

@@ -10,4 +10,4 @@
 │   PRODUCTION website        │       - │ -                    │ -             │
 │   billing                   │       - │ project.register     │ pending       │
 └─────────────────────────────┴─────────┴──────────────────────┴───────────────┘
- enter open  n register  H history  ? help  q quit
+ enter open  n register  H history  t theme  ? help  q quit

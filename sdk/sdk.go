@@ -3,8 +3,10 @@
 package sdk
 
 import (
+	"errors"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/OpsForgeDev/opsforge/internal/audit"
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
@@ -89,6 +91,18 @@ func (c *Client) Changes(r *Request) ([]string, error) {
 
 // Reject closes a pending request with a reason.
 func (c *Client) Reject(id, reason string) error { return c.in.Reject(id, reason) }
+
+// Theme is the name of the console's saved theme, "" if none was saved.
+func (c *Client) Theme() (string, error) {
+	b, err := c.in.Dir.Read("theme")
+	if errors.Is(err, state.ErrNotFound) {
+		return "", nil
+	}
+	return strings.TrimSpace(string(b)), err
+}
+
+// SetTheme saves it in the state directory. It is a name and nothing more.
+func (c *Client) SetTheme(name string) error { return c.in.Dir.Write([]byte(name+"\n"), "theme") }
 
 // History returns the verified audit log, newest first.
 func (c *Client) History() ([]Event, error) {

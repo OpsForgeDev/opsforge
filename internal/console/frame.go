@@ -15,15 +15,6 @@ import (
 // Below this width the figures and some columns are left out.
 const wide = 80
 
-// The mark of opsforgedev.com in one line: a block with the prompt cut out of it
-// (reverse video), and the green spark in its notch. Values are ASCII by the time
-// they are on screen, so none can imitate it.
-const (
-	prompt = ">_"
-	name   = "▘ OPSFORGE"
-	brand  = prompt + name
-)
-
 // Alerts shown before "and N more".
 const maxAlerts = 3
 
@@ -376,22 +367,38 @@ func (m *Model) render(p page, height int) string {
 	}
 
 	var out []string
-	add := func(style string, lines []string) {
+	var c codes
+	if m.colour {
+		c = m.codes()
+	}
+	add := func(style int, lines []string) {
 		for _, l := range lines {
-			out = append(out, m.paint(cut(l, m.width), style))
+			out = append(out, m.paint(c, cut(l, m.width), style))
 		}
 	}
-	add("", head)
-	add("", figures)
-	add("", crumb)
-	add("", empty)
-	add("", m.table(p, max(0, room()), border > 0))
-	add("", strip)
-	add("", stopped)
-	add("", foot[:min(len(foot), said)])
-	add(dim, foot[min(len(foot), said):])
+	add(plainLine, head)
+	add(plainLine, figures)
+	add(plainLine, crumb)
+	add(plainLine, empty)
+	add(plainLine, m.table(p, max(0, room()), border > 0))
+	add(plainLine, strip)
+	add(plainLine, stopped)
+	add(plainLine, foot[:min(len(foot), said)])
+	typed := len(out) // the line that ends with the text being typed
+	add(keysLine, foot[min(len(foot), said):])
 	if len(out) > height {
+		typed -= len(out) - max(1, height)
 		out = out[len(out)-max(1, height):]
+	}
+	if m.painted() != nil {
+		// The lines below move the cursor, so say where it belongs.
+		if m.input != nil && said > 0 {
+			last := cut(foot[said-1], m.width)
+			m.cursorRow, m.cursorCol = typed, min(len([]rune(last))+1, m.width)
+		}
+		for len(out) < height {
+			out = append(out, m.paint(c, "", plainLine))
+		}
 	}
 	return strings.Join(out, "\n") + "\n"
 }
@@ -497,7 +504,7 @@ func pointer(on bool) string {
 func (m *Model) projectsPage() page {
 	p := page{figures: true, keep: m.near,
 		empty: "none yet: press n to register a folder, or run `opsforge init` in it",
-		keys:  []string{"enter open", "n register", "H history", "? help", "q quit"}}
+		keys:  []string{"enter open", "n register", "H history", "t theme", "? help", "q quit"}}
 	if m.isWide() {
 		p.columns = []column{{"Project", 27, false}, {"Waiting", 7, true}, {"Last operation", 20, false}, {"Status", 13, false}}
 	} else {
@@ -601,6 +608,7 @@ var helpRows = [][]string{
 	{"r", "reject with a reason"},
 	{"n", "register a folder (project list)"},
 	{"H", "history (the audit log)"},
+	{"t", "next colour theme"},
 	{"?", "this help"},
 	{"q", "quit"},
 }
@@ -614,6 +622,7 @@ var helpNarrow = [][]string{
 	{"r", "reject with a reason"},
 	{"n", "register a folder"},
 	{"H", "history (the audit log)"},
+	{"t", "next colour theme"},
 	{"?", "this help"},
 	{"q", "quit"},
 }
@@ -625,57 +634,4 @@ func (m *Model) helpPage() page {
 		p.rows, p.columns = helpNarrow, []column{{"Key", 7, false}, {"Does", 26, false}}
 	}
 	return p
-}
-
-// Styles, as SGR codes. 22 ends bold and dim.
-const (
-	bold = "1"
-	dim  = "2"
-)
-
-// useColour follows no-color.org. A terminal of unknown type gets none.
-func useColour(getenv func(string) string) bool {
-	return getenv("NO_COLOR") == "" && getenv("TERM") != "" && getenv("TERM") != "dumb"
-}
-
-// paint colours a finished line: borders dim, the selected row bold, the spark
-// and name green, the production mark red. Values are plain ASCII by now, so a border character is
-// never part of one.
-func (m *Model) paint(l, style string) string {
-	if !m.colour || l == "" {
-		return l
-	}
-	if strings.HasPrefix(l, "│ > ") {
-		style = bold
-	}
-	text := func(s string) string {
-		s = strings.Replace(s, brand, "\x1b[7m"+prompt+"\x1b[27m\x1b[32m"+name+"\x1b[39m", 1)
-		if mark := strings.TrimSpace(m.mark()); strings.Contains(s, mark+" ") {
-			s = strings.Replace(s, mark, "\x1b[31m"+mark+"\x1b[39m", 1)
-		}
-		if style != "" && strings.TrimSpace(s) != "" {
-			s = "\x1b[" + style + "m" + s + "\x1b[22m"
-		}
-		return s
-	}
-	var b strings.Builder
-	for l != "" {
-		border := func(r rune) bool { return strings.ContainsRune("╭╮╰╯─│┌┬┐├┼┤└┴┘┃", r) }
-		n := strings.IndexFunc(l, func(r rune) bool { return !border(r) })
-		if n < 0 {
-			n = len(l)
-		}
-		if n > 0 {
-			b.WriteString("\x1b[2m" + l[:n] + "\x1b[22m")
-			l = l[n:]
-		}
-		if n = strings.IndexFunc(l, border); n < 0 {
-			n = len(l)
-		}
-		if n > 0 {
-			b.WriteString(text(l[:n]))
-			l = l[n:]
-		}
-	}
-	return b.String()
 }

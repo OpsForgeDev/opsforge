@@ -13,6 +13,7 @@
 │ r       │ reject with a reason       │
 │ n       │ register a folder          │
 │ H       │ history (the audit log)    │
+│ t       │ next colour theme          │
 │ ?       │ this help                  │
 │ q       │ quit                       │
 └─────────┴────────────────────────────┘

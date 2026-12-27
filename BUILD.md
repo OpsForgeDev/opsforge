@@ -244,6 +244,28 @@ named again. The roadmap's "Console design" was brought up to these rules.
 - The owner asked for branding. The header carries the website's mark,
   `>_▘ OPSFORGE`, in place of a first `◆` that was never committed. The review
   and the unprotected alert are unchanged.
+- `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed with both
+  changes.
+
+**Themes and the website mark**, issue
+[#5](https://github.com/OpsForgeDev/opsforge/issues/5), tests first:
+
+- The owner chose: the website's mark in the header, themes that paint the
+  background, `t` to cycle them with the choice saved, and a new issue.
+- Below 80 columns the header says `waiting n/a`, without the colon, so that
+  the line is whole with the longer mark.
+- The values are each theme's published palette, read 2026-12-27: dracula-theme
+  `1e04a4b`, nord `005e87e`, gruvbox `0401386`, solarized `4f90b03`, catppuccin
+  palette `07d02aa`, Tokyo Night `bfd3890`, One Dark (atom) `8ae45ca`, Monokai
+  (VS Code) `f93fdeb`. Website colours from `opsforge-website` on `main`.
+- Changed from a palette, for reading: Nord's PRODUCTION is nord12, not nord11.
+  Tokyo Night's selected row is its selection colour with the alpha applied. The
+  website has no red, so PRODUCTION there is ours.
+- With 256 colours a text colour is the nearest index that keeps its contrast.
+- `verify.sh` and `e2e-linux.sh` arm64 and amd64 (Rosetta) passed. On a
+  pseudo-terminal the built console painted the themes, kept the choice across a
+  restart, took the variable over it, and gave the terminal back.
+- **Not tested:** how the mark and the themes look in a real terminal.
 
 Checks for the owner, in a real terminal on macOS. The first command builds this
 branch; the second replaces the protected install with it. `opsforge version`
@@ -252,7 +274,10 @@ then says `0.0.2-dev`:
     DIST=bin/console-check PLATFORMS=darwin/arm64 sh scripts/release.sh
     sh scripts/install.sh --from bin/console-check
 
-1. Open `opsforge` at 80 columns or more: borders line up, no line wraps.
+1. Open `opsforge` at 80 columns or more: borders line up, no line wraps. The
+   header starts with `>_▘ OPSFORGE`, and `▘` does not push the border out.
+   Press `t` through every theme: text, keys and `PRODUCTION` are readable; in a
+   light theme, check the cursor in the reject prompt.
 2. Narrow the window below 80, press a key: the short layout, nothing wraps.
    Make it a few lines high: the selected row stays visible.
 3. Light and dark theme: dim borders and keys readable, `PRODUCTION` red. Then

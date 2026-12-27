@@ -18,4 +18,4 @@
 ┃   and 1 more                         ┃
 ┃ ! expires: terraform.plan shop-infra ┃
  enter open  n register  H history
- ? help  q quit
+ t theme  ? help  q quit
