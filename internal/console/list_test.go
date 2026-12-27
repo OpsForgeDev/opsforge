@@ -72,9 +72,12 @@ func TestProjectsScreen(t *testing.T) {
 		}
 		for h := 1; h <= 30; h++ { // it goes before the alerts do
 			m.figures.AssistantsStopped = false
-			before := strings.Contains(m.View(h), "outcome unknown")
+			without := m.View(h)
 			m.figures.AssistantsStopped = true
-			if before && !strings.Contains(m.View(h), "outcome unknown") {
+			with := m.View(h)
+			// By name, or counted in the line that stands for the strip.
+			lost := func(s string) bool { return strings.Contains(without, s) && !strings.Contains(with, s) }
+			if lost("outcome unknown") || lost("! unknown 1,") {
 				t.Errorf("%d by %d: the full log hides the alerts", w, h)
 			}
 		}

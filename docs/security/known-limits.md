@@ -89,10 +89,22 @@
 - **An unknown outcome is an alert for 7 days only.** Open the console after a
   run that died. The history keeps the event. If the outcome could not be
   recorded at all, the history ends at `started`.
-- **The console can trust the audit log over a saved request.** If an outcome
-  was written to the log but the request could not be saved, the request is
-  `unknown`. The console reads such records while there is room for them, the
-  latest first; past that it shows what the log says.
+- **An unknown alert can go before its 7 days**, and the console then shows
+  `applied` or `failed`. All of this must happen: the outcome reaches the audit
+  log; saving the request fails; saving it again as `unknown` works, and the
+  person is told to treat it as unknown; then newer requests that ran fill
+  [what the console reads](../guides/console.md#what-it-shows). The console
+  reads such a request only while there is room, the latest first, and past
+  that shows what the log says. In a test, ten later 1 MiB file changes were
+  enough. The save failure was injected; a real disk failure is not tested. The
+  saved request stays `unknown`, and an assistant cannot cause this alone.
+- **A narrow console can cut the project name in the expiring line.** Below 80
+  columns, one request about to expire is one line, and the name gets what is
+  left. At 40 columns that is 8 characters for `terraform.apply` on production,
+  and 7 at the least, so `payments-prod` and `payments-test` can read the same.
+  The console's list and review do not show the whole name either. The heading
+  of the project's requests does, and so does the `opsforge approve` screen:
+  read the name there before you approve.
 - **Some folders are not part of the tree bound to a Terraform step:** `.git`,
   `<directory>/.terraform/providers` and the `.git` folders of downloaded
   modules. They may hold no `.tf` or `.tf.json` file, so no module runs from

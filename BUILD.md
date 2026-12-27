@@ -142,8 +142,9 @@ Decided by the owner, 2026-12-27:
 - The selection follows the project or request ID. If the selected item is gone,
   `r` and enter do nothing until the user moves.
 - A failed alert stays 24 hours. "Failed today" keeps local midnight.
-- Changed after the security review: an unknown alert stays 7 days and nothing
-  clears it. The earlier rules that did are removed.
+- Changed after the security review: an unknown alert stays 7 days and no later
+  run clears it. The earlier rules that did are removed. One case can end it
+  sooner (`docs/security/known-limits.md`).
 - At most 3 unknown and failed alerts, then "and N more". Requests about to
   expire take one line: one request is named by operation and project, two or
   more are counted. In a window too small for the strip, one line counts
