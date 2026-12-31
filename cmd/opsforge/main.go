@@ -202,17 +202,20 @@ func needTerminal() error {
 
 var stdin = bufio.NewReader(os.Stdin)
 
-// ask reads one line typed after the question was shown.
+// ask reads one line that answers the question. What was typed ahead is dropped
+// before the question is shown, never after: an answer to it could be lost.
 func ask(question string) (string, error) {
-	fmt.Print(question)
-	// Drop anything typed ahead: it did not answer this question.
-	if err := flushInput(); err != nil {
+	if err := dropInput(); err != nil {
 		return "", err
 	}
+	fmt.Print(question)
 	stdin.Reset(os.Stdin)
 	s, err := stdin.ReadString('\n')
 	return strings.TrimSpace(s), err
 }
+
+// dropInput is replaced only by tests.
+var dropInput = flushInput
 
 func flushInput() error {
 	fd := int(os.Stdin.Fd())

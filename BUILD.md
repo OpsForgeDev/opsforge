@@ -13,8 +13,9 @@ run by the owner.
 
 ## 0.0.3, 2026-12-31
 
-Branch `feat/0.0.3`, issue [#12](https://github.com/OpsForgeDev/opsforge/issues/12),
-pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13). Not released yet;
+Merged as `90b36d6`, issue [#12](https://github.com/OpsForgeDev/opsforge/issues/12),
+pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13), and the branch
+`fix/lost-answer`. Not released yet;
 `scripts/publish.sh` has the steps.
 
 | Item | What it does now |
@@ -26,6 +27,7 @@ pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13). Not release
 | R3 | `PRODUCTION` is a solid block; the palettes are unchanged |
 | Console `n` | Accepts `.`, `~/` and relative paths. Registering one folder twice while the first waits is still possible |
 | `install.sh` | Asks for the password once |
+| Questions | Earlier input is dropped before a question is shown, not after. On a busy Linux machine an immediate `yes` to the signer was lost 11 times in 25 before, 0 in 25 now |
 | Saved requests | One that is gone is left out of a list instead of failing it |
 
 Tested:
@@ -34,7 +36,7 @@ Tested:
 |---|---|
 | Linux amd64, not emulated | All tests; `run.exp` with real `sudo`, with OpenTofu 1.11.0 in place of Terraform and a lowered version rule; `upgrade.exp`, with a review of 5.5 minutes |
 | Linux arm64 | All tests with the race detector; `e2e-linux.sh` with Terraform 1.17.3; `e2e-upgrade.sh` |
-| Linux amd64 under Rosetta | `verify.sh` |
+| Linux amd64 under Rosetta | `verify.sh`. `e2e-linux.sh amd64` stopped at a signer question, before the row on questions above |
 | macOS arm64 | `verify.sh`; the protected install over an earlier one; `test-homebrew.sh --touch` |
 
 The macOS, arm64 end-to-end and Rosetta results were reported without their output.
