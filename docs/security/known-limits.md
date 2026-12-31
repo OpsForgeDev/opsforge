@@ -140,7 +140,7 @@ Do not rely on these yet:
 - `agent install` updating a file from an earlier version, outside tests;
 - a Touch ID approval from a `--user` (unprotected) install, and any Docker
   operation on one;
-- installing from a published release on Linux;
-- a Homebrew install from the published formula. The same formula with a local
-  archive was tested, with the agent and a Touch ID approval;
+- installing from a published release on Linux arm64;
+- the agent and a Touch ID approval from the published Homebrew formula. They were
+  tested with the same formula and a local archive;
 - uninstalling on macOS.
