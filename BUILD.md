@@ -25,8 +25,8 @@ before it as the rules want.
 | N1, padding; N3, deletions not named | N3 fixed; N1 flagged for blank lines only |
 | R3, `PRODUCTION` faint in some themes | Fixed by drawing a block; the palettes are unchanged. Not seen in a real terminal |
 | Console `n`: `.`, `~`, names with spaces | Fixed. Registering one folder twice while the first waits is still possible |
-| Upgrade over the released 0.0.2 | Passed on Linux amd64. **Not run on macOS or Linux arm64** |
-| Homebrew: agent install and Touch ID | **Not run.** `scripts/test-homebrew.sh --touch`, for the owner. Tap README in `scripts/homebrew/README.md` |
+| Upgrade over the released 0.0.2 | Passed on Linux amd64; on Linux arm64 reported by the owner. On macOS 0.0.3-dev was installed over an earlier OpsForge, version not recorded |
+| Homebrew: agent install and Touch ID | Passed, reported by the owner, from a local tap with this build. Tap README in `scripts/homebrew/README.md`, not yet in the tap |
 | Tester-reported blockers | None in the public issues on 2026-12-31 |
 | Website captures | Not started: they need the release |
 
@@ -47,10 +47,13 @@ On the owner's Mac, 2026-12-31, with commit `936fec6`, from the output they sent
 - That run asked for the password a second time after "installed": the installer had
   dropped its `sudo` ticket before it removed its temporary folder. 0.0.2 has this
   too. Fixed; `run.exp` now counts the prompts, and failed on the old installer.
-- `verify.sh`: the host and arm64 parts passed. The amd64 tests were built; their
-  result was not reported.
-- **Not reported:** a Touch ID approval with this build, `e2e-linux.sh`,
-  `e2e-upgrade.sh`, `test-homebrew.sh --touch`.
+- After that the owner reported "all test passed", for `verify.sh` with amd64 under
+  Rosetta, `e2e-linux.sh arm64`, `e2e-upgrade.sh arm64` and
+  `test-homebrew.sh --touch`. The output was not sent. The build folders of that
+  evening agree with it.
+- **Not reported one by one:** on macOS, a review read for more than five minutes,
+  `PRODUCTION` in a real terminal, and `project target` with a real `~/.aws/config`.
+- **Not run:** a Terraform provider or an AWS account.
 
 What ran, by the agent, not on the owner's Mac:
 
@@ -899,4 +902,4 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-0.0.3: `verify.sh` whole, and the checks on macOS again with M1 in the build.
+0.0.3: the pull request, then the release preparation on the same branch.
