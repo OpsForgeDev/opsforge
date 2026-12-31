@@ -1,7 +1,7 @@
 # 0002: Gaps in the high level design, filled
 
 Status: recorded during the build. None changes scope or a product decision.
-Each closes a gap; the owner may overturn any of them.
+Each closes a gap.
 
 1. **The signer asks for confirmation after rendering.** `sudo` takes the
    password before the signer shows anything, so the password alone cannot mean

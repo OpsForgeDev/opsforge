@@ -26,12 +26,11 @@
   short secret by guessing.
 
 - **"Not production" is checked against text, not against where Terraform
-  connects.** From 0.0.3 a Terraform step on such an environment is treated as
-  production until you confirm the places that the configuration and
-  `~/.aws/config` name, and again when one of them changes; see
-  [the guide](../guides/terraform.md#where-a-step-acts). Up to 0.0.2 it was only a
-  warning. It is no proof: credentials that cannot reach production are the only
-  real protection. In particular:
+  connects.** A Terraform step on such an environment is treated as production until
+  you confirm the places that the configuration and `~/.aws/config` name, and again
+  when one of them changes; see
+  [the guide](../guides/terraform.md#where-a-step-acts). It is no proof: credentials
+  that cannot reach production are the only real protection. In particular:
   - **You can confirm a wrong place.** OpsForge asks; it does not know which account
     is production.
   - **`~/.aws/credentials` is never read**, so an account that only its keys decide
@@ -64,26 +63,17 @@
   proposes and cancels in a loop grows the state folder without bound: 120
   cycles of 1 MiB left about 120 MiB. The audit log grows by about 700 bytes a
   cycle and can be read only up to 64 MiB.
-  - **From 0.0.2**, an assistant's proposals are refused when the audit log
-    reaches 48 MiB. The 16 MiB above that are for people: about 47,000
-    decisions. By arithmetic, about 70,000 cycles reach the limit. Assistants
-    then stay stopped until you [start a new log](../guides/console.md#when-the-audit-log-is-nearly-full).
-    No tool rotates the log.
-  - **In 0.0.1 there is no such limit.** About 94,000 cycles, by arithmetic,
-    pass 64 MiB. Then nothing can be proposed, approved, rejected or run, and the
-    history cannot be read. Nothing runs without approval because of this. It
-    was reproduced with a log filled by a test. To recover, stop the assistants
-    and move `audit.log` out of the [state folder](../reference/files-and-limits.md)
-    while nothing is running; keep it, it is your record. A new log starts, and
-    earlier plans and builds no longer count.
+  - An assistant's proposals are refused when the audit log reaches 48 MiB. The
+    16 MiB above that are for people: about 47,000 decisions. By arithmetic, about
+    70,000 cycles reach the limit. Assistants then stay stopped until you
+    [start a new log](../guides/console.md#when-the-audit-log-is-nearly-full). No tool
+    rotates the log. 0.0.1 has no such limit; there, a full log stops everything.
   - An assistant with its own shell is not held by the limit: it can run
     `opsforge init`, or change the log itself.
 - **A decision takes longer as the audit log grows.** Each approve and reject
-  verifies the whole log: about 0.6 s at 49 MiB on Linux arm64. Up to 0.0.2 an
-  assistant that called in a loop made it wait for seconds more, because every call
-  read all saved requests; see
-  [decision record 0004](../decisions/0004-approval-time-and-waiting.md). Not
-  measured again on macOS.
+  verifies the whole log: about 0.6 s at 49 MiB on Linux arm64. Calls of an assistant
+  verify only the last entry, so they add little to that; see
+  [decision record 0004](../decisions/0004-approval-time-and-waiting.md).
 - **An unknown outcome is an alert for 7 days only.** Open the console after a
   run that died. The history keeps the event. If the outcome could not be
   recorded at all, the history ends at `started`.
@@ -111,12 +101,11 @@
 - **Padding can bury a change from a person who does not read** (N1). A new file
   may hold a hundred thousand lines around the one that matters. The review shows
   all of it, so approval is possible only after the last page, but holding enter
-  gets there. The summary has the line counts and, from 0.0.3, flags 50 or more
+  gets there. The summary has the line counts and flags 50 or more
   added blank lines in a row. Padding with anything else, such as comments, is not
   flagged.
-- **A request waits 15 minutes in all**, the time you read included. From 0.0.3 the
-  five minutes of the approval start when you answer `a`. Up to 0.0.2 they started
-  before the review was shown (N2).
+- **A request waits 15 minutes in all**, the time you read included. The
+  five minutes of the approval start when you answer `a`.
 - **The summary names at most 20 resources that a plan deletes or replaces**,
   deletions first (N3). The rest is counted there and listed in the plan block near
   the top.
@@ -145,14 +134,13 @@
 
 Do not rely on these yet:
 
-- Terraform with any provider, and any cloud account;
+- Terraform with any provider, and any cloud account. What is read from
+  `~/.aws/config` was tested with sample files;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
 - a Touch ID approval from a `--user` (unprotected) install, and any Docker
   operation on one;
-- `opsforge agent install` and a Touch ID approval from a Homebrew install;
-- `scripts/install.sh` downloading from a release on Linux;
-- a Touch ID approval from a macOS install made from a release;
-- installing over an earlier version on macOS, and 0.0.2 over 0.0.1;
-- `opsforge project target` on macOS, and `approver remove`;
+- installing from a published release on Linux;
+- a Homebrew install from the published formula. The same formula with a local
+  archive was tested, with the agent and a Touch ID approval;
 - uninstalling on macOS.

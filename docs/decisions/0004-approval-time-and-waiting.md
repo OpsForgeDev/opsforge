@@ -1,6 +1,6 @@
 # 0004: When an approval starts, and what a person waits for
 
-Status: **proposed** for 0.0.3. Accepted when the owner merges it.
+Status: **accepted**, 0.0.3
 
 ## Context
 

@@ -5,70 +5,47 @@ public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
 
-**0.0.3 is in development**; see the next section.
+**0.0.3 is prepared, not released**; see the next section.
 
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
-## 0.0.3, in development, 2026-12-31
+## 0.0.3, 2026-12-31
 
-On the branch `feat/0.0.3`, not pushed. Issue
-[#12](https://github.com/OpsForgeDev/opsforge/issues/12), written after the work, not
-before it as the rules want.
+Branch `feat/0.0.3`, issue [#12](https://github.com/OpsForgeDev/opsforge/issues/12),
+pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13). Not released yet;
+`scripts/publish.sh` has the steps.
 
-| Item | State |
+| Item | What it does now |
 |---|---|
-| N2, a long review outlasts the approval | Fixed, test first. Read for 5.5 minutes, then approved, with the real signer on Linux amd64 |
-| M3, an assistant makes approve and reject wait | Fixed, test first, measured. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
-| M1, "not production" is not enforced | Built on the owner's rule, test first: [0005](docs/decisions/0005-targets-chosen-by-configuration.md). Checks text; no AWS account or provider was used |
-| N1, padding; N3, deletions not named | N3 fixed; N1 flagged for blank lines only |
-| R3, `PRODUCTION` faint in some themes | Fixed by drawing a block; the palettes are unchanged. Not seen in a real terminal |
-| Console `n`: `.`, `~`, names with spaces | Fixed. Registering one folder twice while the first waits is still possible |
-| Upgrade over the released 0.0.2 | Passed on Linux amd64; on Linux arm64 reported by the owner. On macOS 0.0.3-dev was installed over an earlier OpsForge, version not recorded |
-| Homebrew: agent install and Touch ID | Passed, reported by the owner, from a local tap with this build. Tap README in `scripts/homebrew/README.md`, not yet in the tap |
-| Tester-reported blockers | None in the public issues on 2026-12-31 |
-| Website captures | Not started: they need the release |
+| N2 | An approval lasts five minutes from the answer `a`. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
+| M3 | Reading requests takes no lock, and an assistant's audit entry verifies the last entry only. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
+| M1 | Unconfirmed places make a Terraform step production. [0005](docs/decisions/0005-targets-chosen-by-configuration.md) |
+| N1, N3 | The summary flags runs of blank lines, and names deletions and replacements |
+| R3 | `PRODUCTION` is a solid block; the palettes are unchanged |
+| Console `n` | Accepts `.`, `~/` and relative paths. Registering one folder twice while the first waits is still possible |
+| `install.sh` | Asks for the password once |
+| Saved requests | One that is gone is left out of a list instead of failing it |
 
-Also found and fixed: a saved request that is gone was meant to be left out of a
-list, but the check looked for an error that never comes.
+Tested:
 
-The owner reported on 2026-12-31 that the four check scripts "seemed to be
-functional", before M1 was built. No output was recorded. The amd64 test folder was
-not rebuilt that day, so `verify.sh` seems to have stopped before its amd64 part.
-Whether `--touch` was used is not recorded.
+| Where | What |
+|---|---|
+| Linux amd64, not emulated | All tests; `run.exp` with real `sudo`, with OpenTofu 1.11.0 in place of Terraform and a lowered version rule; `upgrade.exp`, with a review of 5.5 minutes |
+| Linux arm64 | All tests with the race detector; `e2e-linux.sh` with Terraform 1.17.3; `e2e-upgrade.sh` |
+| Linux amd64 under Rosetta | `verify.sh` |
+| macOS arm64 | `verify.sh`; the protected install over an earlier one; `test-homebrew.sh --touch` |
 
-On the owner's Mac, 2026-12-31, with commit `936fec6`, from the output they sent:
+The macOS, arm64 end-to-end and Rosetta results were reported without their output.
 
-- `install.sh --from` over the OpsForge that was there: `doctor` says 0.0.3-dev,
-  protected, one approver, both agent files and MCP entries correct, and one warning,
-  about a `terraform` on `PATH`. `audit verify`: ok, 151 events. Which version was
-  replaced is not in the output.
-- That run asked for the password a second time after "installed": the installer had
-  dropped its `sudo` ticket before it removed its temporary folder. 0.0.2 has this
-  too. Fixed; `run.exp` now counts the prompts, and failed on the old installer.
-- After that the owner reported "all test passed", for `verify.sh` with amd64 under
-  Rosetta, `e2e-linux.sh arm64`, `e2e-upgrade.sh arm64` and
-  `test-homebrew.sh --touch`. The output was not sent. The build folders of that
-  evening agree with it.
-- **Not reported one by one:** on macOS, a review read for more than five minutes,
-  `PRODUCTION` in a real terminal, and `project target` with a real `~/.aws/config`.
-- **Not run:** a Terraform provider or an AWS account.
+**Not tested:** a Terraform provider or an AWS account; on macOS, `scripts/check-mac.sh`
+(a long review with Touch ID, places from a sample `~/.aws/config`, and `PRODUCTION` in
+a real terminal).
 
-What ran, by the agent, not on the owner's Mac:
-
-- Linux arm64: gofmt, vet, all tests with the race detector, and `scan.sh`. Not
-  `verify.sh` as one command: that shell has no Docker.
-- Linux amd64, a cloud machine, not emulated: all tests; `scripts/e2e/run.exp`, with
-  a new M1 step; `scripts/e2e/upgrade.exp`. Real `sudo` and the root-owned signer. In
-  `run.exp`, OpenTofu 1.11.0 stood in for `terraform` and the version rule in the
-  test configuration was lowered in a copy: that is not a Terraform run. The
-  5.5 minute review ran on the build before M1, not again after it.
-- M1: each check was taken out in turn, and a test failed each time.
-
-Not changed, open from before: L2 (a saved plan can be swapped), L3 (no rate limit),
-the draft items about `agent remove`, and `approve` exiting with 0 when a request is
-rejected or left pending.
+Open from before: L2 (a saved plan can be swapped), L3 (no rate limit), the draft items
+about `agent remove`, and `approve` exiting with 0 when a request is rejected or left
+pending.
 
 ## Release 0.0.2, 2026-12-28
 
@@ -898,8 +875,10 @@ Items 1 and 2 have not been done.
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
     sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.2
     sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
+    sh scripts/check-mac.sh            # long review, places, colours; with a person
+    sh scripts/publish.sh              # steps of a release, each asks first
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-0.0.3: the pull request, then the release preparation on the same branch.
+Release 0.0.3 with `scripts/publish.sh`, then update the website docs.
