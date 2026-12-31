@@ -67,7 +67,7 @@ func (a *Approver) build(req *request.Request, nonce string, issued int64) (*pre
 		Format: operation.FormatVersion, RequestID: req.ID, ProjectID: req.ProjectID, ProjectName: req.ProjectName,
 		Environment: req.Environment, Name: req.Operation, Argv: []string{}, Params: req.Params,
 		Inputs: []operation.Input{}, Env: []operation.KV{}, Reviewed: []operation.KV{}, Warnings: []string{},
-		Nonce: nonce, Issued: issued, Expires: issued + int64(operation.Lifetime.Seconds()),
+		Nonce: nonce,
 	}
 	p.op = op
 	if !a.Protected {
@@ -85,8 +85,14 @@ func (a *Approver) build(req *request.Request, nonce string, issued int64) (*pre
 	if err != nil {
 		return nil, err
 	}
-	p.bytes, err = op.Encode()
-	return p, err
+	return p, p.stamp(issued)
+}
+
+// stamp sets when the approval starts and encodes the operation.
+func (p *prepared) stamp(issued int64) (err error) {
+	p.op.Issued, p.op.Expires = issued, issued+int64(operation.Lifetime.Seconds())
+	p.bytes, err = p.op.Encode()
+	return err
 }
 
 func (a *Approver) buildRegister(p *prepared) error {
@@ -129,6 +135,11 @@ func targetFromParams(params []operation.KV) (project.Environment, error) {
 				return e, err
 			}
 			e.Vars[name] = kv.Value
+		} else if kv.Name == "places" {
+			if err := project.CheckPlaces(kv.Value); err != nil {
+				return e, err
+			}
+			e.Places = kv.Value
 		} else if kv.Name != "environment" && kv.Name != "production" {
 			return e, errors.New("unknown parameter")
 		}
@@ -153,6 +164,48 @@ func (a *Approver) buildTarget(p *prepared) error {
 	p.op.Class, p.op.Root, p.op.ProjectName, p.op.Environment = 3, proj.Root, proj.Name, env.Name
 	p.op.Inputs = []operation.Input{{Path: "project record", SHA256: operation.Digest(record), Files: 1}}
 	p.op.Target = &operation.Target{Production: env.Production, Confirmed: true, Vars: []operation.KV{}}
+	if env.Production {
+		return nil
+	}
+	places, err := execution.FindPlaces(proj.Root, a.Host.Home, env.Vars["AWS_PROFILE"])
+	switch {
+	case env.Places == "" && err != nil:
+		return nil // every step finds this again, and stops
+	case err != nil:
+		return err
+	case env.Places != "" && env.Places != places.Digest():
+		return errors.New("the places changed since you confirmed them; set the target again")
+	}
+	listPlaces(p.op, places)
+	if env.Places == "" && places.Digest() != "" {
+		p.op.Warnings = append(p.op.Warnings, "these places are not confirmed: Terraform steps of "+env.Name+" are treated as production")
+	}
+	return nil
+}
+
+func listPlaces(op *operation.Operation, places execution.Places) {
+	for _, s := range places.List() {
+		op.Target.Vars = append(op.Target.Vars, operation.KV{Name: "place", Value: s})
+	}
+}
+
+// bindPlaces adds where the configuration may act to the target of a step. A
+// place that no person confirmed for this environment is production (S6).
+func (a *Approver) bindPlaces(p *prepared, root string) error {
+	op := p.op
+	places, err := execution.FindPlaces(root, a.Host.Home, catalog.Value(op.Target.Vars, "AWS_PROFILE"))
+	if err != nil {
+		return err
+	}
+	fix := "opsforge project target " + op.ProjectName + " " + op.Environment
+	if places.Unset {
+		return fmt.Errorf("the configuration uses AWS and nothing says which account: no AWS_PROFILE is set for %s, and ~/.aws/config has no default profile. Set it with: %s", op.Environment, fix)
+	}
+	listPlaces(op, places)
+	if e, _ := p.project.Env(op.Environment); !op.Target.Production && places.Digest() != e.Places {
+		op.Target.Production = true
+		op.Warnings = append(op.Warnings, "treated as PRODUCTION: you have not confirmed these places for "+op.Environment+". If they are right: "+fix)
+	}
 	return nil
 }
 
@@ -333,11 +386,14 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 	if len(runs) > 0 {
 		op.Warnings = append(op.Warnings, "plan and apply may run programs: external data sources in "+strings.Join(runs, ", "))
 	}
-	if runs, err = execution.OwnTarget(root); err != nil {
+	if op.Target != nil {
+		if err := a.bindPlaces(p, root); err != nil {
+			return err
+		}
+	} else if runs, err = execution.OwnTarget(root); err != nil {
 		return err
-	}
-	if len(runs) > 0 {
-		op.Warnings = append(op.Warnings, "the configuration may choose its own account or place, which the target and the production banner do not reflect: "+strings.Join(runs, ", "))
+	} else if len(runs) > 0 {
+		op.Warnings = append(op.Warnings, "the configuration may choose its own account or place, which the target and the production banner do not reflect: "+strings.Join(runs, "; "))
 	}
 
 	var planPath string

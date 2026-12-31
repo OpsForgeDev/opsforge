@@ -132,7 +132,8 @@ func TestPublicStatus(t *testing.T) {
 	}
 }
 
-// Bad identifiers and unreadable records stop the operation.
+// Bad identifiers and unreadable records stop what reads them. A new proposal
+// does not: see TestClosedRequestsAreNotOpened.
 func TestBadRecords(t *testing.T) {
 	s, _ := store(t)
 	for _, id := range []string{"", "../x", "A0000000000000000000000000000000"} {
@@ -150,9 +151,6 @@ func TestBadRecords(t *testing.T) {
 		}
 		if _, err := s.List(); err == nil {
 			t.Errorf("listed with %.20s", bad)
-		}
-		if err := s.Create(&Request{}, none); err == nil {
-			t.Error("created beside an unreadable record")
 		}
 	}
 }

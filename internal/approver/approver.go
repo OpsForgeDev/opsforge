@@ -76,12 +76,14 @@ func (a *Approver) Approve(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := a.In.RecoverListed([]*request.Request{req}); err != nil {
+		return err
+	}
 	if req.Status != request.Pending {
 		return fmt.Errorf("the request is %s", req.Status)
 	}
-	now := a.now()
-	nonce, issued := request.NewID(), now.Unix()
-	reviewed, err := a.build(req, nonce, issued)
+	nonce := request.NewID()
+	reviewed, err := a.build(req, nonce, a.now().Unix())
 	if err != nil {
 		return err
 	}
@@ -97,6 +99,23 @@ func (a *Approver) Approve(id string) error {
 	default:
 		return nil
 	}
+
+	// The review may have taken longer than an approval lasts, or than the
+	// request waits. Do not ask for a finger or a password for a closed one.
+	if req, err = a.In.Requests.Get(id); err != nil {
+		return err
+	}
+	if req.Status != request.Pending {
+		return fmt.Errorf("the request is %s", req.Status)
+	}
+	// The approval lasts from now, not from when the review was shown. Only the
+	// two times change: every fact signed is the one that was reviewed, and all
+	// of them are checked again below.
+	issued := a.now().Unix()
+	if err := reviewed.stamp(issued); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.Stdout, "approval valid until %s\n", time.Unix(reviewed.op.Expires, 0).UTC().Format(time.RFC3339))
 
 	signer, err := a.Signer()
 	if err != nil {
@@ -192,12 +211,40 @@ func (a *Approver) Approve(id string) error {
 	return nil
 }
 
+const (
+	// manyBlank lines in a row are more than a source file has: they can push
+	// the line that matters out of sight.
+	manyBlank = 50
+	// maxDestroyed resources are named next to the question.
+	maxDestroyed = 20
+)
+
+// destroyed names what the plan deletes, then what it replaces.
+func destroyed(b *strings.Builder, changes []execution.Change) {
+	n := 0
+	for _, kind := range []struct{ action, label string }{{"delete", "DELETES "}, {"replace", "REPLACES"}} {
+		for _, c := range changes {
+			if c.Action != kind.action {
+				continue
+			}
+			if n++; n <= maxDestroyed {
+				fmt.Fprintf(b, "    %s %s\n", kind.label, operation.Escape(c.Address))
+			}
+		}
+	}
+	if n > maxDestroyed {
+		fmt.Fprintf(b, "    and %d more to delete or replace, listed in the plan above\n", n-maxDestroyed)
+	}
+}
+
 func (a *Approver) screen(p *prepared) string {
 	var b strings.Builder
 	if !a.Protected {
 		b.WriteString("  !!! " + unprotectedAlert + " !!!\n")
 	}
-	b.WriteString(p.op.Render())
+	shown := *p.op
+	shown.Issued, shown.Expires = 0, 0 // set when the person approves
+	b.WriteString(shown.Render())
 	if p.summary != nil {
 		b.WriteString("\n  plan: " + p.summary.String())
 	}
@@ -224,6 +271,9 @@ func (a *Approver) screen(p *prepared) string {
 			if c.Whole {
 				count += "   <- not compared line by line"
 			}
+			if c.Blank >= manyBlank {
+				count += fmt.Sprintf("   <- %d blank lines in a row", c.Blank)
+			}
 			files = append(files, count)
 		}
 	}
@@ -239,6 +289,7 @@ func (a *Approver) screen(p *prepared) string {
 	if p.summary != nil {
 		fmt.Fprintf(&b, "  plan: create %d, update %d, delete %d, replace %d\n", p.summary.Counts.Create,
 			p.summary.Counts.Update, p.summary.Counts.Delete, p.summary.Counts.Replace)
+		destroyed(&b, p.summary.Changes)
 	}
 	for _, w := range p.op.Warnings {
 		fmt.Fprintf(&b, "  WARNING %s\n", operation.Escape(w))

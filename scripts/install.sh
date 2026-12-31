@@ -10,7 +10,7 @@ set -eu
 user_path=${PATH:-}
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
-version=0.0.2
+version=0.0.3
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
 from=
@@ -134,6 +134,11 @@ else
 		mkdir -p "$HOME/.local/libexec"
 		install -m 755 "$tmp/x/opsforge-helper" "$HOME/.local/libexec/opsforge-helper"
 	fi
+fi
+# While the sudo ticket is there: later this would ask for the password again.
+if [ -n "$stage" ]; then
+	sudo rm -rf "${stage:?}"
+	stage=
 fi
 sudo_forget
 PATH=$user_path "$bin/opsforge" agent install

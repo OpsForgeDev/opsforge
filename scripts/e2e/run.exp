@@ -41,7 +41,8 @@ proc refused {cmd want} {
     if {$rc == 0 || [string first $want $log] < 0} { die "$cmd: expected refusal '$want', got rc=$rc\n$log" }
 }
 
-must "/repo/scripts/install.sh --from /dist"
+set log [must "/repo/scripts/install.sh --from /dist"]
+if {[regexp -all {\[sudo\] password for dev} $log] != 1} { die "install asked for the password more than once: $log" }
 if {[exec stat -c %U /usr/local/libexec/opsforge-signer] ne "root"} { die "signer not root-owned" }
 if {![catch {exec sudo -n true}]} { die "a sudo ticket was left after install" }
 ok "protected install, no sudo ticket left"
@@ -107,6 +108,20 @@ set st [op terraform.show_plan "" "{\"plan\":\"$plan\",\"info\":\"$info\"}"]
 set summary [field $st summary]
 op terraform.apply dev "{\"plan\":\"$plan\",\"summary\":\"$summary\"}"
 if {![file exists /home/dev/demo/terraform.tfstate]} { die "no state after apply" }
+
+# M1. The file only names an AWS resource in a comment, so no provider is needed.
+set f [open aws.tf w]; puts $f "# resource \"aws_instance\" \"a\" {}"; close $f
+set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.init\",\"environment\":\"dev\"}"] request_id]
+refused "opsforge approve $id" "nothing says which account"
+exec mkdir -p /home/dev/.aws
+set f [open /home/dev/.aws/config w]; puts $f "\[default\]\nregion = eu-west-1\nsso_account_id = 111111111111"; close $f
+if {[string first "treated as PRODUCTION" [must "opsforge approve $id"]] < 0} { die "an unconfirmed place is not production" }
+set log [must "opsforge project target demo dev" {"" "" "" "" yes}]
+if {[string first "sso_account_id 111111111111" $log] < 0} { die "the account is not shown: $log" }
+set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.init\",\"environment\":\"dev\"}"] request_id]
+if {[string first "PRODUCTION" [must "opsforge approve $id"]] >= 0} { die "a confirmed place is still production" }
+exec rm aws.tf
+ok "M1: AWS without an account is refused, unconfirmed is production, confirmed is not"
 
 # The console: open the project, open the request, approve with "a". No ID typed.
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]

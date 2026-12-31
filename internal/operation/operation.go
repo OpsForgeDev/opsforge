@@ -46,7 +46,9 @@ type Tool struct {
 	Version string `json:"version"`
 }
 
-// Target is where the operation acts. Only confirmed facts appear in Vars.
+// Target is where the operation acts. Vars holds the confirmed variables, and as
+// "place" what else was found about where a Terraform step acts: with places that
+// nobody confirmed, Production is true.
 type Target struct {
 	Production bool `json:"production"`
 	Confirmed  bool `json:"confirmed"`
@@ -228,8 +230,12 @@ func (o *Operation) Render() string {
 		line("reviewed "+kv.Name, kv.Value)
 	}
 	line("nonce", o.Nonce)
-	line("issued", time.Unix(o.Issued, 0).UTC().Format(time.RFC3339))
-	line("expires", time.Unix(o.Expires, 0).UTC().Format(time.RFC3339))
+	if o.Issued == 0 { // not approved yet
+		line("valid", fmt.Sprintf("%d minutes from your approval", int(Lifetime.Minutes())))
+	} else {
+		line("issued", time.Unix(o.Issued, 0).UTC().Format(time.RFC3339))
+		line("expires", time.Unix(o.Expires, 0).UTC().Format(time.RFC3339))
+	}
 	for _, w := range o.Warnings {
 		line("WARNING", w)
 	}

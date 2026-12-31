@@ -20,6 +20,12 @@ value is shown and enter keeps it. If nothing differs, no request is made.
 Each answer is checked as you type it; see the
 [formats](../reference/target-variables.md).
 
+If you have a `~/.aws/config`, its profile names are listed, and for a new
+environment its `default` profile and that profile's region are offered as the first
+values. For an environment that is not production you are then asked to confirm the
+places that the Terraform configuration names; see
+[where a step acts](terraform.md#where-a-step-acts).
+
 Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `DOCKER_HOST`
 and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
 not. A protected install does not ask for
@@ -29,4 +35,4 @@ not. A protected install does not ask for
 
 To change one environment directly: `opsforge project target <project> <environment>`. It has been run on Linux in a container, not on macOS.
 
-**"Not production" is not enforced on where Terraform connects.** See [known limits](../security/known-limits.md).
+**"Not production" is checked against text, not against where Terraform connects.** See [known limits](../security/known-limits.md).

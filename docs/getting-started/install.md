@@ -7,18 +7,16 @@ only: **no provider and no cloud account has been tested.**
 
 You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
-    git clone --branch v0.0.2 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.3 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
-The script downloads the archive and `SHA256SUMS` from the 0.0.2 release and
+The script downloads the archive and `SHA256SUMS` from the 0.0.3 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 
-These commands were run against the published 0.0.2 release on an Apple silicon
-Mac: the script installed from the release, and `opsforge doctor` said
-protected, without a Touch ID approval from that install. **They have not been
-run on Linux.**
+The script has been run from a published release on an Apple silicon Mac. **It has not
+been run from one on Linux**, where it was tested with a local archive.
 
 This is the **protected** install: root-owned files in `/usr/local`.
 
@@ -43,14 +41,21 @@ That is the macOS form. On Linux name your platform, or `release.sh` stops with
 The binaries are not notarized. macOS is expected to block an archive downloaded
 with a browser; use the script.
 
+## Upgrade
+
+Run the install of the new version; there is no need to uninstall. Approvers, keys,
+projects and the audit log are kept. Then run `opsforge agent install` and restart
+your assistant, so that it starts the new server. Do that before you confirm places
+for an environment: a 0.0.2 server cannot read a project that has them.
+
+Installing over the published 0.0.2 was tested on Linux: a request saved by 0.0.2 is
+approved with the key enrolled then.
+
 ## Homebrew
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
-mode**, where a program running as you can replace OpsForge. `brew install` and
-`brew test` passed for 0.0.2 on an Apple silicon Mac; the test only prints the
-version.
-**Adding the agent and approving with Touch ID from a Homebrew install are
-untested.**
+mode**, where a program running as you can replace OpsForge. The formula, the agent and
+a Touch ID approval were tested on an Apple silicon Mac with a local archive.
 
 What each kind of install protects: [protected and unprotected mode](../concepts/protected-and-unprotected.md).
 

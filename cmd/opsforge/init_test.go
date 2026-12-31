@@ -76,7 +76,7 @@ func (c *cli) decide(id string) error {
 			return err
 		}
 		e := project.Environment{Name: catalog.Value(r.Params, "environment"), Confirmed: true,
-			Production: catalog.Value(r.Params, "production") == "true", Vars: map[string]string{}}
+			Production: catalog.Value(r.Params, "production") == "true", Vars: map[string]string{}, Places: catalog.Value(r.Params, "places")}
 		for _, kv := range r.Params {
 			if n, ok := strings.CutPrefix(kv.Name, "var."); ok {
 				e.Vars[n] = kv.Value

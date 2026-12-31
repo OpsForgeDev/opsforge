@@ -1,0 +1,111 @@
+# Runs inside a throwaway machine as the test user: the released version is
+# installed and used, then this build is installed over it. LONG_REVIEW=1 also
+# reads a review for longer than an approval lasts.
+set timeout 60
+set password throwaway-test-only
+proc die {msg} { puts "\nUPGRADE FAIL: $msg"; exit 1 }
+proc ok {msg} { puts "\nUPGRADE ok: $msg" }
+
+# Run a command and answer its prompts; it must succeed. read is how long the
+# person takes over the review, in seconds.
+proc must {cmd {answers {}} {read 0}} {
+    global password
+    set log ""
+    spawn -noecho sh -c $cmd
+    while 1 {
+        expect {
+            -re {\[sudo\] password for dev: ?} { append log $expect_out(buffer); send "$password\r" }
+            -re {Type yes to sign: } { append log $expect_out(buffer); sleep 0.3; send "yes\r" }
+            -re {q: leave pending: } { append log $expect_out(buffer); sleep 0.3; send "\r" }
+            -re {leaves it pending: } { append log $expect_out(buffer); sleep [expr {$read + 0.3}]; send "a\r" }
+            -re {[^\n]*(\][ ]?: |finish\): )} {
+                append log $expect_out(buffer)
+                if {[llength $answers] == 0} { die "unexpected question in $cmd: $log" }
+                sleep 0.3; send "[lindex $answers 0]\r"; set answers [lrange $answers 1 end]
+            }
+            timeout { die "timeout in $cmd: $log" }
+            eof { append log $expect_out(buffer); break }
+        }
+    }
+    if {[lindex [wait] 3] != 0} { die "$cmd failed\n$log" }
+    return $log
+}
+proc call {server tool args_json} {
+    puts $server "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args_json}}"
+    if {[gets $server line] < 0} { die "no MCP answer for $tool" }
+    return $line
+}
+proc field {json name} {
+    if {![regexp "\"$name\":\"(\[^\"\\\\\]*)\"" $json -> v]} { die "no $name in $json" }
+    return $v
+}
+proc serve {} {
+    set s [open "|opsforge mcp serve" r+]
+    fconfigure $s -buffering line -translation lf
+    return $s
+}
+proc propose {server path} {
+    return [field [call $server change_propose "{\"project\":\"demo\",\"files\":\[{\"path\":\"$path\",\"content\":\"x\\n\"}\]}"] request_id]
+}
+proc status {server id} { return [field [call $server operation_status "{\"request_id\":\"$id\"}"] status] }
+
+set from [exec cat /old/VERSION]
+must "/old/install.sh --from /old"
+if {[string trim [exec opsforge version]] ne "opsforge $from"} { die "not $from" }
+must "opsforge approver create"
+must "opsforge approver enroll"
+exec mkdir -p /home/dev/demo
+cd /home/dev/demo
+must "opsforge init" {demo dev no "" "" "" ""}
+set old [serve]
+set done [propose $old old.txt]
+must "opsforge approve $done"
+set waiting [propose $old waiting.txt]
+set reject [propose $old rejected.txt]
+set approvers [exec cat /etc/opsforge/approvers]
+set projects [exec opsforge project list]
+ok "$from installed and used; two requests wait"
+
+must "/repo/scripts/install.sh --from /dist"
+set now [string trim [exec opsforge version]]
+if {$now eq "opsforge $from"} { die "still $from" }
+if {[exec cat /etc/opsforge/approvers] ne $approvers} { die "the approvers changed" }
+if {[exec opsforge project list] ne $projects} { die "the projects changed" }
+must "opsforge audit verify"
+ok "$now installed over $from: approver, projects and audit log are kept"
+
+must "opsforge approve $waiting"
+if {![file exists waiting.txt]} { die "a request saved by $from was not applied" }
+if {[status $old $waiting] ne "applied"} { die "the running $from server does not see the outcome" }
+ok "a request saved by $from is approved with the key enrolled then"
+
+# The old server keeps running until the assistant restarts it.
+set late [propose $old late.txt]
+must "opsforge approve $late"
+if {![file exists late.txt]} { die "a request of a server that was still running" }
+close $old
+ok "a $from server that is still running works with the new approver"
+
+# Reject the other one in the console, and approve one from a new server there.
+set new [serve]
+set id [propose $new new.txt]
+must "opsforge approve $id"
+if {[status $new $id] ne "applied"} { die "new request" }
+spawn -noecho opsforge approve $reject
+expect -re {q: leave pending: |leaves it pending: }; sleep 0.3; send "r\r"
+expect "reason: "; sleep 0.3; send "no\r"; expect eof
+if {[file exists rejected.txt]} { die "a rejected request was applied" }
+set left [exec ls [file join /home/dev/.local/state/opsforge open]]
+if {$left ne ""} { die "marks of closed requests are left: $left" }
+ok "approve and reject after the upgrade"
+
+if {[info exists env(LONG_REVIEW)]} {
+    set id [propose $new long.txt]
+    must "opsforge approve $id" {} 330
+    if {[status $new $id] ne "applied" || ![file exists long.txt]} { die "long review" }
+    ok "N2: a review read for 5 minutes 30 seconds is approved"
+}
+close $new
+must "opsforge audit verify"
+if {[exec sh -c "find /home/dev -user root | wc -l"] != 0} { die "root-owned files in the home folder" }
+puts "\nUPGRADE PASSED ($from to $now)"

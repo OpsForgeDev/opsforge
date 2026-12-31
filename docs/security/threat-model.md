@@ -1,4 +1,4 @@
-# Threat model (0.0.2)
+# Threat model (0.0.3)
 
 ## What is protected
 
@@ -20,11 +20,11 @@ approval: what was shown is what runs.
 | Threat | Control | Requirement |
 |---|---|---|
 | Assistant approves its own request | Signature needs presence (Secure Enclave) or a sudo password; no flag or variable | S1 |
-| Approval reused or applied to something else | Canonical operation digest, nonce, 5 minute expiry | S2 |
+| Approval reused or applied to something else | Canonical operation digest, nonce, expiry 5 minutes after the person approves | S2 |
 | Change between review and run | Operation rebuilt and compared just before start | S3 |
 | Injection through parameters | Closed catalog, per-parameter validation, argument lists, no shell | S4 |
 | Hostile environment redirects a tool | Allowlisted child environment, confirmed targets | S5 |
-| A production target marked as test | Unconfirmed is production. This covers the designation only: **"not production" is not enforced** on what Terraform does, see below | S6 |
+| A production target marked as test | Unconfirmed is production, and so is a place in the configuration or `~/.aws/config` that was not confirmed. Read from text: no proof of where Terraform connects | S6 |
 | Unreviewed artifact applied | Reference must match a successful audited step | S7 |
 | Action without a trace | Hash-chained audit; no record, no run | S8 |
 | Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |

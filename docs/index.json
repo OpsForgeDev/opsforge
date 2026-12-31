@@ -125,6 +125,10 @@
       "title": "Release notes",
       "pages": [
         {
+          "title": "Release notes 0.0.3",
+          "path": "release-notes/0.0.3.md"
+        },
+        {
           "title": "Release notes 0.0.2",
           "path": "release-notes/0.0.2.md"
         },

@@ -509,8 +509,18 @@ func (a *app) target(projectName, envName string) error {
 	env := project.Environment{Name: envName, Production: production, Vars: map[string]string{}}
 	var names []string
 	fmt.Fprintln(a.out, "target variables; enter keeps the shown value, - removes it")
+	aws, err := execution.ReadAWSConfig(a.home)
+	if err != nil {
+		return err
+	}
+	if len(aws) > 0 {
+		fmt.Fprintf(a.out, "  profiles in ~/.aws/config: %s\n", operation.Escape(strings.Join(slices.Sorted(maps.Keys(aws)), ", ")))
+	}
 	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
 		v := current.Vars[n]
+		if v == "" && !current.Confirmed {
+			v = stored(aws, n, env.Vars["AWS_PROFILE"])
+		}
 		// Only Docker uses these, and the protected install does not run it:
 		// keep what is there without asking.
 		if !a.protected || n != project.RegistryVar && !slices.Contains(project.DockerVars, n) {
@@ -523,7 +533,12 @@ func (a *app) target(projectName, envName string) error {
 			names = append(names, n)
 		}
 	}
-	if current.Confirmed && current.Production == env.Production && maps.Equal(current.Vars, env.Vars) {
+	if !env.Production {
+		if env.Places, err = a.places(p, env, current); err != nil {
+			return err
+		}
+	}
+	if current.Confirmed && current.Production == env.Production && current.Places == env.Places && maps.Equal(current.Vars, env.Vars) {
 		fmt.Fprintf(a.out, "no change to %s: no request created\n", env.Name)
 		return nil
 	}
@@ -532,6 +547,48 @@ func (a *app) target(projectName, envName string) error {
 		return err
 	}
 	return a.decide(id)
+}
+
+// stored is the value that ~/.aws/config gives a variable that is not set yet, or
+// "". The person still accepts or changes it.
+func stored(aws execution.AWSConfig, name, profile string) string {
+	v := ""
+	switch _, ok := aws["default"]; {
+	case name == "AWS_PROFILE" && ok:
+		v = "default"
+	case name == "AWS_REGION":
+		v = aws[profile]["region"]
+	}
+	if v == "" || project.CheckVar(name, v) != nil {
+		return ""
+	}
+	return v
+}
+
+// places asks whether what the configuration and ~/.aws/config name belongs to an
+// environment that is not production. It returns the digest to save, or "".
+func (a *app) places(p *project.Project, env, current project.Environment) (string, error) {
+	found, err := execution.FindPlaces(p.Root, a.home, env.Vars["AWS_PROFILE"])
+	if err != nil {
+		return "", err
+	}
+	digest := found.Digest()
+	if digest == "" || current.Confirmed && !current.Production && digest == current.Places {
+		return digest, nil
+	}
+	fmt.Fprintln(a.out, "the Terraform configuration and ~/.aws/config name these places:")
+	for _, s := range found.List() {
+		fmt.Fprintf(a.out, "  %s\n", operation.Escape(s))
+	}
+	answer, err := a.ask(fmt.Sprintf("do all of them belong to %s, and is none of them production? Type yes to confirm [no]: ", env.Name))
+	if err != nil {
+		return "", err
+	}
+	if answer != "yes" {
+		fmt.Fprintf(a.out, "not confirmed: Terraform steps of %s will be shown as production\n", env.Name)
+		return "", nil
+	}
+	return digest, nil
 }
 
 // variable asks for one target variable until the answer is valid. It returns

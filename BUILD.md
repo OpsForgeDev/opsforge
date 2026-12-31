@@ -5,9 +5,47 @@ public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
 
+**0.0.3 is prepared, not released**; see the next section.
+
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
+
+## 0.0.3, 2026-12-31
+
+Branch `feat/0.0.3`, issue [#12](https://github.com/OpsForgeDev/opsforge/issues/12),
+pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13). Not released yet;
+`scripts/publish.sh` has the steps.
+
+| Item | What it does now |
+|---|---|
+| N2 | An approval lasts five minutes from the answer `a`. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
+| M3 | Reading requests takes no lock, and an assistant's audit entry verifies the last entry only. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
+| M1 | Unconfirmed places make a Terraform step production. [0005](docs/decisions/0005-targets-chosen-by-configuration.md) |
+| N1, N3 | The summary flags runs of blank lines, and names deletions and replacements |
+| R3 | `PRODUCTION` is a solid block; the palettes are unchanged |
+| Console `n` | Accepts `.`, `~/` and relative paths. Registering one folder twice while the first waits is still possible |
+| `install.sh` | Asks for the password once |
+| Saved requests | One that is gone is left out of a list instead of failing it |
+
+Tested:
+
+| Where | What |
+|---|---|
+| Linux amd64, not emulated | All tests; `run.exp` with real `sudo`, with OpenTofu 1.11.0 in place of Terraform and a lowered version rule; `upgrade.exp`, with a review of 5.5 minutes |
+| Linux arm64 | All tests with the race detector; `e2e-linux.sh` with Terraform 1.17.3; `e2e-upgrade.sh` |
+| Linux amd64 under Rosetta | `verify.sh` |
+| macOS arm64 | `verify.sh`; the protected install over an earlier one; `test-homebrew.sh --touch` |
+
+The macOS, arm64 end-to-end and Rosetta results were reported without their output.
+
+**Not tested:** a Terraform provider or an AWS account; on macOS, `scripts/check-mac.sh`
+(a long review with Touch ID, places from a sample `~/.aws/config`, and `PRODUCTION` in
+a real terminal).
+
+Open from before: L2 (a saved plan can be swapped), L3 (no rate limit), the draft items
+about `agent remove`, and `approve` exiting with 0 when a request is rejected or left
+pending.
 
 ## Release 0.0.2, 2026-12-28
 
@@ -835,8 +873,12 @@ Items 1 and 2 have not been done.
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
                                        # needs the opsforge-rosetta profile
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
+    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.2
+    sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
+    sh scripts/check-mac.sh            # long review, places, colours; with a person
+    sh scripts/publish.sh              # steps of a release, each asks first
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-The public docs on the website (M7).
+Release 0.0.3 with `scripts/publish.sh`, then update the website docs.

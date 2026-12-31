@@ -5,8 +5,8 @@ and file changes. Nothing runs until you approve it in your own terminal.
 
 The engine holds no AI. You use your own assistant (Claude Code or Copilot CLI).
 
-**Status: 0.0.2, a public beta.** Read the
-[release notes](docs/release-notes/0.0.2.md) before you use it. `BUILD.md` says
+**Status: 0.0.3, a public beta.** Read the
+[release notes](docs/release-notes/0.0.3.md) before you use it. `BUILD.md` says
 what has been tested and what has not.
 
 ```
@@ -37,21 +37,19 @@ Approver > Tools: approved operation
 
 macOS on Apple silicon, or Linux on arm64 or amd64:
 
-    git clone --branch v0.0.2 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.3 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
-Installing 0.0.2 from the published release was run on an Apple silicon Mac,
-giving a protected install, without a Touch ID approval from it; it has not been
-run on Linux.
+On macOS you can also use Homebrew, which is an unprotected install; see
+[Install](docs/getting-started/install.md).
 
 ## Limits to know first
 
-- **"Not production" is not enforced on where Terraform connects.**
+- **"Not production" is checked against text, not against where Terraform connects.**
 - A program running as you can swap a saved plan before `apply`.
 - The binaries are not notarized.
-- A Homebrew install is unprotected mode. Adding the agent and approving with
-  Touch ID from a Homebrew install are untested.
+- A Homebrew install is unprotected mode.
 
 Docker works only in unprotected mode, and is untested there. `docker` runs plugins and
 credential helpers that any program running as you can change, so the protected
