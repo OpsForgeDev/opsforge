@@ -41,7 +41,7 @@ func TestSigner(t *testing.T) {
 	op := &operation.Operation{Format: 1, RequestID: "r", Name: "x", Class: 4, Nonce: "n", Issued: 1000, Expires: 1300,
 		Argv: []string{"\x1b[8m"}}
 	b, _ := op.Encode()
-	yes := func() (string, error) { return "yes\n", nil }
+	yes := func(string) (string, error) { return "yes\n", nil }
 	var shown bytes.Buffer
 	sig, err := s.Sign(b, &shown, yes)
 	if err != nil {
@@ -50,11 +50,15 @@ func TestSigner(t *testing.T) {
 	if _, err := approval.Verify(b, sig, keys, s.Now()); err != nil {
 		t.Fatal(err)
 	}
+	// The question goes through ask, which drops earlier input before showing it.
+	if strings.Contains(shown.String(), "Type yes") {
+		t.Fatal("the question is shown before earlier input is dropped")
+	}
 	if strings.Contains(shown.String(), "\x1b") {
 		t.Fatal("unescaped render")
 	}
 	for name, f := range map[string]func() ([]byte, error){
-		"not confirmed": func() ([]byte, error) { return s.Sign(b, &shown, func() (string, error) { return "y", nil }) },
+		"not confirmed": func() ([]byte, error) { return s.Sign(b, &shown, func(string) (string, error) { return "y", nil }) },
 		"not canonical": func() ([]byte, error) { return s.Sign(append([]byte(" "), b...), &shown, yes) },
 		"expired": func() ([]byte, error) {
 			late := s

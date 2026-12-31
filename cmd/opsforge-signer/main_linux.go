@@ -67,9 +67,12 @@ func sign(s signer.Signer) error {
 		return errors.New("a terminal is required")
 	}
 	defer tty.Close()
-	sig, err := s.Sign(op, tty, func() (string, error) {
+	sig, err := s.Sign(op, tty, func(question string) (string, error) {
 		// Anything typed before the text was shown is not an answer to it.
 		if err := unix.IoctlSetInt(int(tty.Fd()), unix.TCFLSH, unix.TCIFLUSH); err != nil {
+			return "", err
+		}
+		if _, err := fmt.Fprint(tty, question); err != nil {
 			return "", err
 		}
 		return bufio.NewReader(tty).ReadString('\n')

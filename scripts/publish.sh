@@ -1,7 +1,7 @@
 #!/bin/sh
 # The steps of a release, in order. Each says what it will do and asks first. It uses
 # your own git and gh, and needs a Mac for the build.
-#   sh scripts/publish.sh ready [BODY]   push the branch, mark its pull request ready;
+#   sh scripts/publish.sh ready [BODY]   push the branch, have its pull request ready;
 #                                        BODY is a file with the new description
 #   sh scripts/publish.sh merge          squash-merge it and update main
 #   sh scripts/publish.sh build          on main: verify, end to end, archives in dist/
@@ -37,8 +37,11 @@ ready)
 	[ "$branch" != main ] || stop "on main: switch to the branch of the release"
 	body=${2:-}
 	[ -z "$body" ] || [ -f "$body" ] || stop "$body is missing"
-	ask "Push $branch and mark its pull request in $repo ready for review."
+	ask "Push $branch and have a pull request in $repo ready for review."
 	git push -u origin "$branch"
+	if [ -z "$(gh pr list --repo "$repo" --head "$branch" --state open --json url --jq '.[].url')" ]; then
+		gh pr create --repo "$repo" --base main --head "$branch" --title "$(git log -1 --format=%s)" --body "$(git log -1 --format=%b)"
+	fi
 	[ -z "$body" ] || gh pr edit "$branch" --repo "$repo" --body-file "$body"
 	gh pr ready "$branch" --repo "$repo"
 	gh pr view "$branch" --repo "$repo" --json url --jq .url
@@ -51,7 +54,10 @@ merge)
 	[ "$head" = "$(git rev-parse "origin/$branch")" ] || stop "$branch is not pushed: run the ready step"
 	git merge-base --is-ancestor origin/main HEAD || stop "main has moved: rebase $branch and check it again"
 	ask "Squash-merge $branch at $head into main of $repo. The docs on main then name $tag, so publish soon after."
-	gh pr merge "$branch" --repo "$repo" --squash --match-head-commit "$head"
+	if ! gh pr merge "$branch" --repo "$repo" --squash --match-head-commit "$head"; then
+		ask "gh refused. Merge as repository admin, which the ruleset admins-only-branches allows? protect-main still applies."
+		gh pr merge "$branch" --repo "$repo" --squash --match-head-commit "$head" --admin
+	fi
 	git switch main
 	git pull --ff-only origin main
 	git diff --quiet "$head" HEAD || stop "main differs from what was merged"

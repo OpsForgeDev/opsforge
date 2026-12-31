@@ -67,8 +67,10 @@ func (s Signer) key() (*ecdsa.PrivateKey, approval.Key, error) {
 	return priv, k, err
 }
 
-// Sign shows the operation on out and signs it only after confirm returns "yes".
-func (s Signer) Sign(opBytes []byte, out io.Writer, confirm func() (string, error)) ([]byte, error) {
+// Sign shows the operation on out and signs it only after ask returns "yes". ask
+// drops what was typed before, then shows the question: an answer to a question that
+// is on screen is never dropped.
+func (s Signer) Sign(opBytes []byte, out io.Writer, ask func(question string) (string, error)) ([]byte, error) {
 	op, err := operation.Parse(opBytes)
 	if err != nil {
 		return nil, err
@@ -84,8 +86,8 @@ func (s Signer) Sign(opBytes []byte, out io.Writer, confirm func() (string, erro
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(out, "\nOpsForge signer: you are about to approve:\n%s\nType yes to sign: ", op.Render())
-	answer, err := confirm()
+	fmt.Fprintf(out, "\nOpsForge signer: you are about to approve:\n%s\n", op.Render())
+	answer, err := ask("Type yes to sign: ")
 	if err != nil || strings.TrimSpace(answer) != "yes" {
 		return nil, errors.New("not confirmed")
 	}
