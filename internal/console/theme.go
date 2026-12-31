@@ -185,13 +185,14 @@ type codes struct {
 	selected, selectedOff string
 	spark, sparkOff       string // the spark and the name
 	danger, dangerOff     string // PRODUCTION
+	row                   string // the background of the selected row
 }
 
 func (m *Model) codes() codes {
 	t := m.painted()
 	if t == nil { // the terminal's own colours
 		return codes{"", "\x1b[2m", "\x1b[22m", "\x1b[2m", "\x1b[22m", "\x1b[1m", "\x1b[22m",
-			"\x1b[32m", "\x1b[39m", "\x1b[31m", "\x1b[39m"}
+			"\x1b[32m", "\x1b[39m", "\x1b[31m", "\x1b[39m", ""}
 	}
 	// layer is 38 for the text and 48 for the background.
 	code := func(layer int, c rgb) string {
@@ -204,6 +205,15 @@ func (m *Model) codes() codes {
 		}
 		return fmt.Sprintf("%d;2;%d;%d;%d", layer, c>>16, c>>8&255, c&255)
 	}
+	// on is code for the block: its background is the readable form of the colour.
+	on := func(layer int, c rgb) string {
+		if m.depth == colour256 && layer == 48 {
+			return fmt.Sprintf("48;5;%d", text256(c, t.bg))
+		} else if m.depth == colour256 {
+			return fmt.Sprintf("38;5;%d", to256(c))
+		}
+		return code(layer, c)
+	}
 	set := func(layer int, c rgb) string { return "\x1b[" + code(layer, c) + "m" }
 	text := set(38, t.fg)
 	return codes{
@@ -212,7 +222,10 @@ func (m *Model) codes() codes {
 		keys: set(38, t.muted), keysOff: text,
 		selected: "\x1b[1m" + set(48, t.selected), selectedOff: "\x1b[22m" + set(48, t.bg),
 		spark: set(38, t.accent), sparkOff: text,
-		danger: set(38, t.danger), dangerOff: text,
+		// A block with the text cut out of it, as the mark is: on a selected
+		// row the colour alone is hard to read in several palettes.
+		danger: "\x1b[" + on(38, t.bg) + ";" + on(48, t.danger) + "m", dangerOff: "\x1b[" + code(48, t.bg) + ";" + code(38, t.fg) + "m",
+		row: set(48, t.selected),
 	}
 }
 
@@ -234,7 +247,11 @@ func (m *Model) paint(c codes, l string, style int) string {
 	text := func(s string) string {
 		s = strings.Replace(s, brand, "\x1b[7m"+prompt+"\x1b[27m"+c.spark+name+c.sparkOff, 1)
 		if mark := strings.TrimSpace(m.mark()); strings.Contains(s, mark+" ") {
-			s = strings.Replace(s, mark, c.danger+mark+c.dangerOff, 1)
+			off := c.dangerOff
+			if style == selectedLine {
+				off += c.row
+			}
+			s = strings.Replace(s, mark, c.danger+mark+off, 1)
 		}
 		if strings.TrimSpace(s) != "" {
 			switch style {

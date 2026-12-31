@@ -25,21 +25,24 @@
   in the project, so an assistant that may not read such a file could confirm a
   short secret by guessing.
 
-- **"Not production" is not enforced.** It is what you said about the
-  environment's variables. Nothing checks that Terraform works there: a
-  `provider` or `backend` block can choose another account or region, and the
-  banner still says "not production", with or without a warning.
-
-  The warning reads the text of the configuration for a
-  [list of argument names](../guides/terraform.md#targets-set-in-terraform-configuration)
-  and is a hint only:
-  - **A changed value gives the same warning.** It names the argument and file,
-    not the value, line or number of uses: `region = "eu-central-1"` changed to
-    `region = "us-east-1"` reads the same. Only the diff of the file change shows
-    it, and that review has no target warning.
-  - **It fires on harmless code**, such as `tags = { project = "x" }`, and most
-    provider blocks set `region`. A warning that is usually there is easy to
-    ignore.
+- **"Not production" is checked against text, not against where Terraform
+  connects.** From 0.0.3 a Terraform step on such an environment is treated as
+  production until you confirm the places that the configuration and
+  `~/.aws/config` name, and again when one of them changes; see
+  [the guide](../guides/terraform.md#where-a-step-acts). Up to 0.0.2 it was only a
+  warning. It is no proof: credentials that cannot reach production are the only
+  real protection. In particular:
+  - **You can confirm a wrong place.** OpsForge asks; it does not know which account
+    is production.
+  - **`~/.aws/credentials` is never read**, so an account that only its keys decide
+    is not shown. A program running as you can change both files.
+  - **The project list, the console and `project_list` show what you said** about
+    the environment. Only the review of a step knows about unconfirmed places.
+  - **`validate` and `show_plan` name no environment**, so they have the warning
+    only.
+  - **It asks about harmless code**, such as `tags = { project = "x" }`, and most
+    provider blocks set `region`. A question that is usually harmless is
+    easy to answer without reading.
   - **It misses**, among others: `allowed_account_ids`, `https_proxy`,
     `custom_ca_bundle`, `ec2_metadata_service_endpoint` and `sts_region` (AWS);
     `address`, `endpoint`, `owner`, `base_url`, `api_url`,
@@ -75,17 +78,12 @@
     earlier plans and builds no longer count.
   - An assistant with its own shell is not held by the limit: it can run
     `opsforge init`, or change the log itself.
-- **An assistant can make your approve and reject wait.** Every propose and
-  status call reads all saved requests while it holds the queue lock, and yours
-  wait for that lock. Requests are never deleted, so the wait grows with them,
-  and with the number of MCP servers calling. The 48 MiB limit does not stop it:
-  a proposal is refused only after that read. Measured on macOS arm64 with a
-  full log, 40 cancelled 1 MiB proposals and 6 servers calling in a loop: a
-  reject took about 5 s, and so did the read that starts an approval, against
-  about 15 ms in an empty state folder. No approval failed in that test. Whether
-  enough records can make one outlast its 5 minutes is not tested. Nothing runs
-  without approval because of this. It is in 0.0.1 too. To shorten the wait,
-  stop the assistants.
+- **A decision takes longer as the audit log grows.** Each approve and reject
+  verifies the whole log: about 0.6 s at 49 MiB on Linux arm64. Up to 0.0.2 an
+  assistant that called in a loop made it wait for seconds more, because every call
+  read all saved requests; see
+  [decision record 0004](../decisions/0004-approval-time-and-waiting.md). Not
+  measured again on macOS.
 - **An unknown outcome is an alert for 7 days only.** Open the console after a
   run that died. The history keeps the event. If the outcome could not be
   recorded at all, the history ends at `started`.
@@ -111,17 +109,17 @@
   them. A file that configuration reads from there, for example with `file()`,
   is not bound.
 - **Padding can bury a change from a person who does not read** (N1). A new file
-  may hold a hundred thousand blank lines around one line that matters. The
-  review shows all of it, so approval is possible only after the last page, but
-  holding enter gets there. The line counts in the summary are the only signal.
-  Nothing collapses or flags the padding.
-- **A long review can outlast the approval** (N2). The five minutes start before
-  the review is shown. If reading takes longer, the approval is refused after
-  Touch ID or `sudo`, and the next attempt starts at the first page. Nothing
-  runs, but it pushes a person to page without reading.
-- **The summary counts deletions but does not name them** (N3). The addresses of
-  resources a plan deletes or replaces are in the plan block near the top, in
-  plan order. In a long plan they are on a middle page.
+  may hold a hundred thousand lines around the one that matters. The review shows
+  all of it, so approval is possible only after the last page, but holding enter
+  gets there. The summary has the line counts and, from 0.0.3, flags 50 or more
+  added blank lines in a row. Padding with anything else, such as comments, is not
+  flagged.
+- **A request waits 15 minutes in all**, the time you read included. From 0.0.3 the
+  five minutes of the approval start when you answer `a`. Up to 0.0.2 they started
+  before the review was shown (N2).
+- **The summary names at most 20 resources that a plan deletes or replaces**,
+  deletions first (N3). The rest is counted there and listed in the plan block near
+  the top.
 - A project folder that holds OpsForge state is refused by comparing folders,
   including the macOS data volume path. Other second paths to the same files,
   such as a bind or network mount, are not checked.
@@ -155,6 +153,6 @@ Do not rely on these yet:
 - `opsforge agent install` and a Touch ID approval from a Homebrew install;
 - `scripts/install.sh` downloading from a release on Linux;
 - a Touch ID approval from a macOS install made from a release;
-- installing 0.0.2 over 0.0.1;
+- installing over an earlier version on macOS, and 0.0.2 over 0.0.1;
 - `opsforge project target` on macOS, and `approver remove`;
 - uninstalling on macOS.

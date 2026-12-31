@@ -13,6 +13,8 @@ type Compared struct {
 	// Whole means the file was too different to compare line by line, so it is
 	// shown as removed and added whole.
 	Whole bool
+	// Blank is the longest run of added lines that show nothing.
+	Blank int
 }
 
 // Diff renders old to new with 3 lines of context. Every changed line is shown.
@@ -24,7 +26,14 @@ func Diff(old, new string) string { return Compare(old, new).Text }
 func Compare(old, new string) Compared {
 	ops, complete := edits(lines(old), lines(new))
 	c := Compared{Whole: !complete}
+	run := 0
 	for _, o := range ops {
+		if o[0] == '+' && strings.TrimSpace(o[1:]) == "" {
+			run++
+			c.Blank = max(c.Blank, run)
+		} else {
+			run = 0
+		}
 		switch o[0] {
 		case '+':
 			c.Added++

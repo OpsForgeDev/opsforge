@@ -48,10 +48,11 @@ func (c *Client) Projects() ([]Project, error) { return c.in.Projects.List() }
 
 // Requests lists every request, newest first, after marking dead runs unknown.
 func (c *Client) Requests() ([]*Request, error) {
-	if err := c.in.Recover(); err != nil {
+	all, err := c.in.Requests.List()
+	if err != nil {
 		return nil, err
 	}
-	return c.in.Requests.List()
+	return all, c.in.RecoverListed(all)
 }
 
 // IsPending reports whether a request still waits for a person.
@@ -110,6 +111,9 @@ func (c *Client) History() ([]Event, error) {
 	slices.Reverse(ev)
 	return ev, err
 }
+
+// Folder returns the real path of a folder that can be a project.
+func (c *Client) Folder(dir string) (string, error) { return project.ResolveRoot(dir, c.in.Dir.Root) }
 
 // ProposeRegister saves a request to register a folder; "" is the current one.
 func (c *Client) ProposeRegister(name, dir string) (string, error) {

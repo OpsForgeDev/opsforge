@@ -38,6 +38,6 @@ In the project folder, run `opsforge init`. See [projects and targets](../guides
    last page; the summary above the question lists files and warnings.
 4. Approve with Touch ID or `sudo`.
 
-A request waits 15 minutes. An approval lasts 5.
+A request waits 15 minutes. An approval lasts 5, from when you answer `a`.
 
 More: [Claude Code](../guides/claude-code.md), [Copilot CLI](../guides/copilot-cli.md), [the review screen](../concepts/approvals-and-review.md).

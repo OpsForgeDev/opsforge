@@ -47,7 +47,7 @@ run on Linux.
 
 ## Limits to know first
 
-- **"Not production" is not enforced on where Terraform connects.**
+- **"Not production" is checked against text, not against where Terraform connects.**
 - A program running as you can swap a saved plan before `apply`.
 - The binaries are not notarized.
 - A Homebrew install is unprotected mode. Adding the agent and approving with

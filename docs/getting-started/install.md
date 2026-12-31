@@ -43,6 +43,17 @@ That is the macOS form. On Linux name your platform, or `release.sh` stops with
 The binaries are not notarized. macOS is expected to block an archive downloaded
 with a browser; use the script.
 
+## Upgrade
+
+Run the install of the new version; there is no need to uninstall. Approvers, keys,
+projects and the audit log are kept. Then run `opsforge agent install` and restart
+your assistant, so that it starts the new server. Do that before you confirm places
+for an environment: a 0.0.2 server cannot read a project that has them.
+
+Installing a 0.0.3 development build over the published 0.0.2 was run on Linux
+amd64: a request saved by 0.0.2 was approved with the key enrolled then. **It has
+not been run on macOS.**
+
 ## Homebrew
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected

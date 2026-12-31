@@ -78,14 +78,15 @@ func TestThemesAreReadable(t *testing.T) {
 					t.Errorf("%s, depth %d: %s has contrast %.2f, want %.1f", th.name, depth, what, got, atLeast)
 				}
 			}
-			text, danger := emitted(t, c.line, "38"), emitted(t, c.danger, "38")
+			text := emitted(t, c.line, "38")
 			check("text", text, bg, 4)
 			check("keys", emitted(t, c.keys, "38"), bg, 3)
 			check("borders", emitted(t, c.border, "38"), bg, 3)
 			check("the mark", emitted(t, c.spark, "38"), bg, 2.9)
-			check("PRODUCTION", danger, bg, 3)
+			// A block of its own colour, so the row under it does not matter.
+			check("PRODUCTION", emitted(t, c.danger, "38"), emitted(t, c.danger, "48"), 3)
+			check("the PRODUCTION block", emitted(t, c.danger, "48"), bg, 3)
 			check("the selected row", text, selected, 3)
-			check("PRODUCTION in the selected row", danger, selected, 2.5)
 		}
 	}
 }
@@ -135,7 +136,7 @@ func TestThemeColoursAreUsed(t *testing.T) {
 	snapshot(t, "projects-dracula-80", v)
 	for what, code := range map[string]string{
 		"background": "48;2;40;42;54", "text": "38;2;248;248;242", "borders": "38;2;98;114;164",
-		"mark": "38;2;80;250;123", "PRODUCTION": "38;2;255;85;85", "selected row": "48;2;68;71;90",
+		"mark": "38;2;80;250;123", "PRODUCTION": "38;2;40;42;54;48;2;255;85;85", "selected row": "48;2;68;71;90",
 	} {
 		if !strings.Contains(v, code) {
 			t.Errorf("no %s colour", what)
@@ -148,6 +149,27 @@ func TestThemeColoursAreUsed(t *testing.T) {
 	m.depth = colour16 // too few colours: the terminal's own
 	if v = m.View(30); strings.Contains(v, "48;") {
 		t.Error("a background on a 16 colour terminal")
+	}
+}
+
+// After the mark the row goes on in its own background.
+func TestProductionKeepsTheRow(t *testing.T) {
+	m := fixture(t, 80)
+	m.colour, m.depth = true, trueColour
+	c := m.codes()
+	for _, style := range []int{plainLine, selectedLine} {
+		row := "│   PRODUCTION website │"
+		want := emitted(t, c.line, "48")
+		if style == selectedLine {
+			row = "│ > PRODUCTION website │"
+			want = emitted(t, c.selected, "48")
+		}
+		_, after, ok := strings.Cut(m.paint(c, row, style), "PRODUCTION")
+		codes, _, _ := strings.Cut(after, "website")
+		// The last background before the text is the one it has.
+		if at := strings.LastIndex(codes, "[48;"); !ok || at < 0 || emitted(t, codes[at:], "48") != want {
+			t.Errorf("style %d: %q", style, after)
+		}
 	}
 }
 

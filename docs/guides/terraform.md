@@ -9,23 +9,47 @@ plan.
 
 The operations and their parameters are in the [operations reference](../reference/operations.md). There is no destroy operation: remove the resource from the configuration, and the plan summary shows the delete.
 
-## Targets set in Terraform configuration
+## Where a step acts
 
-The target and the production banner come from the confirmed environment
-variables. **"Not production" is not enforced**: a configuration can choose otherwise, for example with `profile` or
-`region` in a `provider` block, or a `backend`. The review of every Terraform
-step warns, naming the argument and file. It reads text, so it does **not**
-prove where a step goes:
+You say whether an environment is production. A configuration can choose another
+place, for example with `profile` or `region` in a `provider` block, or a
+`backend`. So before `init`, `plan` and `apply` OpsForge reads:
 
-- a changed value gives the same warning as before;
-- with no `AWS_PROFILE` or region set anywhere, the tool's default profile and
-  region are used and nothing is warned;
-- other providers name their target in other arguments, which may not be
-  listed. `environment` (the Azure cloud) is left out on purpose: it is common
-  in resources and would warn about most of them;
-- credentials files in your home folder, a module outside the project, and a
-  remote module that `init` has not downloaded are not read;
-- it errs towards warning: a resource argument with one of these names counts.
+- the configuration, for arguments that choose a place;
+- `~/.aws/config`, if the configuration uses AWS: region, account, role and source
+  profile of the profiles in use. That is your `AWS_PROFILE`, else `default`, and any
+  profile that the configuration names, because a provider block wins over
+  `AWS_PROFILE`. `~/.aws/credentials` is never read.
+
+What it finds is in the review, one `target place` line for each. Then:
+
+| What it finds | What happens |
+|---|---|
+| AWS is used, no `AWS_PROFILE` is set, there is no `default` profile and the configuration names none | The step is refused. Run `opsforge project target <project> <environment>` |
+| Places you have not confirmed, or one that changed since | The review says `PRODUCTION TARGET` and why |
+| Places you confirmed | The review shows them, without the banner |
+| The environment is production | The review shows them, with the banner |
+
+`opsforge project target` offers what `~/.aws/config` holds as the first values,
+lists the places and asks you to confirm them with `yes`. That is a request you
+approve, like any other target. Moving a line does not ask again. A new or changed
+place does, and so can `init`, when it downloads a module that names one.
+
+If your default account is only in `~/.aws/credentials`, set `AWS_PROFILE` to
+`default`.
+
+A place is shown like `region = "us-east-1" at main.tf:3`. A block, a long value, a
+credential and a `credential_process` are shown as `(content 1a2b3c4d)`, which
+changes when they do. This reads text, so it does **not** prove where a step goes:
+
+- other providers name their target in other arguments, which may not be listed.
+  `environment` (the Azure cloud) is left out on purpose: it is common in resources;
+- only AWS has a file that is read. For another provider, a default account in your
+  home folder is not seen;
+- a module outside the project, and a remote module that `init` has not downloaded,
+  are not read;
+- it errs towards asking: a resource argument with one of these names counts, and so
+  does an AWS resource in a comment.
 
 ## Programs Terraform runs
 

@@ -3,6 +3,7 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -11,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/OpsForgeDev/opsforge/internal/operation"
 )
 
 // The plan JSON does not list every provisioner (those in `removed` blocks are
@@ -47,45 +50,144 @@ var reTarget = func() *regexp.Regexp {
 		`|dynamic\b` + gap + `(?:"?(` + names + `)\b|("[^"\n]*\\[^"\n]*")))`)
 }()
 
-// OwnTarget lists what in the configuration may choose its own target, as
-// "name in file". It reads text: a default, such as the default credentials
-// profile, or a module outside the project is not seen.
+// secretNames are the arguments whose value is not shown.
+var secretNames = []string{"access_key", "access_token", "credentials", "secret_key", "token"}
+
+const (
+	maxPlaces = 50 // entries that OwnTarget lists
+	maxShown  = 60 // characters of a value
+)
+
+// content stands for text that is not shown: another text gives another one.
+func content(text []byte) string { return "(content " + operation.Digest(text)[:8] + ")" }
+
+// OwnTarget lists what in the configuration may choose its own target: the
+// argument with its value, or the block, and where it is. It reads text: a
+// default, such as the default credentials profile, or a module outside the
+// project is not seen.
 func OwnTarget(rootDir string) ([]string, error) {
-	found := map[string]bool{}
-	var current []string
-	note := func(data []byte, isJSON bool) bool {
+	p, _, err := ownPlaces(rootDir)
+	return p.List(), err
+}
+
+// ownPlaces also reports whether the configuration seems to use AWS.
+func ownPlaces(rootDir string) (Places, bool, error) {
+	first, count := map[string]string{}, map[string]int{}
+	note := func(what, where string) {
+		if count[what]++; count[what] == 1 {
+			first[what] = where
+		}
+	}
+	aws := false
+	// Set by a test that matched, for the file named right after it.
+	type match struct {
+		what string
+		line int
+	}
+	var current []match
+	hcl := func(data []byte) bool {
 		current = current[:0]
-		if isJSON {
-			for _, n := range targetNames {
-				if jsonNames(data, n) {
-					current = append(current, n)
+		aws = aws || reAWS.Match(data)
+		for _, m := range reTarget.FindAllSubmatchIndex(data, -1) {
+			start, what := m[8], "a dynamic block with an escaped name"
+			for g := 2; g <= 6; g += 2 {
+				if m[g] >= 0 {
+					start, what = m[g], string(data[m[g]:m[g+1]])
 				}
 			}
-		} else {
-			for _, m := range reTarget.FindAllSubmatch(data, -1) {
-				name := string(m[1]) + string(m[2]) + string(m[3])
-				if len(m[4]) > 0 {
-					name = "a dynamic block with an escaped name"
-				}
-				current = append(current, name)
-			}
+			current = append(current, match{what + " " + value(data, start, what), 1 + bytes.Count(data[:start], []byte("\n"))})
 		}
 		return len(current) > 0
 	}
-	files, err := configFiles(rootDir, func(d []byte) bool { return note(d, false) }, func(d []byte) bool { return note(d, true) },
-		func(p string, read bool) {
-			if !read {
-				found[p+" (a link, not read)"] = true
-				return
+	jsonForm := func(data []byte) bool {
+		current = current[:0]
+		aws = aws || reAWS.Match(data)
+		for _, n := range targetNames {
+			if jsonNames(data, n) {
+				current = append(current, match{n + " in ", 0})
 			}
-			for _, n := range current {
-				found[n+" in "+p] = true
-			}
-		})
-	if err != nil || len(files) == 0 {
-		return nil, err
+		}
+		for i := range current {
+			current[i].what += "\x00" + content(data) // the file name goes between
+		}
+		return len(current) > 0
 	}
-	return slices.Sorted(maps.Keys(found)), nil
+	_, err := configFiles(rootDir, hcl, jsonForm, func(p string, read bool) {
+		if !read {
+			note(p+" (a link, not read)", "")
+			return
+		}
+		for _, c := range current {
+			if c.line == 0 {
+				note(strings.Replace(c.what, "\x00", p+" ", 1), "")
+			} else {
+				note(c.what, fmt.Sprintf(" at %s:%d", p, c.line))
+			}
+		}
+	})
+	if err != nil {
+		return Places{}, false, err
+	}
+	var p Places
+	for _, what := range slices.Sorted(maps.Keys(first)) {
+		where := first[what]
+		if n := count[what] - 1; n > 0 {
+			where += fmt.Sprintf(" and %d more", n)
+		}
+		p.found = append(p.found, place{strings.ToValidUTF8(what, "?"), strings.ToValidUTF8(where, "?")})
+	}
+	return p, aws, nil
+}
+
+// value describes what follows a name at start: "= <expression>" for a short
+// argument, else a digest of it.
+func value(data []byte, start int, name string) string {
+	rest := data[start:]
+	open := bytes.IndexAny(rest, "={")
+	if open < 0 {
+		open = len(rest) - 1
+	}
+	if name == "backend" || rest[open] == '{' {
+		return content(extent(rest, true))
+	}
+	text := extent(rest[open+1:], false)
+	shown := strings.Join(strings.Fields(string(text)), " ")
+	if slices.Contains(secretNames, name) || len(shown) > maxShown || strings.HasPrefix(shown, "<<") {
+		return content(text)
+	}
+	return "= " + shown
+}
+
+// extent returns the start of text up to where an expression, or a block, ends.
+// It counts brackets outside strings and knows no more of the language: what it
+// returns is shown or hashed, and decides nothing. If it finds no end, it returns
+// all of the text, so that a change anywhere in it shows.
+func extent(text []byte, block bool) []byte {
+	if bytes.HasPrefix(bytes.TrimLeft(text, " \t"), []byte("<<")) {
+		return text
+	}
+	depth, quoted := 0, false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case strings.IndexByte("([{", c) >= 0:
+			depth++
+		case strings.IndexByte(")]}", c) >= 0:
+			if depth--; depth < 0 {
+				return text[:i]
+			}
+			if depth == 0 && block {
+				return text[:i+1]
+			}
+		case depth == 0 && !block && strings.IndexByte("\n,;", c) >= 0:
+			return text[:i]
+		}
+	}
+	return text
 }
 
 // jsonNames reports whether any key or string in the document is name. It reads

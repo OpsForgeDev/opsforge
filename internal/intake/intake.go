@@ -63,8 +63,8 @@ func (in *Intake) record(kind string) func(*request.Request) error {
 }
 
 // recordAssistant is record for what an assistant can cause. Everything it can
-// reach uses this, except Cancel: only a waiting request is cancelled, once,
-// and no more than request.MaxPending wait when the log is full.
+// reach uses this, except Cancel, which has no limit: only a waiting request is
+// cancelled, once, and no more than request.MaxPending wait when the log is full.
 func (in *Intake) recordAssistant(kind string) func(*request.Request) error {
 	return func(r *request.Request) error { return in.Audit.AppendAssistant(Event(kind, r)) }
 }
@@ -268,6 +268,12 @@ func (in *Intake) ProposeTarget(origin, projectName string, env project.Environm
 		}
 		params = append(params, operation.KV{Name: "var." + n, Value: env.Vars[n]})
 	}
+	if env.Places != "" {
+		if err := project.CheckPlaces(env.Places); err != nil {
+			return "", invalid(err)
+		}
+		params = append(params, operation.KV{Name: "places", Value: env.Places})
+	}
 	return in.create(&request.Request{ProjectID: p.ID, ProjectName: p.Name, Operation: catalog.ProjectTarget, Origin: origin, Params: params}, in.record("proposed"))
 }
 
@@ -282,18 +288,11 @@ func (in *Intake) own(origin, id string) (*request.Request, error) {
 
 // Status returns the public status and, per decision D1, stored references.
 func (in *Intake) Status(origin, id string) (string, []operation.KV, error) {
-	if _, err := in.own(origin, id); err != nil {
-		return "", nil, err
-	}
-	all, err := in.Requests.List()
-	if err != nil {
-		return "", nil, err
-	}
-	if err := in.recover(all, in.recordAssistant("unknown")); err != nil {
-		return "", nil, err
-	}
 	r, err := in.own(origin, id)
 	if err != nil {
+		return "", nil, err
+	}
+	if err := in.recover([]*request.Request{r}, in.recordAssistant("unknown")); err != nil {
 		return "", nil, err
 	}
 	var refs []operation.KV
@@ -308,7 +307,9 @@ func (in *Intake) Cancel(origin, id string) (string, error) {
 	if _, err := in.own(origin, id); err != nil {
 		return "", err
 	}
-	r, err := in.Requests.Transition(id, request.Pending, request.Cancelled, in.record("cancelled"))
+	r, err := in.Requests.Transition(id, request.Pending, request.Cancelled, func(r *request.Request) error {
+		return in.Audit.AppendCancel(Event("cancelled", r))
+	})
 	if errors.Is(err, request.ErrState) {
 		r, err = in.own(origin, id)
 	}
@@ -339,11 +340,11 @@ func LockName(r *request.Request) string {
 // Recover marks approved or running requests whose process is gone as unknown.
 // They are never run again.
 func (in *Intake) Recover() error {
-	all, err := in.Requests.List()
+	active, err := in.Requests.Active()
 	if err != nil {
 		return err
 	}
-	return in.RecoverListed(all)
+	return in.RecoverListed(active)
 }
 
 // RecoverListed is Recover for requests that were just read. It updates those

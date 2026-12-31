@@ -23,7 +23,7 @@ Run `opsforge` with no arguments. It lists projects and pending requests, shows 
 ```
 
 - **Header.** Every screen but the review and the unprotected alert starts with `>_▘ OPSFORGE`, the version, the number waiting and the install mode. `>_▘` is the mark of the website: a block with the prompt cut out of it, and a green square beside it.
-- **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`.
+- **Production.** A project is marked `PRODUCTION` when any of its environments is production or not confirmed; a request, when its own is. Below 80 columns the mark is `PROD`. A theme draws it as a solid block.
 - **A folder waiting to be registered** is listed with the projects. Open it to review it.
 - **Figures** come from the saved requests and the audit log. "Today" starts at midnight on your clock. An operation that was approved but refused before it started counts as failed.
 - **Alerts.** First the requests whose outcome is unknown, then the failures of the last 24 hours: at most three of the two, then a count. Below them, one line is for requests that expire within 5 minutes. One request is named, with its operation, project and minutes left; on a narrow screen the words shorten, such as `expires: terraform.plan shop-infra` or `4m: PROD terraform.apply website`, and a long project name is cut. Two or more are counted, marked `PRODUCTION` if any of them is on production.
@@ -68,7 +68,7 @@ The history and the alerts start empty, so look at any unknown outcome first. Ea
 | arrows or `h j k l` | Move; `l` or enter opens, `h` or esc goes back |
 | `a` | Approve the request on screen. Only from the review |
 | `r` | Reject with a reason |
-| `n` | Register a folder, from the project list |
+| `n` | Register a folder, from the project list. `.`, `~/` and paths from the current folder work; a folder that cannot be a project is refused before the name is asked |
 | `H` | History |
 | `t` | Next colour theme |
 | `?` | Help |

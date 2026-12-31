@@ -1,12 +1,15 @@
 package approver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
+	"github.com/OpsForgeDev/opsforge/internal/execution"
+	"github.com/OpsForgeDev/opsforge/internal/operation"
 )
 
 // The end of the screen, next to the prompt, names every file with its line
@@ -47,7 +50,53 @@ func TestReviewWarnsOfOwnTarget(t *testing.T) {
 	id := r.op("terraform.validate", "", map[string]string{"directory": "."})
 	r.ui.decision = Quit
 	r.must(r.a.Approve(id))
-	if s := r.ui.screens[len(r.ui.screens)-1]; !strings.Contains(s, "profile in main.tf") {
+	if s := r.ui.screens[len(r.ui.screens)-1]; !strings.Contains(s, `profile = "prod" at main.tf:1`) {
 		t.Fatal(s)
+	}
+}
+
+// N3: the resources that a plan deletes or replaces are named next to the
+// question, whatever comes before them in the plan.
+func TestReviewNamesDeletionsAtTheEnd(t *testing.T) {
+	s := &execution.Summary{Counts: execution.Counts{Create: 300, Delete: 1, Replace: 25}}
+	add := func(action, address string) {
+		s.Changes = append(s.Changes, execution.Change{Action: action, Address: address})
+	}
+	for i := range 300 {
+		add("create", fmt.Sprintf("null_resource.n[%d]", i))
+	}
+	for i := range 25 {
+		add("replace", fmt.Sprintf("aws_instance.i[%d]", i))
+	}
+	add("delete", "aws_db_instance.main\x1b[2J")
+	r := newRig(t)
+	screen := r.a.screen(&prepared{op: &operation.Operation{Name: "terraform.apply"}, summary: s})
+	end := screen[strings.LastIndex(screen, "\nSUMMARY\n"):]
+	for _, want := range []string{"DELETES  aws_db_instance.main\\x1b[2J\n", "REPLACES aws_instance.i[0]\n", "and 6 more to delete or replace, listed in the plan above"} {
+		if !strings.Contains(end, want) {
+			t.Errorf("the end lacks %q:\n%s", want, end)
+		}
+	}
+	if strings.Contains(end, "null_resource") || strings.Index(end, "DELETES") > strings.Index(end, "REPLACES") {
+		t.Error(end)
+	}
+}
+
+// N1: blank lines that push a change apart are counted next to the question.
+func TestReviewFlagsPadding(t *testing.T) {
+	r := newRig(t)
+	r.register()
+	r.ui.decision = Quit
+	for content, want := range map[string]bool{
+		strings.Repeat("\n", 100_000) + "evil\n" + strings.Repeat(" \t\n", 60): true,
+		strings.Repeat("a\n\n", 500): false,
+	} {
+		id := r.change("a.txt", content)
+		r.must(r.a.Approve(id))
+		s := r.ui.screens[len(r.ui.screens)-1]
+		if got := strings.Contains(s[strings.LastIndex(s, "\nSUMMARY\n"):], "<- 100000 blank lines in a row"); got != want {
+			t.Errorf("flagged %v, want %v", got, want)
+		}
+		r.a.In.Cancel("s1", id)
 	}
 }

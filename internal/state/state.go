@@ -23,7 +23,7 @@ var (
 	ErrLocked   = errors.New("locked by another process")
 )
 
-var subdirs = []string{"projects", "requests", "used", "artifacts", "tmp", "keys"}
+var subdirs = []string{"projects", "requests", "open", "used", "artifacts", "tmp", "keys"}
 
 // Dir is an opened, verified state directory.
 type Dir struct{ Root string }
@@ -89,8 +89,8 @@ func (d *Dir) Path(elem ...string) string {
 	return filepath.Join(append([]string{d.Root}, elem...)...)
 }
 
-// Read returns a private regular file. Links are refused.
-func (d *Dir) Read(elem ...string) ([]byte, error) {
+// open opens a private regular file. Links are refused.
+func (d *Dir) open(elem ...string) (*os.File, error) {
 	path := d.Path(elem...)
 	if err := checkPrivate(path, false); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -98,16 +98,43 @@ func (d *Dir) Read(elem ...string) ([]byte, error) {
 		}
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}
+
+// Read returns a private regular file.
+func (d *Dir) Read(elem ...string) ([]byte, error) {
+	f, err := d.open(elem...)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, MaxFile+1))
 	if err == nil && len(b) > MaxFile {
-		err = fmt.Errorf("%s: record too large", path)
+		err = fmt.Errorf("%s: record too large", f.Name())
 	}
 	return b, err
+}
+
+// ReadTail returns the last n bytes of a private regular file, or all of a
+// shorter one, and the size of the file.
+func (d *Dir) ReadTail(n int64, elem ...string) ([]byte, int64, error) {
+	f, err := d.open(elem...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	size := fi.Size()
+	if size > MaxFile {
+		return nil, 0, fmt.Errorf("%s: record too large", f.Name())
+	}
+	n = min(n, size)
+	b := make([]byte, n)
+	_, err = io.ReadFull(io.NewSectionReader(f, size-n, n), b)
+	return b, size, err
 }
 
 // Write replaces a record: temp file, fsync, rename, fsync of the directory.

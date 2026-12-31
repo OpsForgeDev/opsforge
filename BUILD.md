@@ -5,9 +5,52 @@ public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
 
+**0.0.3 is in development**; see the next section.
+
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
+
+## 0.0.3, in development, 2026-12-31
+
+On the branch `feat/0.0.3`, not pushed. The GitHub issue was written after the work, not
+before it as the rules want.
+
+| Item | State |
+|---|---|
+| N2, a long review outlasts the approval | Fixed, test first. Read for 5.5 minutes, then approved, with the real signer on Linux amd64 |
+| M3, an assistant makes approve and reject wait | Fixed, test first, measured. [0004](docs/decisions/0004-approval-time-and-waiting.md) |
+| M1, "not production" is not enforced | Built on the owner's rule, test first: [0005](docs/decisions/0005-targets-chosen-by-configuration.md). Checks text; no AWS account or provider was used |
+| N1, padding; N3, deletions not named | N3 fixed; N1 flagged for blank lines only |
+| R3, `PRODUCTION` faint in some themes | Fixed by drawing a block; the palettes are unchanged. Not seen in a real terminal |
+| Console `n`: `.`, `~`, names with spaces | Fixed. Registering one folder twice while the first waits is still possible |
+| Upgrade over the released 0.0.2 | Passed on Linux amd64. **Not run on macOS or Linux arm64** |
+| Homebrew: agent install and Touch ID | **Not run.** `scripts/test-homebrew.sh --touch`, for the owner. Tap README in `scripts/homebrew/README.md` |
+| Tester-reported blockers | None in the public issues on 2026-12-31 |
+| Website captures | Not started: they need the release |
+
+Also found and fixed: a saved request that is gone was meant to be left out of a
+list, but the check looked for an error that never comes.
+
+The owner reported on 2026-12-31 that the four check scripts "seemed to be
+functional", before M1 was built. No output was recorded. The amd64 test folder was
+not rebuilt that day, so `verify.sh` seems to have stopped before its amd64 part.
+Whether `--touch` was used is not recorded.
+
+What ran, by the agent, not on the owner's Mac:
+
+- Linux arm64: gofmt, vet, all tests with the race detector, and `scan.sh`. Not
+  `verify.sh` as one command: that shell has no Docker.
+- Linux amd64, a cloud machine, not emulated: all tests; `scripts/e2e/run.exp`, with
+  a new M1 step; `scripts/e2e/upgrade.exp`. Real `sudo` and the root-owned signer. In
+  `run.exp`, OpenTofu 1.11.0 stood in for `terraform` and the version rule in the
+  test configuration was lowered in a copy: that is not a Terraform run. The
+  5.5 minute review ran on the build before M1, not again after it.
+- M1: each check was taken out in turn, and a test failed each time.
+
+Not changed, open from before: L2 (a saved plan can be swapped), L3 (no rate limit),
+the draft items about `agent remove`, and `approve` exiting with 0 when a request is
+rejected or left pending.
 
 ## Release 0.0.2, 2026-12-28
 
@@ -835,8 +878,10 @@ Items 1 and 2 have not been done.
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
                                        # needs the opsforge-rosetta profile
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
+    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.2
+    sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-The public docs on the website (M7).
+0.0.3: `verify.sh` whole, and the checks on macOS again with M1 in the build.

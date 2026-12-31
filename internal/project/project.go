@@ -30,6 +30,16 @@ var (
 
 const RegistryVar = "REGISTRY"
 
+var rePlaces = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// CheckPlaces validates the digest of confirmed places.
+func CheckPlaces(v string) error {
+	if !rePlaces.MatchString(v) {
+		return errors.New("places must be a SHA-256 digest")
+	}
+	return nil
+}
+
 var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // Environment holds the facts a person confirmed about one target.
@@ -38,6 +48,9 @@ type Environment struct {
 	Confirmed  bool              `json:"confirmed"`
 	Production bool              `json:"production"`
 	Vars       map[string]string `json:"vars"`
+	// Places is the digest of what the Terraform configuration and ~/.aws/config
+	// say about where it acts, as a person confirmed it for this environment.
+	Places string `json:"places,omitempty"`
 }
 
 // IsProduction is true unless a person confirmed otherwise.

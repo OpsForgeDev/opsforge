@@ -12,6 +12,9 @@
 The file `theme` in that state directory holds the name of the console's theme,
 and nothing else. `OPSFORGE_THEME` overrides it; see [themes](../guides/console.md#themes).
 
+The folder `open` there holds an empty file for each request that is not closed. It
+is a list, not a record: nothing is approved because of it.
+
 Saved requests hold proposed file contents, and saved plans can hold secrets.
 The state directory is readable only by you.
 

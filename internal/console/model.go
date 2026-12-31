@@ -5,7 +5,9 @@ package console
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -404,10 +406,12 @@ func (m *Model) reject() {
 
 func (m *Model) register() {
 	m.ask("folder to register (enter for "+operation.Escape(m.cwd)+")", func(dir string) {
-		if dir == "" {
-			dir = m.cwd
+		dir, err := m.folder(dir)
+		if err != nil {
+			m.fail(err)
+			return
 		}
-		name := strings.ToLower(filepath.Base(dir))
+		name := projectName(dir)
 		m.ask("project name (enter for "+operation.Escape(name)+")", func(n string) {
 			if n != "" {
 				name = n
@@ -420,6 +424,30 @@ func (m *Model) register() {
 			m.pendingAction = Action{Approve: id}
 		})
 	})
+}
+
+// folder resolves what was typed: from the folder the console was started in, and
+// with ~ for the home folder. One that cannot be a project is refused here,
+// before the name is asked.
+func (m *Model) folder(typed string) (string, error) {
+	if typed == "~" || strings.HasPrefix(typed, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		typed = filepath.Join(home, typed[1:])
+	}
+	if !filepath.IsAbs(typed) {
+		typed = filepath.Join(m.cwd, typed)
+	}
+	return m.c.Folder(typed)
+}
+
+// projectName makes a name that is accepted from that of a folder.
+func projectName(dir string) string {
+	name := regexp.MustCompile(`[^a-z0-9_]+`).ReplaceAllString(strings.ToLower(filepath.Base(dir)), "-")
+	name = strings.TrimLeft(name, "-_")
+	return strings.TrimRight(name[:min(len(name), 63)], "-_")
 }
 
 func (m *Model) openHistory() {

@@ -15,10 +15,10 @@ MCP entry on macOS in temporary home folders.
 | `this needs a person at a terminal` | Run it yourself, in your own terminal |
 | `sudo does not ask for a password (NOPASSWD)` | Remove the `NOPASSWD` rule for your user: approval needs `sudo` to ask |
 | `Not approved: approval is offered after the last row` | Run `opsforge approve <id>` again, press only enter at each page, then answer |
-| `the request is expired`, or `(status is expired)` if it expired during the review | A request waits 15 minutes. Propose again |
+| `the request is expired`, or `(status is expired)` if it expired while Touch ID or `sudo` was asked | A request waits 15 minutes, reading included. Propose again |
 | `the request expired` † | The same limit, reached just as the approval was recorded. Nothing ran. Propose again |
 | `the project is not registered: request ... is expired` † (`opsforge init`) | The request lapsed before it was approved. Run `opsforge init` again |
-| `operation has expired`, then `the signer did not sign` (Linux) | An approval lasts 5 minutes, counted from before the review is shown. The request stays pending: approve again |
+| `operation has expired`, then `the signer did not sign` (Linux) | An approval lasts 5 minutes from your answer `a`. The request stays pending: approve again |
 | `approval has expired` (macOS) †, `the approval expired; nothing was run` † | The same limit. Approve again, or propose again if the request is closed |
 | `another operation is running for this project` | Approve again when it ends |
 
@@ -29,12 +29,17 @@ MCP entry on macOS in temporary home folders.
 | `... changed since the proposal` | A file of a change set was edited after it was proposed. Propose again |
 | `something changed since the review` | A file, target or binary changed during the review. Propose again |
 | `project files changed since the plan` | Plan, show the plan and apply again |
+| `the configuration uses AWS and nothing says which account` | Run the command it names and set `AWS_PROFILE`; see [where a step acts](../guides/terraform.md#where-a-step-acts) |
+| `treated as PRODUCTION: you have not confirmed these places` | A warning. Check the `target place` lines. If they are right, run the command it names |
+| `the places changed since you confirmed them` | Run `opsforge project target` again |
+| `cannot read ~/.aws/config` | It must be a readable file of at most 1 MiB |
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `Docker works only in unprotected mode` | Expected on a protected install. Do not work around it |
 | `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
 | `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
+| `the last entry of the audit log is broken` | The same as the next row, found when an assistant proposed or cancelled |
 | `audit chain broken` | Nothing runs while the log is broken, and OpsForge does not repair it. Keep a copy as evidence and move `audit.log` out of the [state folder](../reference/files-and-limits.md). A new log starts, and earlier plans and builds no longer count: plan or build again |
 | `audit.log: record too large` | The audit log passed 64 MiB. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `the request is unknown` | The process died mid-run. The assistant sees `closed`. Check the real state yourself; it is never run again |
