@@ -135,6 +135,11 @@ else
 		install -m 755 "$tmp/x/opsforge-helper" "$HOME/.local/libexec/opsforge-helper"
 	fi
 fi
+# While the sudo ticket is there: later this would ask for the password again.
+if [ -n "$stage" ]; then
+	sudo rm -rf "${stage:?}"
+	stage=
+fi
 sudo_forget
 PATH=$user_path "$bin/opsforge" agent install
 cat <<TEXT

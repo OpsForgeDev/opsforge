@@ -13,7 +13,8 @@ run by the owner.
 
 ## 0.0.3, in development, 2026-12-31
 
-On the branch `feat/0.0.3`, not pushed. The GitHub issue was written after the work, not
+On the branch `feat/0.0.3`, not pushed. Issue
+[#12](https://github.com/OpsForgeDev/opsforge/issues/12), written after the work, not
 before it as the rules want.
 
 | Item | State |
@@ -36,6 +37,20 @@ The owner reported on 2026-12-31 that the four check scripts "seemed to be
 functional", before M1 was built. No output was recorded. The amd64 test folder was
 not rebuilt that day, so `verify.sh` seems to have stopped before its amd64 part.
 Whether `--touch` was used is not recorded.
+
+On the owner's Mac, 2026-12-31, with commit `936fec6`, from the output they sent:
+
+- `install.sh --from` over the OpsForge that was there: `doctor` says 0.0.3-dev,
+  protected, one approver, both agent files and MCP entries correct, and one warning,
+  about a `terraform` on `PATH`. `audit verify`: ok, 151 events. Which version was
+  replaced is not in the output.
+- That run asked for the password a second time after "installed": the installer had
+  dropped its `sudo` ticket before it removed its temporary folder. 0.0.2 has this
+  too. Fixed; `run.exp` now counts the prompts, and failed on the old installer.
+- `verify.sh`: the host and arm64 parts passed. The amd64 tests were built; their
+  result was not reported.
+- **Not reported:** a Touch ID approval with this build, `e2e-linux.sh`,
+  `e2e-upgrade.sh`, `test-homebrew.sh --touch`.
 
 What ran, by the agent, not on the owner's Mac:
 

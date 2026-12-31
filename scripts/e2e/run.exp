@@ -41,7 +41,8 @@ proc refused {cmd want} {
     if {$rc == 0 || [string first $want $log] < 0} { die "$cmd: expected refusal '$want', got rc=$rc\n$log" }
 }
 
-must "/repo/scripts/install.sh --from /dist"
+set log [must "/repo/scripts/install.sh --from /dist"]
+if {[regexp -all {\[sudo\] password for dev} $log] != 1} { die "install asked for the password more than once: $log" }
 if {[exec stat -c %U /usr/local/libexec/opsforge-signer] ne "root"} { die "signer not root-owned" }
 if {![catch {exec sudo -n true}]} { die "a sudo ticket was left after install" }
 ok "protected install, no sudo ticket left"
