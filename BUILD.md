@@ -1,22 +1,36 @@
 # Build state
 
-Updated 2026-12-28. **0.0.2 is released**; see "Release 0.0.2". `origin` is the
+Updated 2026-12-31. **0.0.3 is released**; see "Release 0.0.3". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
-
-**0.0.3 is prepared, not released**; see the next section.
 
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
-## 0.0.3, 2026-12-31
+## Release 0.0.3, 2026-12-31
 
-Merged as `90b36d6`, issue [#12](https://github.com/OpsForgeDev/opsforge/issues/12),
-pull request [#13](https://github.com/OpsForgeDev/opsforge/pull/13), and the branch
-`fix/lost-answer`. Not released yet;
-`scripts/publish.sh` has the steps.
+- Tag `v0.0.3` at commit `dcc589f`
+  ([#13](https://github.com/OpsForgeDev/opsforge/pull/13),
+  [#14](https://github.com/OpsForgeDev/opsforge/pull/14); issue
+  [#12](https://github.com/OpsForgeDev/opsforge/issues/12)). The release is immutable:
+  <https://github.com/OpsForgeDev/opsforge/releases/tag/v0.0.3>
+- Checksums:
+
+      3ab98145b44c3f48f987bfb6733dce5855fe8cb40957edb4677bfdc33cccfd47  opsforge_0.0.3_darwin_arm64.tar.gz
+      23c5e65d4e5be6ec8a0911f6ab347b693e10110c6f85ac7f9c48457f4b21bd65  opsforge_0.0.3_linux_amd64.tar.gz
+      579f9f722ec5d48607d8d581fe80186f714587745c8d7700be95ca1d53e93ef5  opsforge_0.0.3_linux_arm64.tar.gz
+
+- Before publishing, on `dcc589f`: `scripts/publish.sh build`, which stops at the first
+  failure, ran `verify.sh`, and `e2e-linux.sh` and `e2e-upgrade.sh` on arm64 and on
+  amd64 under Rosetta. The Linux binaries in the release are identical to the ones
+  those runs used.
+- After publishing: the digests that GitHub shows are those of `dist/`.
+- README install path, from the published release, on Linux amd64: clone, `install.sh`,
+  enrolment, a registration and a file change approved with `sudo`; `audit verify` ok.
+- Homebrew tap: formula and README updated. `brew install` and `brew test` passed on
+  macOS arm64 from the published formula; the test runs `opsforge version` only.
 
 | Item | What it does now |
 |---|---|
@@ -36,14 +50,15 @@ Tested:
 |---|---|
 | Linux amd64, not emulated | All tests; `run.exp` with real `sudo`, with OpenTofu 1.11.0 in place of Terraform and a lowered version rule; `upgrade.exp`, with a review of 5.5 minutes |
 | Linux arm64 | All tests with the race detector; `e2e-linux.sh` with Terraform 1.17.3; `e2e-upgrade.sh` |
-| Linux amd64 under Rosetta | `verify.sh`. `e2e-linux.sh amd64` stopped at a signer question, before the row on questions above |
+| Linux amd64 under Rosetta | `verify.sh`, `e2e-linux.sh`, `e2e-upgrade.sh`. A first `e2e-linux.sh` stopped at a signer question; see the row on questions above |
 | macOS arm64 | `verify.sh`; the protected install over an earlier one; `test-homebrew.sh --touch` |
 
-The macOS, arm64 end-to-end and Rosetta results were reported without their output.
+The macOS results were reported without their output.
 
-**Not tested:** a Terraform provider or an AWS account; on macOS, `scripts/check-mac.sh`
-(a long review with Touch ID, places from a sample `~/.aws/config`, and `PRODUCTION` in
-a real terminal).
+**Not tested, or not reported:** a Terraform provider or an AWS account; the result of
+`scripts/check-mac.sh` (a long review with Touch ID, places from a sample
+`~/.aws/config`, and `PRODUCTION` in a real terminal); a Touch ID approval from the
+published release; the README install path on Linux arm64.
 
 Open from before: L2 (a saved plan can be swapped), L3 (no rate limit), the draft items
 about `agent remove`, and `approve` exiting with 0 when a request is rejected or left
@@ -883,4 +898,4 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Release 0.0.3 with `scripts/publish.sh`, then update the website docs.
+0.0.4: Kubernetes and Helm (template, install, upgrade), with agent instructions.

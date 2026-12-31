@@ -15,8 +15,8 @@ The script downloads the archive and `SHA256SUMS` from the 0.0.3 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 
-The script has been run from a published release on an Apple silicon Mac. **It has not
-been run from one on Linux**, where it was tested with a local archive.
+The script has been run from a published release on an Apple silicon Mac and on Linux
+amd64. **On Linux arm64 it was tested with a local archive only.**
 
 This is the **protected** install: root-owned files in `/usr/local`.
 
@@ -54,8 +54,9 @@ approved with the key enrolled then.
 ## Homebrew
 
 Homebrew (`brew install OpsForgeDev/tap/opsforge`) installs in **unprotected
-mode**, where a program running as you can replace OpsForge. The formula, the agent and
-a Touch ID approval were tested on an Apple silicon Mac with a local archive.
+mode**, where a program running as you can replace OpsForge. `brew install` was
+run from the published formula on an Apple silicon Mac. The agent and a Touch ID approval
+were tested with the same formula and a local archive.
 
 What each kind of install protects: [protected and unprotected mode](../concepts/protected-and-unprotected.md).
 
