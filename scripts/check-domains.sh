@@ -4,9 +4,10 @@
 #   sh scripts/check-domains.sh --touch   the installed, protected OpsForge: you approve
 #                                         10 steps with Touch ID or your password
 #
-# CLUSTER is the kubeconfig context (colima). Everything happens in a namespace, images
-# and a registry container of its own, which are removed again. --touch gives OpsForge a
-# temporary home folder, adds one key to /etc/opsforge/approvers with sudo and removes it.
+# CLUSTER is the kubeconfig context (colima); a Docker context of that name is used too.
+# Everything happens in a namespace, images and a registry container of its own, which are
+# removed again. --touch gives OpsForge a temporary home folder, and adds one key to
+# /etc/opsforge/approvers with sudo and removes it.
 # Protected mode runs only tools that root owns: if kubectl, helm or docker are not, it
 # offers to copy them to /usr/local/opsforge-tools/bin, where they stay.
 set -eu
@@ -17,7 +18,7 @@ touch=0
 case ${1:-} in
 --touch) touch=1 ;;
 "") ;;
-*) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 cluster=${CLUSTER:-colima}
 config=${KUBECONFIG:-$HOME/.kube/config}
@@ -26,7 +27,13 @@ registry_image=${REGISTRY_IMAGE:-registry:3}
 stop() { echo "STOP: $1"; exit 1; }
 for t in docker kubectl helm; do command -v "$t" >/dev/null || stop "$t is not installed"; done
 case $config in *:*) stop "KUBECONFIG names several files; set it to one" ;; esac
-docker version >/dev/null 2>&1 || stop "no Docker daemon. With Colima: colima start --kubernetes"
+# Colima gives a profile's cluster and daemon the same name. They must belong together,
+# whichever Docker context is selected: the pods use images of that daemon.
+if [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] && docker context inspect "$cluster" >/dev/null 2>&1; then
+	export DOCKER_CONTEXT="$cluster"
+fi
+docker version >/dev/null 2>&1 ||
+	stop "Docker does not answer at ${DOCKER_HOST:-the context $(docker context show)}. With Colima: colima start --kubernetes"
 k() { kubectl --kubeconfig="$config" --context="$cluster" "$@"; }
 k get --raw /readyz >/dev/null 2>&1 || stop "the cluster $cluster does not answer. With Colima: colima start --kubernetes"
 server=$(k config view --minify -o 'jsonpath={.clusters[0].cluster.server}')
