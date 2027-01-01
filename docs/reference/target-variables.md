@@ -26,5 +26,4 @@ Docker, so the connection is not authenticated or encrypted.
 
 A target saved earlier that no longer passes stops the operation that needs it
 and names the command that fixes it. `REGISTRY` is only needed by `docker.push`.
-On a protected install, which does not run Docker, `init` and `project target`
-do not ask for `DOCKER_HOST` or `REGISTRY`; values already set are kept.
+A protected install refuses a `DOCKER_HOST` with `ssh://` when a step needs it.

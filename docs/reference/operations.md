@@ -14,7 +14,7 @@
 | `helm.upgrade` | 4 | `release`, `chart`, `manifest`; optional `values` | `upgrade <release> <chart> --reset-values` |
 | `docker.compose_config` | 2 | `file` | `compose -f <file> config` |
 | `docker.build` | 4 | `file`, `tag`, `context` | `build -f <file> -t <tag> <context>` |
-| `docker.run` | 4 | `image` (`name@sha256:...`) | `run --rm <image>` |
+| `docker.run` | 4 | `image` (`name@sha256:...`) | `run --rm --pull=never <image ID>` |
 | `docker.push` | 4 | `image`, `build` | `push <image>` |
 
 Classes: 1 in-process read, 2 external tool without intended change, 3 file
@@ -26,4 +26,4 @@ Every `kubectl` and `helm` step also gets the confirmed cluster: `--kubeconfig`,
 `--context` (`--kube-context` for Helm) and `--namespace`. A `values` file is passed
 with `--values`. There is no delete, rollback or uninstall operation.
 
-Docker operations work only in unprotected mode; see [Docker](../guides/docker.md).
+What a protected install leaves out for Docker: [Docker](../guides/docker.md#protected-mode).

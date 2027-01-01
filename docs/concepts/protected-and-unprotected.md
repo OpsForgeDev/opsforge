@@ -9,4 +9,6 @@
 
 The `--user` install and uninstall have been run on Linux arm64 in a container,
 and on macOS from a local build in a temporary home folder. **No approval has
-been made from a `--user` install on macOS.** Docker runs only in unprotected mode; see [Docker](../guides/docker.md).
+been made from a `--user` install on macOS.** Docker runs in
+both modes, with less of your setup in the protected one; see
+[Docker](../guides/docker.md#protected-mode).

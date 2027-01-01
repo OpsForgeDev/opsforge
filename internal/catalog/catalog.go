@@ -230,7 +230,10 @@ func Argv(name string, params []operation.KV, planPath string, cluster []operati
 	case "docker.build":
 		return []string{"build", "-f", local(v("file")), "-t", v("tag"), local(v("context"))}, nil
 	case "docker.run":
-		return []string{"run", "--rm", v("image")}, nil
+		// By ID alone: an older image store does not know a local image by
+		// name@ID and would ask a registry for it. Never pull.
+		_, id, _ := strings.Cut(v("image"), "@")
+		return []string{"run", "--rm", "--pull=never", id}, nil
 	case "docker.push":
 		return []string{"push", v("image")}, nil
 	}

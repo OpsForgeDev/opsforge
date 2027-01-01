@@ -32,15 +32,3 @@ func Check(p *project.Project, spec catalog.Spec, environment string) error {
 	}
 	return nil
 }
-
-// ErrDockerProtected is why the protected install runs no Docker operation.
-// See docs/decisions/0003-docker-in-protected-mode.md.
-var ErrDockerProtected = errors.New("Docker works only in unprotected mode: docker runs plugins and credential helpers that any program running as you can change")
-
-// Install refuses an operation that this kind of install does not run at all.
-func Install(spec catalog.Spec, protected bool) error {
-	if protected && spec.Domain() == "docker" {
-		return ErrDockerProtected
-	}
-	return nil
-}

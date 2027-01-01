@@ -45,11 +45,9 @@ proc propose {tool args_json} {
     return $id
 }
 
-# Name, environment, not production, profile, region, workspace, no cluster, confirm,
-# finish. A
-# protected install asks for no Docker variables; an unprotected one for two.
-set more {}
-if {![has [exec $ofg doctor] "install: protected"]} { set more {"" ""} }
+# Name, environment, not production, profile, region, workspace, no cluster, two for
+# Docker, confirm, finish.
+set more {"" ""}
 set log [must init [concat {check dev no shop-dev "" "" ""} $more {yes ""}]]
 if {![has $log "sso_account_id 222222222222"]} { die "the account of the profile is not shown" }
 if {![has $log {AWS_REGION [eu-central-1]}]} { die "the region of the profile is not offered" }

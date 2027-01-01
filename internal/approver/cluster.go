@@ -153,11 +153,8 @@ func (a *Approver) bindCluster(p *prepared, root, safe string) ([]operation.KV, 
 		return nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it: %v. %s", kubectl, err,
 			execution.HowToProtect("kubectl", kubectl, safe, a.Trust.Check))
 	}
-	path := safe
-	if a.Protected {
-		path = execution.SystemPath
-	}
-	kube, err := execution.ReadKube(kubectl, execution.Env(a.Host, path, execution.Fixed("kubectl")), config, v(project.KubeContext))
+	host, path := a.Host.For("kubectl", safe, a.Protected)
+	kube, err := execution.ReadKube(kubectl, execution.Env(host, path, execution.Fixed("kubectl")), config, v(project.KubeContext))
 	if err != nil {
 		return nil, err
 	}

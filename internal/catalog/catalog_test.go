@@ -60,6 +60,19 @@ func TestS4Argv(t *testing.T) {
 	}
 }
 
+// A local image runs by ID, and is never pulled.
+func TestRunNeverPulls(t *testing.T) {
+	id := "sha256:" + strings.Repeat("a", 64)
+	s, _ := Lookup("docker.run")
+	p, err := s.Check(map[string]string{"image": "localhost:5000/a/b@" + id}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if argv, _ := Argv(s.Name, p, "", nil); strings.Join(argv, " ") != "run --rm --pull=never "+id {
+		t.Fatalf("%q", argv)
+	}
+}
+
 // A relative path that looks like a repository stays a local path.
 func TestS4LocalContext(t *testing.T) {
 	s, _ := Lookup("docker.build")

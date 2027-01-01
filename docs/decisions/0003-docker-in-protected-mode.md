@@ -1,6 +1,7 @@
 # 0003: Docker in protected mode
 
-Status: **accepted** on 2026-12-27: option A. The text below the decision describes
+Status: **accepted** on 2026-12-27: option A. Replaced from 0.0.5 by
+[0007](0007-docker-in-protected-mode.md), which carries out option B. The text below the decision describes
 the code before it.
 
 ## Decision

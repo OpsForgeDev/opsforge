@@ -9,6 +9,43 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
+## 0.0.5, not released: Docker proven, also in protected mode
+
+Decision record: [0007](docs/decisions/0007-docker-in-protected-mode.md), proposed. It
+replaces 0003.
+
+| Item | What it does |
+|---|---|
+| Protected mode | Runs Docker with a root-owned home and config, the system's `PATH` and an empty buildx folder. The plugin folders are checked first; `ssh://` is refused |
+| `docker.run` | By image ID with `--pull=never`. The older image store asked a registry for the local image before |
+| `scripts/check-domains.sh` | Kubernetes, Helm and Docker against a real cluster and daemon; `--touch` with the installed OpsForge and a person |
+| Found while testing | `TestDockerFlow` had failed since 0.0.3, which prints one line more, and nobody had run it. So Docker was not tested with 0.0.3 |
+
+Tested on Linux amd64, not emulated, on 2027-01-01:
+
+| What | Result |
+|---|---|
+| `go vet`; all tests, with the race detector as root and without it as another user | passed |
+| `TestDockerFlow`, both modes, with a local registry: `buildx` 0.39.1, then the legacy builder | passed |
+| The same with the older image store, without push | passed |
+| `run.exp` on a real protected install with real `sudo`: 20 checks. OpenTofu 1.11.0 in place of Terraform, with a lowered version rule | passed |
+| `upgrade.exp`: this build over the published 0.0.3, with real `sudo` | passed |
+| `check-domains.sh`, with a test key, without push | passed |
+| `check-domains.sh --touch` on the protected install with real `sudo`: 10 approvals (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed, without looking at pods, which could not start on that machine |
+
+**Not tested:** macOS, so neither Touch ID nor Colima; Linux arm64; `verify.sh`,
+`e2e-linux.sh` and `e2e-upgrade.sh` in their containers, whose steps were run without
+them; the end-to-end run on 0.0.4 by itself; pods; a registry with a login; the agent files with
+a real assistant.
+
+What is left for a release, on the Mac:
+
+    sh scripts/check-domains.sh
+    sh scripts/verify.sh
+    sh scripts/e2e-linux.sh arm64 && sh scripts/e2e-upgrade.sh arm64
+    sh scripts/release.sh && sh scripts/install.sh --from dist
+    sh scripts/check-domains.sh --touch
+
 ## 0.0.4, not released: Kubernetes and Helm
 
 Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), proposed.
@@ -785,10 +822,9 @@ Pushed for review with the release preparation, below.
 
 ## Known limits
 
-**Docker works only in unprotected mode.** `docker` runs plugins and credential
-helpers that any program running as the user can change, also while a review is
-prepared, so the protected install refuses it. In unprotected mode this risk
-remains, and an approved Terraform provisioner or `external` data source can
+**Docker in unprotected mode** runs plugins and credential helpers that any program
+running as the user can change, also while a review is prepared. The protected install
+keeps `docker` away from them ([0007](docs/decisions/0007-docker-in-protected-mode.md)). And an approved Terraform provisioner or `external` data source can
 still start `docker` in either mode. The review warns about both (2026-12-27);
 that a planted plugin runs this way is read from the code, not tested. See [0003](docs/decisions/0003-docker-in-protected-mode.md).
 
@@ -870,9 +906,7 @@ Run from the repository folder. Stop at the first failure.
    registered folder, edit an environment, and check that pressing enter
    throughout says "no change".
 
-4. **Docker is refused (M7).** After installing this build, run `opsforge agent
-   install` and `opsforge doctor`: it says Docker is not used. Ask the agent for
-   a Docker build: it says why it cannot.
+4. **Docker in protected mode (0.0.5):** `sh scripts/check-domains.sh --touch`.
 
 ## Release preparation, 2026-12-27
 
@@ -919,10 +953,12 @@ Items 1 and 2 have not been done.
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
     sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.3
     sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
+    sh scripts/check-domains.sh [--touch]    # real cluster and Docker, such as Colima
     sh scripts/check-mac.sh            # long review, places, colours; with a person
     sh scripts/publish.sh              # steps of a release, each asks first
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-0.0.5: Docker proven, including protected mode.
+The checks on the Mac listed under 0.0.5, then the releases 0.0.4 and 0.0.5. After that
+0.0.6: Ansible.

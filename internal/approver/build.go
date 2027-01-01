@@ -249,10 +249,6 @@ func (a *Approver) buildProject(p *prepared) error {
 	if !ok {
 		return policy.ErrDenied
 	}
-	// Before anything is looked up or started for it.
-	if err := policy.Install(spec, a.Protected); err != nil {
-		return err
-	}
 	params := map[string]string{}
 	for _, kv := range req.Params {
 		if _, dup := params[kv.Name]; dup {
@@ -312,15 +308,23 @@ func (a *Approver) buildProject(p *prepared) error {
 		}
 		op.Warnings = append(op.Warnings, tool+" can be changed without root")
 	}
-	childPath := safe
-	if a.Protected && spec.Target == "kubernetes" {
-		childPath = execution.SystemPath
-	}
+	host, childPath := a.Host.For(spec.Tool, safe, a.Protected)
 	fixed := execution.Fixed(spec.Tool)
-	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(a.Host, childPath, fixed)); err != nil {
+	if spec.Tool == "docker" && a.Protected {
+		// Before docker is started for anything.
+		if err := execution.CheckDocker(host.Home, execution.DockerPlugins, a.Trust.Check); err != nil {
+			return err
+		}
+		if execution.RemoteBySSH(catalog.Value(vars, "DOCKER_HOST")) {
+			return errors.New("protected mode does not use a DOCKER_HOST with ssh://: ssh runs what your ~/.ssh/config names")
+		}
+		fixed = append(fixed, operation.KV{Name: "DOCKER_CONFIG", Value: host.Home}, operation.KV{Name: "BUILDX_CONFIG", Value: a.buildxPath(req)},
+			operation.KV{Name: "BUILDX_GIT_INFO", Value: "false"})
+	}
+	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(host, childPath, fixed)); err != nil {
 		return err
 	}
-	p.env = execution.Env(a.Host, childPath, append(fixed, vars...))
+	p.env = execution.Env(host, childPath, append(fixed, vars...))
 	op.Env = execution.EnvDigests(p.env)
 
 	switch spec.Domain() {
@@ -359,6 +363,11 @@ func (a *Approver) reviewed(projectID, opName string, refs ...operation.KV) erro
 
 func (a *Approver) planPath(req *request.Request) string {
 	return a.In.Dir.Path("tmp", req.ID+".tfplan")
+}
+
+// buildxPath is where buildx keeps its state during one protected build.
+func (a *Approver) buildxPath(req *request.Request) string {
+	return a.In.Dir.Path("tmp", req.ID+".buildx")
 }
 
 func treeInput(root, rel string, skip func(string, bool) bool) (operation.Input, error) {
@@ -565,8 +574,11 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 			return fmt.Errorf("build context: %w", err)
 		}
 		op.Inputs = []operation.Input{file, context}
-		if err := a.checkBuilder(p); err != nil {
-			return err
+		// A protected build gets an empty folder in place of the person's builders.
+		if !a.Protected {
+			if err := a.checkBuilder(p); err != nil {
+				return err
+			}
 		}
 	case "docker.run", "docker.push":
 		records, order, err := a.buildRecords(op.ProjectID)
@@ -600,7 +612,7 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 		}
 		check := b.Tag
 		if req.Operation == "docker.run" {
-			check = v("image")
+			check = b.ImageID // what runs; see catalog.Argv
 		}
 		id, err := a.imageID(p, check)
 		if err != nil {
@@ -616,15 +628,15 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 	return err
 }
 
-// checkBuilder keeps the build context on the confirmed daemon: a buildx builder
-// with another driver can send it elsewhere.
+// checkBuilder keeps the build context on the confirmed daemon. The builder
+// "default" is the daemon's own, unless a file in the home folder says otherwise.
 func (a *Approver) checkBuilder(p *prepared) error {
 	if _, err := execution.Output(p.op.Tool.Path, []string{"buildx", "version"}, p.op.Root, p.env); err != nil {
 		return nil // no plugin: the classic builder uses DOCKER_HOST
 	}
 	out, err := execution.Output(p.op.Tool.Path, []string{"buildx", "inspect"}, p.op.Root, p.env)
 	if err != nil {
-		return errors.New("cannot read the current buildx builder")
+		return errors.New("cannot read the buildx builder named default")
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if k, v, ok := strings.Cut(line, ":"); ok && k == "Driver" {
@@ -634,7 +646,7 @@ func (a *Approver) checkBuilder(p *prepared) error {
 			break
 		}
 	}
-	return errors.New("the current buildx builder is not the daemon's own (driver docker); run `docker buildx use default`")
+	return errors.New("the buildx builder named default is not the daemon's own (driver docker): a file instances/default in your buildx folder replaces it")
 }
 
 // summaryWarnings says what apply runs, from the reviewed plan.

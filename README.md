@@ -5,8 +5,8 @@ and file changes. Nothing runs until you approve it in your own terminal.
 
 The engine holds no AI. You use your own assistant (Claude Code or Copilot CLI).
 
-**Status: 0.0.4, a public beta.** Read the
-[release notes](docs/release-notes/0.0.4.md) before you use it. `BUILD.md` says
+**Status: 0.0.5, a public beta.** Read the
+[release notes](docs/release-notes/0.0.5.md) before you use it. `BUILD.md` says
 what has been tested and what has not.
 
 ```
@@ -37,7 +37,7 @@ Approver > Tools: approved operation
 
 macOS on Apple silicon, or Linux on arm64 or amd64:
 
-    git clone --branch v0.0.4 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.5 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
@@ -52,9 +52,8 @@ On macOS you can also use Homebrew, which is an unprotected install; see
 - The binaries are not notarized.
 - A Homebrew install is unprotected mode.
 
-Docker works only in unprotected mode, and is untested there. `docker` runs plugins and
-credential helpers that any program running as you can change, so the protected
-install does not run it.
+The protected install runs `docker` without your registry logins, plugins and builders:
+any program running as you can change those. In unprotected mode they are used.
 
 - [Install](docs/getting-started/install.md) and [your first approval](docs/getting-started/first-approval.md).
 - [Reference](docs/reference/commands.md): commands, MCP tools, operations, files, limits.

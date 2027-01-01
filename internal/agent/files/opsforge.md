@@ -107,16 +107,16 @@ Order, one request and one approval each: `helm.template` with `action` `install
 
 ## Docker
 
-In this release Docker works only in unprotected mode. If `operation_catalog`
-lists no `docker.*` operation, this is a protected install: do not propose one.
-Say that `docker` would run plugins and credential helpers that any program
-running as the person can change, and stop. You may still propose changes to a
-Dockerfile with `change_propose`.
+A protected install gives `docker` none of the person's registry logins, plugins or
+builders, and no `ssh://` daemon. So a private base image, a push that needs a login, or
+Compose may fail there. Say so, and do not look for a way around it.
 
 - Order: `docker.compose_config` (Compose projects), `docker.build`, then
   `docker.run` or `docker.push` only if asked.
 - Code defaults: multi-stage build, pinned base image (never `latest`), non-root
   `USER`, `.dockerignore`, no secrets in `ARG`, `ENV` or copied files, a
   `HEALTHCHECK` for a service.
+- `docker.run` starts the image in the foreground with no ports or volumes, and waits
+  until it ends. It is a check, not a way to run a service.
 - `docker.run` needs `name@sha256:...`, which the person pastes. `docker.push`
   needs the `build` reference that `operation_status` returns for the build.

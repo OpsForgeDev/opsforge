@@ -28,8 +28,7 @@ places that the Terraform configuration names; see
 
 Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `KUBE_CONTEXT`,
 `KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`, `DOCKER_HOST` and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
-not. A protected install does not ask for
-`DOCKER_HOST` or `REGISTRY`, which only Docker uses.
+not.
 
 One environment is one cluster and one namespace; see
 [Kubernetes](kubernetes.md#set-the-cluster). Pressing enter at `KUBE_CONTEXT` sets none:

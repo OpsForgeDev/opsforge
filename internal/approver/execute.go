@@ -46,6 +46,16 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		}
 		defer os.Remove(plan) // gone after Adopt; removes a rejected plan
 	}
+	if op.Name == "docker.build" && a.Protected {
+		dir := a.buildxPath(p.req)
+		if err := os.RemoveAll(dir); err != nil {
+			return out, err
+		}
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return out, err
+		}
+		defer os.RemoveAll(dir)
+	}
 	capture := op.Name == "terraform.show_plan" || op.Name == "kubernetes.diff" || op.Name == "helm.template"
 	stdout, err := execution.Run(op.Argv[0], op.Argv[1:], op.WorkDir, p.env, capture, a.Stdout, a.Stderr)
 	// kubectl diff ends with 1 when there are differences, and with more when it

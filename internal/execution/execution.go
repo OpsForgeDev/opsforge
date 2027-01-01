@@ -33,6 +33,21 @@ const (
 type Host struct {
 	Path string
 	Home string
+	// Docker is the home of docker in protected mode, usually DockerHome.
+	Docker string
+}
+
+// For returns what one tool gets of it. In protected mode the tools that start
+// other programs by name find those of the system only, and docker does not see
+// the person's home folder.
+func (h Host) For(tool, safePath string, protected bool) (Host, string) {
+	if !protected || tool == "terraform" {
+		return h, safePath
+	}
+	if tool == "docker" {
+		h.Home = h.Docker
+	}
+	return h, SystemPath
 }
 
 func inside(dir, path string) bool {

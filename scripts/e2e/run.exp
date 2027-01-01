@@ -55,10 +55,9 @@ ok "S10: approver enrolled; key and list are root-owned"
 
 exec mkdir -p /home/dev/demo
 cd /home/dev/demo
-# name, environment, production?, three target variables, no cluster, finish. The protected
-# install does not ask for what only Docker uses.
-set log [must "opsforge init" {demo dev no "" "" "" "" ""}]
-if {[string first "DOCKER_HOST" $log] >= 0 || [string first "REGISTRY" $log] >= 0} { die "asked for Docker variables: $log" }
+# name, environment, production?, three target variables, no cluster, a daemon that does
+# not exist, no registry, finish.
+set log [must "opsforge init" {demo dev no "" "" "" "" unix:///nonexistent.sock "" ""}]
 if {[string first "demo" [exec opsforge project list]] < 0} { die "not registered" }
 ok "init and target approved through sudo and the signer"
 
@@ -84,10 +83,26 @@ if {![file exists /home/dev/demo/main.tf]} { die "file not written" }
 if {[status $id] ne "applied"} { die "status" }
 ok "file change proposed over MCP and approved"
 
-if {[string first "docker." [call operation_catalog "{}"]] >= 0} { die "docker offered in protected mode" }
-set r [call operation_propose "{\"project\":\"demo\",\"operation\":\"docker.compose_config\",\"params\":{\"file\":\"compose.yaml\"}}"]
-if {[string first "only in unprotected mode" $r] < 0} { die "docker accepted in protected mode: $r" }
-ok "protected install refuses docker"
+# A docker that this user can change does not run, and neither does one that root owns
+# when its folder from the installer was changed.
+exec mkdir -p /home/dev/bin
+set f [open /home/dev/bin/docker w]; puts $f "#!/bin/sh\ntouch /home/dev/started\necho Docker version 1"; close $f
+exec chmod 755 /home/dev/bin/docker
+set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"docker.compose_config\",\"params\":{\"file\":\"compose.yaml\"}}"] request_id]
+set path $env(PATH)
+set env(PATH) "/home/dev/bin:$path"
+refused "opsforge approve $id" "protected mode does not run it"
+set env(PATH) $path
+if {[exec stat -c "%U %a" /usr/local/libexec/opsforge-docker/config.json] ne "root 644"} { die "the Docker folder" }
+if {![file exists /usr/local/bin/docker] && ![file exists /usr/bin/docker]} {
+    must "sudo -k install -o 0 -g 0 -m 755 /home/dev/bin/docker /usr/local/bin/docker"
+    must "sudo -k sh -c 'echo {} > /usr/local/libexec/opsforge-docker/config.json'"
+    refused "opsforge approve $id" "does not hold exactly"
+    must "sudo -k rm /usr/local/bin/docker"
+}
+if {[file exists /home/dev/started]} { die "docker was started" }
+exec rm -r /home/dev/bin
+ok "protected install starts no docker that the user can change"
 
 proc op {name env params} {
     set extra ""
@@ -116,7 +131,7 @@ refused "opsforge approve $id" "nothing says which account"
 exec mkdir -p /home/dev/.aws
 set f [open /home/dev/.aws/config w]; puts $f "\[default\]\nregion = eu-west-1\nsso_account_id = 111111111111"; close $f
 if {[string first "treated as PRODUCTION" [must "opsforge approve $id"]] < 0} { die "an unconfirmed place is not production" }
-set log [must "opsforge project target demo dev" {"" "" "" "" "" yes}]
+set log [must "opsforge project target demo dev" {"" "" "" "" "" "" "" yes}]
 if {[string first "sso_account_id 111111111111" $log] < 0} { die "the account is not shown: $log" }
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.init\",\"environment\":\"dev\"}"] request_id]
 if {[string first "PRODUCTION" [must "opsforge approve $id"]] >= 0} { die "a confirmed place is still production" }
@@ -200,6 +215,6 @@ puts [must "opsforge doctor"]
 if {[exec sh -c "find /home/dev -user root | wc -l"] != 0} { die "root-owned files in the home folder" }
 ok "no root-owned file in the home folder"
 must "/repo/scripts/install.sh --uninstall"
-if {[file exists /usr/local/bin/opsforge] || [file exists /usr/local/libexec/opsforge-signer]} { die "uninstall left files" }
+if {[file exists /usr/local/libexec/opsforge-docker] || [file exists /usr/local/bin/opsforge] || [file exists /usr/local/libexec/opsforge-signer]} { die "uninstall left files" }
 ok "uninstall"
 puts "\nE2E PASSED"

@@ -26,7 +26,6 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/intake"
 	"github.com/OpsForgeDev/opsforge/internal/mcp"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
-	"github.com/OpsForgeDev/opsforge/internal/policy"
 	"github.com/OpsForgeDev/opsforge/internal/project"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 	"github.com/OpsForgeDev/opsforge/internal/signing"
@@ -127,7 +126,6 @@ func setup() (*app, error) {
 	}
 	a := &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil,
 		out: os.Stdout, ask: ask, terminal: needTerminal}
-	a.in.Protected = a.protected
 	a.decide = a.approve
 	return a, nil
 }
@@ -305,7 +303,7 @@ func (a *app) approve(id string) error {
 	}
 	return (&approver.Approver{
 		In: a.in, Signer: a.signer, Keys: a.keys, Protected: a.protected,
-		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home},
+		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome},
 		UI:   prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
 	}).Approve(id)
 }
@@ -532,12 +530,8 @@ func (a *app) target(projectName, envName string) error {
 		if v == "" && !current.Confirmed {
 			v = stored(aws, n, env.Vars["AWS_PROFILE"])
 		}
-		// Only Docker uses these, and the protected install does not run it:
-		// keep what is there without asking.
-		if !a.protected || n != project.RegistryVar && !slices.Contains(project.DockerVars, n) {
-			if v, err = a.variable(n, v); err != nil {
-				return err
-			}
+		if v, err = a.variable(n, v); err != nil {
+			return err
 		}
 		if v != "" {
 			env.Vars[n] = v
@@ -629,9 +623,9 @@ func (a *app) kubectl() (string, []string, error) {
 		if err := (trust.Policy{}).Check(path); err != nil {
 			return "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it", path)
 		}
-		safe = execution.SystemPath
 	}
-	return path, execution.Env(execution.Host{Home: a.home}, safe, execution.Fixed("kubectl")), nil
+	host, safe := execution.Host{Home: a.home}.For("kubectl", safe, a.protected)
+	return path, execution.Env(host, safe, execution.Fixed("kubectl")), nil
 }
 
 // stored is the value that ~/.aws/config gives a variable that is not set yet, or
@@ -783,14 +777,10 @@ func (a *app) doctor(out io.Writer) error {
 	safe, exclude, err := a.searchPath()
 	line(err == nil, "search path: %s", orErr("project folders excluded", err))
 	for _, name := range []string{"terraform", "kubectl", "helm", "docker"} {
-		if name == "docker" && a.protected {
-			line(true, "docker: not used: %v", policy.ErrDockerProtected)
-			continue
-		}
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
 			// Nobody needs every tool; each step says when its own is missing.
-			line(name != "terraform" && name != "docker", "%s: not found", name)
+			line(name != "terraform", "%s: not found", name)
 			continue
 		}
 		owned := trust.Policy{}.Check(path) == nil
@@ -800,7 +790,14 @@ func (a *app) doctor(out io.Writer) error {
 				execution.HowToProtect(name, path, safe, trust.Policy{}.Check))
 			continue
 		}
-		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, execution.Fixed(name)))
+		host, childPath := execution.Host{Home: a.home, Docker: execution.DockerHome}.For(name, safe, a.protected)
+		if name == "docker" && a.protected {
+			if err := execution.CheckDocker(host.Home, execution.DockerPlugins, trust.Policy{}.Check); err != nil {
+				line(false, "docker: %v", err)
+				continue
+			}
+		}
+		tool, err := execution.Identify(name, path, execution.Env(host, childPath, execution.Fixed(name)))
 		if err != nil {
 			line(false, "%s: %v", name, err)
 			continue

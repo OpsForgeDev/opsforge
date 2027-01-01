@@ -7,6 +7,7 @@
 | `~/Library/Application Support/opsforge` (macOS), `~/.local/state/opsforge` (Linux; `$XDG_STATE_HOME/opsforge` if that is set to an absolute path) | Projects, requests, artifacts, audit log; on macOS also the wrapped Secure Enclave key |
 | `/etc/opsforge/approvers` | Enrolled public keys |
 | `/etc/opsforge/keys` (Linux) | Signer keys, root only |
+| `/usr/local/libexec/opsforge-docker/config.json` | The only home and config that `docker` gets from a protected install |
 | `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS). A `--user` install on macOS has the helper in `~/.local/libexec` |
 
 The file `theme` in that state directory holds the name of the console's theme,

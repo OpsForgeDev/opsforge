@@ -2,12 +2,19 @@
 
 ## Not protected
 
-- **Docker, in unprotected mode, the only mode that runs it.** `docker`
+- **Docker in unprotected mode.** `docker`
   loads plugins and settings from `~/.docker`, and runs `docker-credential-*`
   helpers and `ssh` from your `PATH`. A program running as you can change these.
   What it plants runs with your approval, and can run while the review is being
-  prepared. The protected install refuses Docker for this reason; see
-  [decision record 0003](../decisions/0003-docker-in-protected-mode.md).
+  prepared. The protected install keeps `docker` away from them; see
+  [decision record 0007](../decisions/0007-docker-in-protected-mode.md).
+- **A program running as you can use the Docker daemon itself**, in both modes. It can
+  build, run and replace images without OpsForge, and most daemons give it root on their
+  machine. Protected mode makes sure that an approval starts nothing planted; it does
+  not guard the daemon. During a protected build such a program could also write a
+  builder into the folder that `buildx` uses for that build, and receive the context.
+- **The list of places that `docker` reads was made from version 29.10.2.** A later
+  version can add one.
 - **Terraform can start `docker`, or any program, also in protected mode.** A
   provisioner or an `external` data source runs what it names, from your `PATH`
   and with your `HOME`, once you approve the step. So a planted Docker plugin can
@@ -78,6 +85,9 @@
   earlier `kubectl apply` kept in an annotation. A secret value in any other object, such
   as a `ConfigMap`, is shown.
 - **`applied` is not "running".** OpsForge does not wait for pods.
+- **A program running as you can change your kubeconfig.** Another server is refused. A
+  proxy or a switched-off certificate check is a warning, and anything else, such as
+  another certificate authority or user, shows only as another user name or digest.
 - `kubectl` keeps a discovery cache in `~/.kube/cache`, which a program running as you
   can change.
 - **Proposals are not rate limited and nothing is pruned.** An assistant that
@@ -161,8 +171,8 @@ Do not rely on these yet:
   older `kubectl` or Helm than the [guide](../guides/kubernetes.md#what-has-been-run) names;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
-- a Touch ID approval from a `--user` (unprotected) install, and any Docker
-  operation on one;
+- a Touch ID approval from a `--user` (unprotected) install;
+- Docker in protected mode on macOS, and with a private registry;
 - installing from a published release on Linux arm64;
 - the agent and a Touch ID approval from the published Homebrew formula. They were
   tested with the same formula and a local archive;
