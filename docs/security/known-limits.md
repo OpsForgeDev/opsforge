@@ -59,6 +59,26 @@
   you can write. A program running as you can replace it in between, and what it
   puts there runs under your approval. Not tested. It is not closed: a file you
   can write can be changed by any program running as you.
+- **The cluster can change between `kubernetes.diff` and `kubernetes.apply`**, or
+  between `helm.template` and the install. Nothing compares it again. A reference
+  works once, and the manifests, the kubeconfig entry and the tool must be the same.
+- **A rendered Helm manifest is not always what is installed.** Template functions
+  such as `randAlphaNum`, `now`, `genCA` and `lookup` give another result each time. The
+  review names those it finds in the text of the templates. It does not read packaged
+  subcharts (`.tgz`), which it names.
+- **A Helm chart can write outside the confirmed namespace**, with a `namespace` in
+  a template, and both tools can change objects that have no namespace. The credential's
+  rights are the only limit. `kubectl` refuses a manifest that names another namespace.
+- **A kubeconfig can name a program that provides the credential**, as those of EKS,
+  GKE and AKS do. In unprotected mode it runs, and the review shows its command. The
+  protected install refuses such a context.
+- **`kubectl diff` can show a secret.** It masks the data of a `Secret`, but not the
+  annotation `last-applied-configuration`, in which an earlier `kubectl apply` kept the
+  manifest. `helm.template` shows a `Secret` in full. Both are printed on your terminal
+  and stored in the state folder; neither reaches the assistant or the audit log.
+- **`applied` is not "running".** OpsForge does not wait for pods.
+- `kubectl` keeps a discovery cache in `~/.kube/cache`, which a program running as you
+  can change.
 - **Proposals are not rate limited and nothing is pruned.** An assistant that
   proposes and cancels in a loop grows the state folder without bound: 120
   cycles of 1 MiB left about 120 MiB. The audit log grows by about 700 bytes a
@@ -136,6 +156,8 @@ Do not rely on these yet:
 
 - Terraform with any provider, and any cloud account. What is read from
   `~/.aws/config` was tested with sample files;
+- Kubernetes and Helm with a managed cluster, a credential program, a proxy or an
+  older `kubectl` or Helm than the [guide](../guides/kubernetes.md#what-has-been-run) names;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
 - a Touch ID approval from a `--user` (unprotected) install, and any Docker

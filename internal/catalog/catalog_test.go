@@ -7,7 +7,7 @@ import (
 
 // S4: unknown operations, parameters and flags are refused.
 func TestS4Refusals(t *testing.T) {
-	for _, n := range []string{"terraform.destroy", "shell.exec", "terraform.apply ", FileChange, ProjectTarget, ""} {
+	for _, n := range []string{"terraform.destroy", "kubernetes.delete", "helm.uninstall", "helm.rollback", "shell.exec", "terraform.apply ", FileChange, ProjectTarget, ""} {
 		if _, ok := Lookup(n); ok {
 			t.Errorf("%q is proposable", n)
 		}
@@ -29,6 +29,14 @@ func TestS4Refusals(t *testing.T) {
 		{"docker.run", map[string]string{"image": "alpine:latest"}, nil},
 		{"docker.build", map[string]string{"file": "Dockerfile", "tag": "a:1", "context": "git@github.com:o/r"}, nil},
 		{"docker.build", map[string]string{"file": "https://x/Dockerfile", "tag": "a:1", "context": "."}, nil},
+		{"kubernetes.apply", map[string]string{"path": "k8s"}, nil},
+		{"kubernetes.diff", map[string]string{"path": "https://x/a.yaml"}, nil},
+		{"kubernetes.diff", map[string]string{"path": "a.yaml"}, []string{"--force"}},
+		{"helm.template", map[string]string{"release": "a", "chart": "oci://x/y", "action": "install"}, nil},
+		{"helm.template", map[string]string{"release": "--post-renderer=x", "chart": "c", "action": "install"}, nil},
+		{"helm.template", map[string]string{"release": "a", "chart": "c", "action": "uninstall"}, nil},
+		{"helm.install", map[string]string{"release": "a", "chart": "c", "manifest": d, "values": "https://x/v.yaml"}, nil},
+		{"helm.install", map[string]string{"release": strings.Repeat("a", 54), "chart": "c", "manifest": d}, nil},
 		{"docker.run", map[string]string{"image": "-v/:/h@sha256:" + d}, nil},
 	}
 	for _, c := range bad {
@@ -46,7 +54,7 @@ func TestS4Argv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv, _ := Argv(s.Name, p, "")
+	argv, _ := Argv(s.Name, p, "", nil)
 	if len(argv) != 6 || argv[2] != "./a b;rm -rf x" {
 		t.Fatalf("%q", argv)
 	}
@@ -59,7 +67,7 @@ func TestS4LocalContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if argv, _ := Argv(s.Name, p, ""); argv[5] != "./github.com/org/repo" || argv[2] != "./Dockerfile" {
+	if argv, _ := Argv(s.Name, p, "", nil); argv[5] != "./github.com/org/repo" || argv[2] != "./Dockerfile" {
 		t.Fatalf("%q", argv)
 	}
 }

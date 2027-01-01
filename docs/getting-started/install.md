@@ -7,11 +7,11 @@ only: **no provider and no cloud account has been tested.**
 
 You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
-    git clone --branch v0.0.3 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.4 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
-The script downloads the archive and `SHA256SUMS` from the 0.0.3 release and
+The script downloads the archive and `SHA256SUMS` from the 0.0.4 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 

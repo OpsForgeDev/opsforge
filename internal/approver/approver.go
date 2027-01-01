@@ -181,7 +181,7 @@ func (a *Approver) Approve(id string) error {
 	if a.now().Unix() >= fresh.op.Expires {
 		return refuse(errors.New("the approval expired; nothing was run"))
 	}
-	if _, err := a.In.Requests.Transition(id, request.Approved, request.Running, event("started", "", nil)); err != nil {
+	if _, err := a.In.Requests.Transition(id, request.Approved, request.Running, event("started", "", fresh.uses)); err != nil {
 		return refuse(fmt.Errorf("cannot record the start; nothing was run: %w", err))
 	}
 
@@ -248,6 +248,9 @@ func (a *Approver) screen(p *prepared) string {
 	if p.summary != nil {
 		b.WriteString("\n  plan: " + p.summary.String())
 	}
+	if p.output != nil {
+		p.output.write(&b)
+	}
 	var files []string
 	if p.op.Name == catalog.FileChange {
 		for i, f := range p.changes {
@@ -290,6 +293,9 @@ func (a *Approver) screen(p *prepared) string {
 		fmt.Fprintf(&b, "  plan: create %d, update %d, delete %d, replace %d\n", p.summary.Counts.Create,
 			p.summary.Counts.Update, p.summary.Counts.Delete, p.summary.Counts.Replace)
 		destroyed(&b, p.summary.Changes)
+	}
+	if p.output != nil {
+		p.output.summarize(&b)
 	}
 	for _, w := range p.op.Warnings {
 		fmt.Fprintf(&b, "  WARNING %s\n", operation.Escape(w))

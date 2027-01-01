@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
@@ -45,8 +46,13 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		}
 		defer os.Remove(plan) // gone after Adopt; removes a rejected plan
 	}
-	capture := op.Name == "terraform.show_plan"
+	capture := op.Name == "terraform.show_plan" || op.Name == "kubernetes.diff" || op.Name == "helm.template"
 	stdout, err := execution.Run(op.Argv[0], op.Argv[1:], op.WorkDir, p.env, capture, a.Stdout, a.Stderr)
+	// kubectl diff ends with 1 when there are differences, and with more when it
+	// failed. Without a difference to show, 1 is a failure too.
+	if exit := (*exec.ExitError)(nil); op.Name == "kubernetes.diff" && errors.As(err, &exit) && exit.ExitCode() == 1 && len(stdout) > 0 {
+		err = nil
+	}
 	if err != nil {
 		return out, err
 	}
@@ -95,6 +101,12 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		fmt.Fprint(a.Stdout, "\nplan summary: "+summary.String())
 		ref("plan", v("plan"))
 		ref("summary", sha)
+	case "kubernetes.diff":
+		err := a.keepOutput(p, stdout, "diff", ref)
+		return out, err
+	case "helm.template":
+		err := a.keepOutput(p, stdout, "manifest", ref)
+		return out, err
 	case "docker.build":
 		id, err := a.imageID(p, v("tag"))
 		if err != nil {

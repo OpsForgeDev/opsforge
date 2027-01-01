@@ -10,7 +10,7 @@ set -eu
 user_path=${PATH:-}
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
-version=0.0.3
+version=0.0.4
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
 from=

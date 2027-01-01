@@ -38,6 +38,35 @@ func TestCheckVar(t *testing.T) {
 	}
 }
 
+func TestCheckKubernetesVars(t *testing.T) {
+	good := map[string][]string{
+		KubeContext:   {"colima", "arn:aws:eks:eu-west-1:1:cluster/a", "user@host"},
+		KubeConfig:    {"/home/a/.kube/config"},
+		KubeServer:    {"https://127.0.0.1:6443", "https://a.example.com/k8s/clusters/c-1", "https://[::1]:6443"},
+		KubeNamespace: {"default", "a", "a-1"},
+	}
+	bad := map[string][]string{
+		KubeContext:   {"-x", "a b", "--context", ""},
+		KubeConfig:    {"config", "/a:/b", "/a/../b", "~/x", "/"},
+		KubeServer:    {"http://127.0.0.1", "https://", "https://u@h", "https://h?x", "127.0.0.1:6443", "https://h:0", "https://h:"},
+		KubeNamespace: {"A", "a.b", "-a", "a-", strings.Repeat("a", 64)},
+	}
+	for name, values := range good {
+		for _, v := range values {
+			if err := CheckVar(name, v); err != nil {
+				t.Error(err, v)
+			}
+		}
+	}
+	for name, values := range bad {
+		for _, v := range values {
+			if CheckVar(name, v) == nil {
+				t.Errorf("accepted %s=%q", name, v)
+			}
+		}
+	}
+}
+
 func TestResolveRoot(t *testing.T) {
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	home, stateDir, proj := filepath.Join(base, "home"), filepath.Join(base, "home/state/opsforge"), filepath.Join(base, "home/work/proj")

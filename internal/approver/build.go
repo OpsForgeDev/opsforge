@@ -29,6 +29,8 @@ type prepared struct {
 	changes   []changeset.File
 	originals []string
 	summary   *execution.Summary
+	output    *stepOutput    // what the earlier step showed
+	uses      []operation.KV // references this run uses up
 }
 
 // planInfo records what a plan was made from.
@@ -271,8 +273,11 @@ func (a *Approver) buildProject(p *prepared) error {
 		e, _ := proj.Env(req.Environment)
 		op.Target = &operation.Target{Production: e.IsProduction(), Confirmed: e.Confirmed, Vars: []operation.KV{}}
 		names := project.TerraformVars
-		if spec.Target == "docker" {
+		switch spec.Target {
+		case "docker":
 			names = project.DockerVars
+		case "kubernetes":
+			names = project.KubernetesVars
 		}
 		// Only facts a person confirmed reach the child.
 		if e.Confirmed {
@@ -285,7 +290,7 @@ func (a *Approver) buildProject(p *prepared) error {
 					return fmt.Errorf("the saved target of %s is not valid: %w; fix it with: opsforge project target %s %s", e.Name, err, proj.Name, e.Name)
 				}
 				op.Target.Vars = append(op.Target.Vars, operation.KV{Name: n, Value: v})
-				if n != project.RegistryVar {
+				if n != project.RegistryVar && spec.Target != "kubernetes" {
 					vars = append(vars, operation.KV{Name: n, Value: v})
 				}
 			}
@@ -307,18 +312,24 @@ func (a *Approver) buildProject(p *prepared) error {
 		}
 		op.Warnings = append(op.Warnings, tool+" can be changed without root")
 	}
-	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(a.Host, safe, nil)); err != nil {
+	childPath := safe
+	if a.Protected && spec.Target == "kubernetes" {
+		childPath = execution.SystemPath
+	}
+	fixed := execution.Fixed(spec.Tool)
+	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(a.Host, childPath, fixed)); err != nil {
 		return err
 	}
-	p.env = execution.Env(a.Host, safe, vars)
+	p.env = execution.Env(a.Host, childPath, append(fixed, vars...))
 	op.Env = execution.EnvDigests(p.env)
 
-	if spec.Domain() == "terraform" {
-		err = a.buildTerraform(p, root)
-	} else {
-		err = a.buildDocker(p, root)
+	switch spec.Domain() {
+	case "terraform":
+		return a.buildTerraform(p, root)
+	case "kubernetes", "helm":
+		return a.buildCluster(p, root, safe)
 	}
-	return err
+	return a.buildDocker(p, root)
 }
 
 func targetDigest(t *operation.Target) string {
@@ -456,7 +467,7 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 			op.Warnings = append(op.Warnings, fmt.Sprintf("this plan DELETES %d and REPLACES %d resources", c.Delete, c.Replace))
 		}
 	}
-	args, err := catalog.Argv(req.Operation, op.Params, planPath)
+	args, err := catalog.Argv(req.Operation, op.Params, planPath, nil)
 	op.Argv = append([]string{op.Tool.Path}, args...)
 	return err
 }
@@ -600,7 +611,7 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 		}
 		op.Reviewed = []operation.KV{{Name: "build", Value: ref}, {Name: "image id", Value: b.ImageID}}
 	}
-	args, err := catalog.Argv(req.Operation, op.Params, "")
+	args, err := catalog.Argv(req.Operation, op.Params, "", nil)
 	op.Argv = append([]string{op.Tool.Path}, args...)
 	return err
 }

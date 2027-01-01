@@ -55,9 +55,9 @@ ok "S10: approver enrolled; key and list are root-owned"
 
 exec mkdir -p /home/dev/demo
 cd /home/dev/demo
-# name, environment, production?, three target variables, finish. The protected
+# name, environment, production?, three target variables, no cluster, finish. The protected
 # install does not ask for what only Docker uses.
-set log [must "opsforge init" {demo dev no "" "" "" ""}]
+set log [must "opsforge init" {demo dev no "" "" "" "" ""}]
 if {[string first "DOCKER_HOST" $log] >= 0 || [string first "REGISTRY" $log] >= 0} { die "asked for Docker variables: $log" }
 if {[string first "demo" [exec opsforge project list]] < 0} { die "not registered" }
 ok "init and target approved through sudo and the signer"
@@ -116,7 +116,7 @@ refused "opsforge approve $id" "nothing says which account"
 exec mkdir -p /home/dev/.aws
 set f [open /home/dev/.aws/config w]; puts $f "\[default\]\nregion = eu-west-1\nsso_account_id = 111111111111"; close $f
 if {[string first "treated as PRODUCTION" [must "opsforge approve $id"]] < 0} { die "an unconfirmed place is not production" }
-set log [must "opsforge project target demo dev" {"" "" "" "" yes}]
+set log [must "opsforge project target demo dev" {"" "" "" "" "" yes}]
 if {[string first "sso_account_id 111111111111" $log] < 0} { die "the account is not shown: $log" }
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.init\",\"environment\":\"dev\"}"] request_id]
 if {[string first "PRODUCTION" [must "opsforge approve $id"]] >= 0} { die "a confirmed place is still production" }

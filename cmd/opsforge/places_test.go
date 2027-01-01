@@ -38,8 +38,8 @@ func TestTargetReadsTheAWSConfig(t *testing.T) {
 	if err := c.a.init(); err != nil {
 		t.Fatal(err)
 	}
-	// profile dev; the region offered is that of dev; no workspace; confirm.
-	out := run("no", "dev", "", "", "yes")
+	// profile dev; the region offered is that of dev; no workspace, no cluster; confirm.
+	out := run("no", "dev", "", "", "", "yes")
 	for _, want := range []string{"default, dev", "AWS_PROFILE [default]", "AWS_REGION [eu-central-1]", "sso_account_id 111111111111", `region = "eu-central-1" at main.tf:2`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
@@ -51,12 +51,12 @@ func TestTargetReadsTheAWSConfig(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	// Nothing new: enter throughout asks no more and changes nothing.
-	if out = run("", "", "", ""); !strings.Contains(out, "no change to dev") {
+	if out = run("", "", "", "", ""); !strings.Contains(out, "no change to dev") {
 		t.Fatal(out)
 	}
 	// A changed place is asked again; anything but yes confirms nothing.
 	c.aws("[profile dev]\nsso_account_id = 999999999999\n")
-	if out = run("", "", "", "", ""); !strings.Contains(out, "shown as production") {
+	if out = run("", "", "", "", "", ""); !strings.Contains(out, "shown as production") {
 		t.Fatal(out)
 	}
 	p, _ = c.a.in.Projects.ByName("demo")
@@ -64,5 +64,5 @@ func TestTargetReadsTheAWSConfig(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	// A production target is not asked about places.
-	run("yes", "", "", "")
+	run("yes", "", "", "", "")
 }

@@ -519,8 +519,16 @@ func (a *app) target(projectName, envName string) error {
 	if len(aws) > 0 {
 		fmt.Fprintf(a.out, "  profiles in ~/.aws/config: %s\n", operation.Escape(strings.Join(slices.Sorted(maps.Keys(aws)), ", ")))
 	}
-	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
+	var kube *execution.Kube
+	for _, n := range slices.Concat(project.TerraformVars, project.KubernetesVars, project.DockerVars, []string{project.RegistryVar}) {
 		v := current.Vars[n]
+		if slices.Contains(project.KubernetesVars, n) {
+			// Without a context the others say nothing.
+			if n != project.KubeContext && env.Vars[project.KubeContext] == "" {
+				continue
+			}
+			v = a.kubeOffer(n, v, env.Vars, &kube)
+		}
 		if v == "" && !current.Confirmed {
 			v = stored(aws, n, env.Vars["AWS_PROFILE"])
 		}
@@ -550,6 +558,80 @@ func (a *app) target(projectName, envName string) error {
 		return err
 	}
 	return a.decide(id)
+}
+
+// kubeOffer shows what the kubeconfig holds and returns the value to offer for one
+// variable. A context is never offered: the person types the one that is meant,
+// and then accepts the server it leads to.
+func (a *app) kubeOffer(name, current string, vars map[string]string, kube **execution.Kube) string {
+	config := vars[project.KubeConfig]
+	if config == "" {
+		config = execution.DefaultKubeConfig(a.home)
+	}
+	note := func(err error) string {
+		fmt.Fprintf(a.out, "  %s\n", operation.Escape(err.Error()))
+		return current
+	}
+	switch name {
+	case project.KubeContext:
+		if _, err := os.Stat(config); err != nil {
+			return current // nothing to list, and nothing to say
+		}
+		kubectl, env, err := a.kubectl()
+		if err != nil {
+			return current
+		}
+		names, err := execution.KubeContexts(kubectl, env, config)
+		if err != nil {
+			return note(err)
+		}
+		if len(names) > 0 {
+			fmt.Fprintf(a.out, "  contexts in %s: %s\n", operation.Escape(config), operation.Escape(strings.Join(names, ", ")))
+		}
+	case project.KubeServer:
+		kubectl, env, err := a.kubectl()
+		if err != nil {
+			return note(err)
+		}
+		k, err := execution.ReadKube(kubectl, env, config, vars[project.KubeContext])
+		if err != nil {
+			return note(err)
+		}
+		*kube = &k
+		if current == "" {
+			return k.Server
+		}
+		if current != k.Server {
+			fmt.Fprintf(a.out, "  the context now leads to another server: %s\n", operation.Escape(k.Server))
+		}
+	case project.KubeNamespace:
+		if current == "" && *kube != nil {
+			if (*kube).Namespace != "" {
+				return (*kube).Namespace
+			}
+			return "default"
+		}
+	}
+	return current
+}
+
+// kubectl finds the kubectl that reads the kubeconfig, by the rules of any tool.
+func (a *app) kubectl() (string, []string, error) {
+	safe, exclude, err := a.searchPath()
+	if err != nil {
+		return "", nil, err
+	}
+	path, err := execution.Find("kubectl", safe, exclude...)
+	if err != nil {
+		return "", nil, err
+	}
+	if a.protected {
+		if err := (trust.Policy{}).Check(path); err != nil {
+			return "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it", path)
+		}
+		safe = execution.SystemPath
+	}
+	return path, execution.Env(execution.Host{Home: a.home}, safe, execution.Fixed("kubectl")), nil
 }
 
 // stored is the value that ~/.aws/config gives a variable that is not set yet, or
@@ -700,14 +782,15 @@ func (a *app) doctor(out io.Writer) error {
 	}
 	safe, exclude, err := a.searchPath()
 	line(err == nil, "search path: %s", orErr("project folders excluded", err))
-	for _, name := range []string{"terraform", "docker"} {
+	for _, name := range []string{"terraform", "kubectl", "helm", "docker"} {
 		if name == "docker" && a.protected {
 			line(true, "docker: not used: %v", policy.ErrDockerProtected)
 			continue
 		}
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
-			line(false, "%s: not found", name)
+			// Nobody needs every tool; each step says when its own is missing.
+			line(name != "terraform" && name != "docker", "%s: not found", name)
 			continue
 		}
 		owned := trust.Policy{}.Check(path) == nil
@@ -717,7 +800,7 @@ func (a *app) doctor(out io.Writer) error {
 				execution.HowToProtect(name, path, safe, trust.Policy{}.Check))
 			continue
 		}
-		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, nil))
+		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, execution.Fixed(name)))
 		if err != nil {
 			line(false, "%s: %v", name, err)
 			continue

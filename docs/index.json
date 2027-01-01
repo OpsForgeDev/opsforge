@@ -49,6 +49,14 @@
           "path": "guides/terraform.md"
         },
         {
+          "title": "Kubernetes",
+          "path": "guides/kubernetes.md"
+        },
+        {
+          "title": "Helm",
+          "path": "guides/helm.md"
+        },
+        {
           "title": "File changes",
           "path": "guides/file-changes.md"
         },
@@ -124,6 +132,10 @@
       "id": "release-notes",
       "title": "Release notes",
       "pages": [
+        {
+          "title": "Release notes 0.0.4",
+          "path": "release-notes/0.0.4.md"
+        },
         {
           "title": "Release notes 0.0.3",
           "path": "release-notes/0.0.3.md"

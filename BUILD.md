@@ -9,6 +9,33 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
+## 0.0.4, not released: Kubernetes and Helm
+
+Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), proposed.
+
+| Item | What it does |
+|---|---|
+| `kubernetes.diff`, `kubernetes.apply` | Apply needs the diff of the same files, cluster and tool, once |
+| `helm.template`, `helm.install`, `helm.upgrade` | The same with the rendered manifest. `upgrade` uses `--reset-values` |
+| Targets | `KUBE_CONTEXT`, `KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`. Another server than the confirmed one is refused |
+| Protected mode | Refuses a context with a credential program; the tools get the system's `PATH` |
+| Found while building | A planted `~/.kube/kuberc` turned `apply` into a dry run that was reported as applied; it is switched off. `helm upgrade` without values took those of the last release. `kubectl diff` shows a secret that an earlier apply kept in an annotation: a known limit |
+
+Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of a person:
+
+| What | Result |
+|---|---|
+| `go vet`; all tests, as root with the race detector and as another user without it | passed |
+| `TestClusterFlow`: `kubectl` 1.37.4, then 1.34.1, and Helm 4.3.3 on k3s 1.37.4 | passed |
+| The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison) | each failed, as it should |
+
+**Not tested:** macOS and Linux arm64; a real approval of these steps; pods, which could
+not start on that machine; a managed cluster; Helm 3.
+
+To run the cluster test on Colima:
+
+    OPSFORGE_TEST_KUBE_CONTEXT=colima go test -count=1 -run TestClusterFlow -v ./internal/approver
+
 ## Release 0.0.3, 2026-12-31
 
 - Tag `v0.0.3` at commit `dcc589f`
@@ -890,7 +917,7 @@ Items 1 and 2 have not been done.
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
                                        # needs the opsforge-rosetta profile
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
-    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.2
+    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.3
     sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
     sh scripts/check-mac.sh            # long review, places, colours; with a person
     sh scripts/publish.sh              # steps of a release, each asks first
@@ -898,4 +925,4 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-0.0.4: Kubernetes and Helm (template, install, upgrade), with agent instructions.
+0.0.5: Docker proven, including protected mode.

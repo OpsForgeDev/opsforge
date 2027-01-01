@@ -34,6 +34,16 @@ MCP entry on macOS in temporary home folders.
 | `the places changed since you confirmed them` | Run `opsforge project target` again |
 | `cannot read ~/.aws/config` | It must be a readable file of at most 1 MiB |
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
+| `set a confirmed KUBE_CONTEXT`, `KUBE_SERVER` or `KUBE_NAMESPACE` | `opsforge project target <project> <environment>` |
+| `the context ... now leads to` | The kubeconfig changed since you confirmed the server. If the new one is right, run the command it names |
+| `kubectl cannot read the context` | `kubectl config get-contexts` shows the names |
+| `it reads the kubeconfig, also for Helm` | Install `kubectl`: Helm steps need it too |
+| `the kubeconfig gets its credential from a program` | Expected on a protected install. Use a context with a certificate or token |
+| `no reviewed kubernetes.diff`, `no reviewed helm.template` | Run that step first and use the reference it gives |
+| `was already used` | A diff or manifest works once. Run the step it names again |
+| `was made with other parameters`, `files changed since the` | The path, chart, release, values or action differ. Run the step it names again |
+| `the cluster, or the kubeconfig entry for it, changed` | A renewed credential counts too. Run the step it names again |
+| `is missing or goes through a link` | Name the real file or folder |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `Docker works only in unprotected mode` | Expected on a protected install. Do not work around it |
 | `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
