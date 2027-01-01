@@ -50,7 +50,8 @@ worked or not. Helm plugins are switched off.
 ## What has been run
 
 Helm 4.3.3 against k3s 1.37.4 on Linux amd64: install with a values file, upgrade
-without one, and an upgrade of a release that does not exist. The approval used a test
+without one, and an upgrade of a release that does not exist. The same with Helm 3.19.5 and
+Colima on macOS. The approval used a test
 key.
 
-**Not tested:** Helm 3, hooks, and an approval with Touch ID or `sudo`.
+**Not tested:** hooks, and an approval with Touch ID or `sudo`.

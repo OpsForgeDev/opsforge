@@ -70,4 +70,7 @@ Docker 29.10.2 on Linux amd64:
   ran;
 - build and run on a real protected install, approved with `sudo`.
 
-**Not tested:** macOS and Colima in protected mode, and a registry that needs a login.
+With Colima on macOS, Apple silicon: build, run and push to a local registry in both modes,
+with a test key in place of a person.
+
+**Not tested:** a protected install on macOS, and a registry that needs a login.

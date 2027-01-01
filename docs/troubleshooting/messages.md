@@ -45,7 +45,7 @@ MCP entry on macOS in temporary home folders.
 | `the cluster, or the kubeconfig entry for it, changed` | A renewed credential counts too. Run the step it names again |
 | `is missing or goes through a link` | Name the real file or folder |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
-| `the Docker folder of the protected install is missing or can be changed`, `does not hold exactly what the protected install put there` | Run `scripts/install.sh` of this version again |
+| `the Docker folder of the protected install is missing or can be changed`, `does not hold exactly what the protected install put there` | Run `scripts/install.sh` of this version again. If the message names another file in the folder, remove that file with `sudo` |
 | `a Docker plugin can be changed without root`, `docker looks for plugins in ...` | Give the folder or file named to root, or remove it |
 | `protected mode does not use a DOCKER_HOST with ssh://` | Use a local socket: `opsforge project target <project> <environment>` |
 | `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |

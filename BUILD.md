@@ -33,15 +33,23 @@ Tested on Linux amd64, not emulated, on 2027-01-01:
 | `check-domains.sh`, with a test key, without push | passed |
 | `check-domains.sh --touch` on the protected install with real `sudo`: 10 approvals (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed, without looking at pods, which could not start on that machine |
 
-On macOS 27.3.1, Apple silicon, the same day, at `ef09d39`: the host part of `verify.sh`, all
-tests with the race detector included, and `release.sh` passed. The rest of that run stopped
-because the selected Docker context belonged to a deleted Colima profile.
-`check-domains.sh` now uses the Docker context named like the cluster.
+On macOS 27.3.1, Apple silicon, the same day, at `e47259f`:
 
-**Not tested:** Touch ID and Colima; Linux arm64; `verify.sh`,
-`e2e-linux.sh` and `e2e-upgrade.sh` in their containers, whose steps were run without
-them; the end-to-end run on 0.0.4 by itself; pods; a registry with a login; the agent files with
-a real assistant.
+| What | Result |
+|---|---|
+| `check-domains.sh` on Colima with a test key: `kubectl` 1.38.0, Helm 3.19.5, Docker 29.10.2, a local registry | passed |
+| `verify.sh` on macOS with the race detector, and on Linux arm64 | passed |
+| `verify.sh` on Linux amd64 under Rosetta | stopped at `TestProtectedDockerRunsNothingPlanted`, so the packages after `approver` did not run |
+| `e2e-linux.sh` and `e2e-upgrade.sh`, arm64 and amd64 under Rosetta | passed |
+| `release.sh` | passed |
+
+The failed test found another file in the folder that stands for Docker's home, which the
+test left writable, unlike the installed one. A tool that writes a cache into `HOME` gives
+the same failure. That Rosetta did so is an assumption. The test folder is now read-only,
+and the message names the file.
+
+**Not tested:** Touch ID; a protected install of this version on macOS; pods; the end-to-end
+run on 0.0.4 by itself; a registry with a login; the agent files with a real assistant.
 
 What is left for a release, on the Mac:
 
@@ -72,7 +80,7 @@ Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of 
 | The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison, the hidden secret) | each failed, as it should |
 
 **Not tested:** macOS and Linux arm64; a real approval of these steps; pods, which could
-not start on that machine; a managed cluster; Helm 3.
+not start on that machine; a managed cluster.
 
 To run the cluster test on Colima:
 

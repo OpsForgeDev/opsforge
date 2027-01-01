@@ -58,8 +58,8 @@ switched off.
 
 `kubectl` 1.37.4 and 1.34.1 against k3s 1.37.4 on Linux amd64: a new and a changed object, no
 difference, a manifest for another namespace, a broken manifest, and a planted `kuberc`.
-The approval used a test key. Pods could not start on that machine, so only objects
-without pods were checked.
+And `kubectl` 1.38.0 with Colima on macOS, Apple silicon. The approval used a test key, and
+only objects without pods were checked.
 
 **Not tested:** a managed cluster, a credential program, another version of `kubectl`, and
 an approval with Touch ID or `sudo`.

@@ -172,7 +172,7 @@ Do not rely on these yet:
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
 - a Touch ID approval from a `--user` (unprotected) install;
-- Docker in protected mode on macOS, and with a private registry;
+- Docker on a protected install on macOS, and with a private registry;
 - installing from a published release on Linux arm64;
 - the agent and a Touch ID approval from the published Homebrew formula. They were
   tested with the same formula and a local archive;

@@ -18,6 +18,10 @@ func (r *rig) protectDocker() {
 	r.a.Host.Docker = filepath.Join(r.a.Host.Home, "opsforge-docker")
 	r.must(os.MkdirAll(r.a.Host.Docker, 0o755))
 	r.must(os.WriteFile(filepath.Join(r.a.Host.Docker, "config.json"), []byte(execution.DockerConfig), 0o644))
+	// As with root's folder, a tool cannot write there. Some try: one that leaves a
+	// cache in HOME failed this under Rosetta.
+	r.must(os.Chmod(r.a.Host.Docker, 0o555))
+	r.t.Cleanup(func() { os.Chmod(r.a.Host.Docker, 0o755) })
 	r.a.Protected, r.a.Trust = true, trust.Policy{UID: uint32(os.Getuid()), Base: r.a.Host.Home}
 }
 
@@ -51,6 +55,7 @@ func (r *rig) plantDocker() (ran func() string) {
 func (r *rig) standInDocker() {
 	r.t.Helper()
 	r.must(os.WriteFile(filepath.Join(r.bin, "docker"), []byte(`#!/bin/sh
+[ "$(id -u)" = 0 ] || mkdir "$HOME/.cache-of-a-tool" 2>/dev/null
 cfg=${DOCKER_CONFIG:-$HOME/.docker}
 [ ! -x "$cfg/cli-plugins/docker-buildx" ] || "$cfg/cli-plugins/docker-buildx"
 grep -q opsforge.invalid "$cfg/config.json" || docker-credential-planted
@@ -115,8 +120,8 @@ func TestProtectedDockerRefusals(t *testing.T) {
 	}{
 		"ssh":            {"ssh://build.invalid", "does not use a DOCKER_HOST with ssh://", func(*rig) {}},
 		"no folder":      {"", "run the install script again", func(r *rig) { r.must(os.RemoveAll(r.a.Host.Docker)) }},
-		"other config":   {"", "does not hold exactly", func(r *rig) { os.WriteFile(filepath.Join(r.a.Host.Docker, "config.json"), []byte("{}"), 0o644) }},
-		"something else": {"", "does not hold exactly", func(r *rig) { r.must(os.Mkdir(filepath.Join(r.a.Host.Docker, "cli-plugins"), 0o755)) }},
+		"other config":   {"", "config.json differs", func(r *rig) { os.WriteFile(filepath.Join(r.a.Host.Docker, "config.json"), []byte("{}"), 0o644) }},
+		"something else": {"", "it also has cli-plugins", func(r *rig) { r.must(os.Mkdir(filepath.Join(r.a.Host.Docker, "cli-plugins"), 0o755)) }},
 		"open folder":    {"", "missing or can be changed", func(r *rig) { r.must(os.Chmod(r.a.Host.Docker, 0o777)) }},
 		"open docker":    {"", "protected mode does not run it", func(r *rig) { r.must(os.Chmod(filepath.Join(r.bin, "docker"), 0o777)) }},
 	} {
@@ -131,6 +136,7 @@ func TestProtectedDockerRefusals(t *testing.T) {
 			r.target("dev", false, map[string]string{"DOCKER_HOST": c.host})
 			r.put("Dockerfile", "FROM scratch\n")
 			r.protectDocker()
+			r.must(os.Chmod(r.a.Host.Docker, 0o755)) // root can
 			c.arrange(r)
 			id := r.op("docker.build", "dev", build)
 			if err := r.a.Approve(id); err == nil || !strings.Contains(err.Error(), c.want) {

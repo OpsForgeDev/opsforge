@@ -35,8 +35,13 @@ func CheckDocker(home string, plugins []string, check func(string) error) error 
 	if err != nil {
 		return err
 	}
-	if data, err := os.ReadFile(config); err != nil || string(data) != DockerConfig || len(entries) != 1 {
-		return fmt.Errorf("%s does not hold exactly what the protected install put there; %s", home, again)
+	for _, e := range entries {
+		if e.Name() != "config.json" {
+			return fmt.Errorf("%s does not hold exactly what the protected install put there: it also has %s; remove that", home, e.Name())
+		}
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != DockerConfig {
+		return fmt.Errorf("%s does not hold exactly what the protected install put there: config.json differs; %s", home, again)
 	}
 	for _, dir := range plugins {
 		// Whoever can change the nearest folder that exists can make the rest.
