@@ -312,8 +312,18 @@ func (a *Approver) buildProject(p *prepared) error {
 	fixed := execution.Fixed(spec.Tool)
 	if spec.Tool == "docker" && a.Protected {
 		// Before docker is started for anything.
-		if err := execution.CheckDocker(host.Home, execution.DockerPlugins, a.Trust.Check); err != nil {
+		if err := execution.CheckDockerHome(host.Home, a.Trust.Check); err != nil {
 			return err
+		}
+		if err := execution.CheckPlugins(host.DockerPlugins, a.Trust.Check); err != nil {
+			switch req.Operation {
+			case "docker.compose_config":
+				return fmt.Errorf("protected mode cannot use the Compose plugin: %w", err)
+			case "docker.build":
+				// The legacy builder is part of docker: it looks for no plugin.
+				fixed = append(fixed, operation.KV{Name: "DOCKER_BUILDKIT", Value: "0"})
+				op.Warnings = append(op.Warnings, "uses Docker's legacy builder and no plugin: "+err.Error())
+			}
 		}
 		if execution.RemoteBySSH(catalog.Value(vars, "DOCKER_HOST")) {
 			return errors.New("protected mode does not use a DOCKER_HOST with ssh://: ssh runs what your ~/.ssh/config names")

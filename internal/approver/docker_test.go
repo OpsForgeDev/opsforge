@@ -21,11 +21,12 @@ import (
 // Without OPSFORGE_TEST_REGISTRY the push is left out; OPSFORGE_TEST_IMAGE names
 // another base image.
 func TestDockerFlow(t *testing.T) {
-	t.Run("unprotected", func(t *testing.T) { dockerFlow(t, false) })
-	t.Run("protected", func(t *testing.T) { dockerFlow(t, true) })
+	t.Run("unprotected", func(t *testing.T) { dockerFlow(t, false, false) })
+	t.Run("protected", func(t *testing.T) { dockerFlow(t, true, false) })
+	t.Run("protected, open plugin folder", func(t *testing.T) { dockerFlow(t, true, true) })
 }
 
-func dockerFlow(t *testing.T, protected bool) {
+func dockerFlow(t *testing.T, protected, open bool) {
 	host := os.Getenv("OPSFORGE_TEST_DOCKER_HOST")
 	if host == "" {
 		t.Skip("no test daemon named: Docker operations were not tested")
@@ -45,6 +46,12 @@ func dockerFlow(t *testing.T, protected bool) {
 	if protected {
 		planted = r.plantDocker()
 		r.protectDocker()
+		if open {
+			lib := filepath.Join(r.a.Host.Home, "lib")
+			r.must(os.Mkdir(lib, 0o755))
+			r.must(os.Chmod(lib, 0o775))
+			r.a.Host.DockerPlugins = []string{filepath.Join(lib, "docker", "cli-plugins")}
+		}
 	}
 	plugins := os.Getenv("OPSFORGE_TEST_PLUGINS")
 	if protected {
@@ -137,6 +144,9 @@ func dockerFlow(t *testing.T, protected bool) {
 
 	r.stdout.Reset()
 	build := run("docker.build", "dev", map[string]string{"file": "Dockerfile", "tag": tag, "context": "."})
+	if open != strings.Contains(r.lastScreen(), "legacy builder") {
+		t.Fatal(r.lastScreen())
+	}
 	_, image, ok := strings.Cut(r.stdout.String(), "image: ")
 	if !ok || build["build"] == "" {
 		t.Fatal("no image reference\n" + r.stdout.String())

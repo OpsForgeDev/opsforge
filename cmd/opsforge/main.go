@@ -303,7 +303,7 @@ func (a *app) approve(id string) error {
 	}
 	return (&approver.Approver{
 		In: a.in, Signer: a.signer, Keys: a.keys, Protected: a.protected,
-		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome},
+		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome, DockerPlugins: execution.DockerPlugins},
 		UI:   prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
 	}).Approve(id)
 }
@@ -792,9 +792,12 @@ func (a *app) doctor(out io.Writer) error {
 		}
 		host, childPath := execution.Host{Home: a.home, Docker: execution.DockerHome}.For(name, safe, a.protected)
 		if name == "docker" && a.protected {
-			if err := execution.CheckDocker(host.Home, execution.DockerPlugins, trust.Policy{}.Check); err != nil {
+			if err := execution.CheckDockerHome(host.Home, trust.Policy{}.Check); err != nil {
 				line(false, "docker: %v", err)
 				continue
+			}
+			if err := execution.CheckPlugins(execution.DockerPlugins, trust.Policy{}.Check); err != nil {
+				line(true, "docker: builds use the legacy builder, and Compose is refused: %v", err)
 			}
 		}
 		tool, err := execution.Identify(name, path, execution.Env(host, childPath, execution.Fixed(name)))

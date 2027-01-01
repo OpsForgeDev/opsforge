@@ -27,7 +27,7 @@ approval: what was shown is what runs.
 | A production target marked as test | Unconfirmed is production, and so is a place in the configuration or `~/.aws/config` that was not confirmed. Read from text: no proof of where Terraform connects | S6 |
 | A context that later leads to another cluster | The server is confirmed by a person and compared before each step; the whole kubeconfig entry is bound | S2, S6 |
 | Home folder files change what `kubectl` or `helm` does | `kuberc` and Helm plugins are switched off | S4 |
-| `docker` starts plugins, credential helpers or `ssh` that the user can change | In protected mode: a root-owned home and config, the system's `PATH`, a check of the system plugin folders, no `ssh://` | S2, S5 |
+| `docker` starts plugins, credential helpers or `ssh` that the user can change | In protected mode: a root-owned home and config, the system's `PATH`, no plugin from a system folder that others can change, no `ssh://` | S2, S5 |
 | Unreviewed artifact applied | Reference must match a successful audited step | S7 |
 | Action without a trace | Hash-chained audit; no record, no run | S8 |
 | Secrets leak into logs or to the assistant | No output, content or values are logged or returned | S9 |

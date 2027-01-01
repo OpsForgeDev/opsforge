@@ -23,9 +23,9 @@ const DockerConfig = `{"auths":{"opsforge.invalid":{}}}` + "\n"
 var DockerPlugins = []string{"/usr/local/lib/docker/cli-plugins", "/usr/local/libexec/docker/cli-plugins",
 	"/usr/lib/docker/cli-plugins", "/usr/libexec/docker/cli-plugins"}
 
-// CheckDocker makes sure that docker, started with home as its only config,
-// finds nothing that can be changed without root. check is the trust rule.
-func CheckDocker(home string, plugins []string, check func(string) error) error {
+// CheckDockerHome makes sure that docker, started with home as its only config,
+// finds nothing there that can be changed without root. check is the trust rule.
+func CheckDockerHome(home string, check func(string) error) error {
 	config := filepath.Join(home, "config.json")
 	const again = "run the install script again"
 	if err := check(config); err != nil {
@@ -43,7 +43,13 @@ func CheckDocker(home string, plugins []string, check func(string) error) error 
 	if data, err := os.ReadFile(config); err != nil || string(data) != DockerConfig {
 		return fmt.Errorf("%s does not hold exactly what the protected install put there: config.json differs; %s", home, again)
 	}
-	for _, dir := range plugins {
+	return nil
+}
+
+// CheckPlugins is the same for the system's plugin folders. docker looks there for
+// a build and for Compose, not for image inspect, run, push or its version (29.10.2).
+func CheckPlugins(dirs []string, check func(string) error) error {
+	for _, dir := range dirs {
 		// Whoever can change the nearest folder that exists can make the rest.
 		top := dir
 		for {
@@ -53,7 +59,7 @@ func CheckDocker(home string, plugins []string, check func(string) error) error 
 			top = filepath.Dir(top)
 		}
 		if err := check(top); err != nil {
-			return fmt.Errorf("docker looks for plugins in %s, which can be changed without root: %v", dir, err)
+			return fmt.Errorf("docker looks for plugins in %s, and %v", dir, err)
 		}
 		if top != dir {
 			continue

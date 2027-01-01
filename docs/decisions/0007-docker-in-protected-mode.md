@@ -17,6 +17,8 @@ Checked with Docker 29.10.2 and `buildx` 0.39.1 on Linux:
 | A config without any login, planted `docker-credential-pass` on `PATH`, `docker push` | The helper runs |
 | A config with one login entry, same `PATH` | No helper runs |
 | `BUILDX_BUILDER=default`, and a file `instances/default` in the buildx folder | The file wins: another builder gets the context |
+| A plugin planted in `/usr/local/lib/docker/cli-plugins`: `docker build`, Compose | It runs |
+| The same: `--version`, `image inspect`, `run`, `push`, and `build` with `DOCKER_BUILDKIT=0` | It does not run |
 | `docker run name@sha256:...` of a local image, older image store | Not found; Docker asks a registry for it |
 
 ## Decision
@@ -29,8 +31,10 @@ In protected mode:
 2. `PATH` has the system's folders only.
 3. `BUILDX_CONFIG` is a new, empty folder for each build, removed afterwards.
 4. Before `docker` is started for anything, also for its version, the folder must be
-   exactly as installed, and the system plugin folders and every file in them must be
-   changeable by root only. Where such a folder does not exist, its nearest parent must.
+   exactly as installed. The system plugin folders and every file in them must be
+   changeable by root only; where such a folder does not exist, its nearest parent must.
+   If they are not, a build gets `DOCKER_BUILDKIT=0` and a warning in the review, and
+   Compose is refused.
 5. `DOCKER_HOST=ssh://` is refused.
 
 In both modes:
@@ -45,6 +49,10 @@ The refusal of Docker by kind of install is removed from the policy, the MCP ser
 
 ## Alternatives
 
+- *Refuse Docker when a plugin folder can be changed.* This was built first. It stopped on
+  the first real Mac, where `/usr/local/lib` is writable by its group, and for `run` and
+  `push`, which use no plugin.
+- *Ask for `/usr/local/lib` to be given to root.* Other installers may rely on it.
 - *Keep refusing.* Protected mode is the default, so most people would have no Docker.
 - *`/var/empty` in place of a folder of our own.* Linux does not always have it, and with
   an empty config `docker` chooses a helper.

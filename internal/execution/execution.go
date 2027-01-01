@@ -35,6 +35,8 @@ type Host struct {
 	Home string
 	// Docker is the home of docker in protected mode, usually DockerHome.
 	Docker string
+	// DockerPlugins are the system's plugin folders, usually DockerPlugins.
+	DockerPlugins []string
 }
 
 // For returns what one tool gets of it. In protected mode the tools that start

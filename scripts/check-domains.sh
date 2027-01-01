@@ -122,6 +122,11 @@ mkdir -p "$tmp/home" "$tmp/check"
 o() { env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u XDG_STATE_HOME HOME="$tmp/home" "$ofg" "$@"; }
 o doctor >"$tmp/doctor"
 grep -q "install: protected" "$tmp/doctor" || stop "$ofg is not the protected install"
+# Before the first approval, not at the ninth.
+grep -E "^(WARN|ok  ) (kubectl|helm|docker)" "$tmp/doctor"
+for t in kubectl helm docker; do
+	! grep -qE "^WARN $t|^ok   $t: not found" "$tmp/doctor" || stop "the protected install would refuse $t, see above"
+done
 before=$(o approver list)
 echo "== make and trust a key for this check"
 if [ "$(uname -s)" = Darwin ]; then

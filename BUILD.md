@@ -16,7 +16,7 @@ replaces 0003.
 
 | Item | What it does |
 |---|---|
-| Protected mode | Runs Docker with a root-owned home and config, the system's `PATH` and an empty buildx folder. The plugin folders are checked first; `ssh://` is refused |
+| Protected mode | Runs Docker with a root-owned home and config, the system's `PATH` and an empty buildx folder. Without plugins if others can change their folders; `ssh://` is refused |
 | `docker.run` | By image ID with `--pull=never`. The older image store asked a registry for the local image before |
 | `scripts/check-domains.sh` | Kubernetes, Helm and Docker against a real cluster and daemon; `--touch` with the installed OpsForge and a person |
 | Found while testing | `TestDockerFlow` had failed since 0.0.3, which prints one line more, and nobody had run it. So Docker was not tested with 0.0.3 |
@@ -33,23 +33,27 @@ Tested on Linux amd64, not emulated, on 2027-01-01:
 | `check-domains.sh`, with a test key, without push | passed |
 | `check-domains.sh --touch` on the protected install with real `sudo`: 10 approvals (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed, without looking at pods, which could not start on that machine |
 
-On macOS 27.3.1, Apple silicon, the same day, at `e47259f`:
+On macOS 27.3.1, Apple silicon, the same day, at `ff989bf`:
 
 | What | Result |
 |---|---|
 | `check-domains.sh` on Colima with a test key: `kubectl` 1.38.0, Helm 3.19.5, Docker 29.10.2, a local registry | passed |
-| `verify.sh` on macOS with the race detector, and on Linux arm64 | passed |
-| `verify.sh` on Linux amd64 under Rosetta | stopped at `TestProtectedDockerRunsNothingPlanted`, so the packages after `approver` did not run |
+| `verify.sh`: macOS with the race detector, Linux arm64, Linux amd64 under Rosetta | passed |
 | `e2e-linux.sh` and `e2e-upgrade.sh`, arm64 and amd64 under Rosetta | passed |
-| `release.sh` | passed |
+| `release.sh` and the protected install from `dist` | passed |
+| `check-domains.sh --touch`: diff, apply, template, install and upgrade approved with Touch ID | passed |
+| The same: `docker.build` | refused, because `/usr/local/lib` is writable by its group |
 
-The failed test found another file in the folder that stands for Docker's home, which the
-test left writable, unlike the installed one. A tool that writes a cache into `HOME` gives
-the same failure. That Rosetta did so is an assumption. The test folder is now read-only,
-and the message names the file.
+The refusal was too wide: see 0007. A build now does without plugins there, and
+`check-domains.sh --touch` looks at the tools before the first approval.
 
-**Not tested:** Touch ID; a protected install of this version on macOS; pods; the end-to-end
-run on 0.0.4 by itself; a registry with a login; the agent files with a real assistant.
+An earlier run, at `e47259f`, failed one test under Rosetta: another file was in the folder
+that stands for Docker's home, which the test left writable, unlike the installed one. That
+Rosetta put it there is an assumption. The test folder is now read-only, and that passed.
+
+**Not tested:** Docker on a protected install on macOS since this change; pods; the
+end-to-end run on 0.0.4 by itself; a registry with a login; the agent files with a real
+assistant.
 
 What is left for a release, on the Mac:
 

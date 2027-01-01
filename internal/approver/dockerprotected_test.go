@@ -1,6 +1,7 @@
 package approver
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,6 +66,7 @@ case "$1 $2" in
 "buildx inspect") echo "Driver: docker" ;;
 "run --rm") echo "ran $*" ;;
 "build -f")
+	echo "buildkit [$DOCKER_BUILDKIT]"
 	echo "builder $BUILDX_BUILDER in $BUILDX_CONFIG"
 	[ -z "$BUILDX_CONFIG" ] || { ls -A "$BUILDX_CONFIG"; echo x >"$BUILDX_CONFIG/state"; } ;;
 esac
@@ -149,17 +151,54 @@ func TestProtectedDockerRefusals(t *testing.T) {
 	}
 }
 
+// A system folder where others can put a plugin, as /usr/local/lib is on some Macs,
+// costs the plugins, not Docker: nothing is looked for there.
+func TestOpenPluginFolder(t *testing.T) {
+	r := newRig(t)
+	r.register()
+	r.standInDocker()
+	r.target("dev", false, map[string]string{"DOCKER_HOST": "unix:///tmp/d.sock"})
+	r.put("Dockerfile", "FROM scratch\n")
+	r.put("compose.yaml", "services: {}\n")
+	r.protectDocker()
+	build := map[string]string{"file": "Dockerfile", "tag": "app:t1", "context": "."}
+	r.must(r.a.Approve(r.op("docker.build", "dev", build)))
+	if !strings.Contains(r.stdout.String(), "buildkit []") || strings.Contains(r.lastScreen(), "legacy builder") {
+		t.Fatal(r.stdout, r.lastScreen())
+	}
+
+	open := filepath.Join(r.a.Host.Home, "lib")
+	r.must(os.Mkdir(open, 0o755))
+	r.must(os.Chmod(open, 0o775))
+	r.a.Host.DockerPlugins = []string{filepath.Join(open, "docker", "cli-plugins")}
+	r.stdout.Reset()
+	r.must(r.a.Approve(r.op("docker.build", "dev", build)))
+	if !strings.Contains(r.stdout.String(), "buildkit [0]") || !strings.Contains(r.lastScreen(), "WARNING uses Docker's legacy builder and no plugin") {
+		t.Fatal(r.stdout, r.lastScreen())
+	}
+	r.must(r.a.Approve(r.op("docker.run", "dev", map[string]string{"image": "app@sha256:" + strings.Repeat("c", 64)})))
+	if strings.Contains(r.lastScreen(), "legacy builder") {
+		t.Error("run warns of the builder")
+	}
+	r.refused("docker.compose_config", "", map[string]string{"file": "compose.yaml"}, "cannot use the Compose plugin")
+
+	// It opens after the review: the build would run another way than shown.
+	r.must(os.Chmod(open, 0o755))
+	id := r.op("docker.build", "dev", build)
+	r.signer.before = func() { os.Chmod(open, 0o775) }
+	if err := r.a.Approve(id); !errors.Is(err, ErrChanged) {
+		t.Fatal(err)
+	}
+}
+
 // A system plugin folder, a file in it, or the place where one could be made.
 func TestPluginFoldersAreChecked(t *testing.T) {
 	base, _ := filepath.EvalSymlinks(t.TempDir())
-	home := filepath.Join(base, "home")
-	os.Mkdir(home, 0o755)
-	os.WriteFile(filepath.Join(home, "config.json"), []byte(execution.DockerConfig), 0o644)
 	check := trust.Policy{UID: uint32(os.Getuid()), Base: base}.Check
 	dir := filepath.Join(base, "lib", "docker", "cli-plugins")
 	try := func(want string) {
 		t.Helper()
-		err := execution.CheckDocker(home, []string{dir}, check)
+		err := execution.CheckPlugins([]string{dir}, check)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%v, want %q", err, want)
 		}
@@ -167,7 +206,7 @@ func TestPluginFoldersAreChecked(t *testing.T) {
 	try("")
 	os.Mkdir(filepath.Join(base, "lib"), 0o755)
 	os.Chmod(filepath.Join(base, "lib"), 0o777)
-	try("can be changed without root") // someone could make the folder
+	try("writable by group or others") // someone could make the folder
 	os.Chmod(filepath.Join(base, "lib"), 0o755)
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "docker-buildx"), nil, 0o755)

@@ -27,18 +27,25 @@ which any program running as you can change. The protected install therefore giv
 - the system's `PATH`: `/usr/bin:/bin:/usr/sbin:/sbin`;
 - an empty folder for the state of `buildx`, removed after the build.
 
-Before it starts `docker`, it checks that this folder and the system's plugin folders
-can be changed by root only. So on a protected install:
+Before it starts `docker`, it checks that only root can change this folder. So on a
+protected install:
 
 | | |
 |---|---|
 | Registry logins | None. A private base image, or a push that needs a login, fails |
 | `docker` itself | Must be owned by root. `opsforge doctor` says how to make a copy |
-| `buildx` and Compose | Only from a system folder, owned by root (below) |
+| `buildx` and Compose | Only if nobody but root can change any of the system's plugin folders (below) |
 | `DOCKER_HOST=ssh://` | Refused |
 
+`docker` looks for plugins in `/usr/local/lib/docker/cli-plugins`,
+`/usr/local/libexec/docker/cli-plugins`, `/usr/lib/docker/cli-plugins` and
+`/usr/libexec/docker/cli-plugins`. If another user or group can change one of them, or
+make it, as with a group-writable `/usr/local/lib`, no plugin is used: the build gets
+`DOCKER_BUILDKIT=0`, the review says so, and Compose is refused. `opsforge doctor` names
+the folder. `docker.run` and `docker.push` use no plugin.
+
 Without `buildx`, Docker uses its **legacy builder, which is deprecated**. To add
-`buildx` from a copy you trust:
+`buildx` from a copy you trust, where `/usr/local/lib` belongs to root alone:
 
     sudo install -d -o 0 -g 0 -m 755 /usr/local/lib/docker /usr/local/lib/docker/cli-plugins
     sudo install -o 0 -g 0 -m 755 /opt/homebrew/lib/docker/cli-plugins/docker-buildx /usr/local/lib/docker/cli-plugins/
