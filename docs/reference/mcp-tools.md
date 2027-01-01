@@ -6,7 +6,7 @@
 |---|---|---|
 | `project_list` | none | Projects, their environments and whether each is production |
 | `project_inspect` | `project` | `ok`, `root_missing` or `no_environment` |
-| `operation_catalog` | none | Operations, classes, parameters and target kind. A protected install lists no `docker.*` |
+| `operation_catalog` | none | Operations, classes, parameters and target kind |
 | `change_validate` | `files` | Checks format and limits only; reads no project |
 | `change_propose` | `project`, `files` | Saves a change set for review |
 | `operation_propose` | `project`, `operation`; optional `environment`, `params`, `flags` | Saves one operation for review. No operation accepts a flag |

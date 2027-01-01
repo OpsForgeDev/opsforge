@@ -29,6 +29,8 @@ type prepared struct {
 	changes   []changeset.File
 	originals []string
 	summary   *execution.Summary
+	output    *stepOutput    // what the earlier step showed
+	uses      []operation.KV // references this run uses up
 }
 
 // planInfo records what a plan was made from.
@@ -247,10 +249,6 @@ func (a *Approver) buildProject(p *prepared) error {
 	if !ok {
 		return policy.ErrDenied
 	}
-	// Before anything is looked up or started for it.
-	if err := policy.Install(spec, a.Protected); err != nil {
-		return err
-	}
 	params := map[string]string{}
 	for _, kv := range req.Params {
 		if _, dup := params[kv.Name]; dup {
@@ -271,8 +269,11 @@ func (a *Approver) buildProject(p *prepared) error {
 		e, _ := proj.Env(req.Environment)
 		op.Target = &operation.Target{Production: e.IsProduction(), Confirmed: e.Confirmed, Vars: []operation.KV{}}
 		names := project.TerraformVars
-		if spec.Target == "docker" {
+		switch spec.Target {
+		case "docker":
 			names = project.DockerVars
+		case "kubernetes":
+			names = project.KubernetesVars
 		}
 		// Only facts a person confirmed reach the child.
 		if e.Confirmed {
@@ -285,7 +286,7 @@ func (a *Approver) buildProject(p *prepared) error {
 					return fmt.Errorf("the saved target of %s is not valid: %w; fix it with: opsforge project target %s %s", e.Name, err, proj.Name, e.Name)
 				}
 				op.Target.Vars = append(op.Target.Vars, operation.KV{Name: n, Value: v})
-				if n != project.RegistryVar {
+				if n != project.RegistryVar && spec.Target != "kubernetes" {
 					vars = append(vars, operation.KV{Name: n, Value: v})
 				}
 			}
@@ -307,18 +308,42 @@ func (a *Approver) buildProject(p *prepared) error {
 		}
 		op.Warnings = append(op.Warnings, tool+" can be changed without root")
 	}
-	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(a.Host, safe, nil)); err != nil {
+	host, childPath := a.Host.For(spec.Tool, safe, a.Protected)
+	fixed := execution.Fixed(spec.Tool)
+	if spec.Tool == "docker" && a.Protected {
+		// Before docker is started for anything.
+		if err := execution.CheckDockerHome(host.Home, a.Trust.Check); err != nil {
+			return err
+		}
+		if err := execution.CheckPlugins(host.DockerPlugins, a.Trust.Check); err != nil {
+			switch req.Operation {
+			case "docker.compose_config":
+				return fmt.Errorf("protected mode cannot use the Compose plugin: %w", err)
+			case "docker.build":
+				// The legacy builder is part of docker: it looks for no plugin.
+				fixed = append(fixed, operation.KV{Name: "DOCKER_BUILDKIT", Value: "0"})
+				op.Warnings = append(op.Warnings, "uses Docker's legacy builder and no plugin: "+err.Error())
+			}
+		}
+		if execution.RemoteBySSH(catalog.Value(vars, "DOCKER_HOST")) {
+			return errors.New("protected mode does not use a DOCKER_HOST with ssh://: ssh runs what your ~/.ssh/config names")
+		}
+		fixed = append(fixed, operation.KV{Name: "DOCKER_CONFIG", Value: host.Home}, operation.KV{Name: "BUILDX_CONFIG", Value: a.buildxPath(req)},
+			operation.KV{Name: "BUILDX_GIT_INFO", Value: "false"})
+	}
+	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(host, childPath, fixed)); err != nil {
 		return err
 	}
-	p.env = execution.Env(a.Host, safe, vars)
+	p.env = execution.Env(host, childPath, append(fixed, vars...))
 	op.Env = execution.EnvDigests(p.env)
 
-	if spec.Domain() == "terraform" {
-		err = a.buildTerraform(p, root)
-	} else {
-		err = a.buildDocker(p, root)
+	switch spec.Domain() {
+	case "terraform":
+		return a.buildTerraform(p, root)
+	case "kubernetes", "helm":
+		return a.buildCluster(p, root, safe)
 	}
-	return err
+	return a.buildDocker(p, root)
 }
 
 func targetDigest(t *operation.Target) string {
@@ -348,6 +373,11 @@ func (a *Approver) reviewed(projectID, opName string, refs ...operation.KV) erro
 
 func (a *Approver) planPath(req *request.Request) string {
 	return a.In.Dir.Path("tmp", req.ID+".tfplan")
+}
+
+// buildxPath is where buildx keeps its state during one protected build.
+func (a *Approver) buildxPath(req *request.Request) string {
+	return a.In.Dir.Path("tmp", req.ID+".buildx")
 }
 
 func treeInput(root, rel string, skip func(string, bool) bool) (operation.Input, error) {
@@ -456,7 +486,7 @@ func (a *Approver) buildTerraform(p *prepared, root string) error {
 			op.Warnings = append(op.Warnings, fmt.Sprintf("this plan DELETES %d and REPLACES %d resources", c.Delete, c.Replace))
 		}
 	}
-	args, err := catalog.Argv(req.Operation, op.Params, planPath)
+	args, err := catalog.Argv(req.Operation, op.Params, planPath, nil)
 	op.Argv = append([]string{op.Tool.Path}, args...)
 	return err
 }
@@ -554,8 +584,11 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 			return fmt.Errorf("build context: %w", err)
 		}
 		op.Inputs = []operation.Input{file, context}
-		if err := a.checkBuilder(p); err != nil {
-			return err
+		// A protected build gets an empty folder in place of the person's builders.
+		if !a.Protected {
+			if err := a.checkBuilder(p); err != nil {
+				return err
+			}
 		}
 	case "docker.run", "docker.push":
 		records, order, err := a.buildRecords(op.ProjectID)
@@ -589,7 +622,7 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 		}
 		check := b.Tag
 		if req.Operation == "docker.run" {
-			check = v("image")
+			check = b.ImageID // what runs; see catalog.Argv
 		}
 		id, err := a.imageID(p, check)
 		if err != nil {
@@ -600,20 +633,20 @@ func (a *Approver) buildDocker(p *prepared, root string) error {
 		}
 		op.Reviewed = []operation.KV{{Name: "build", Value: ref}, {Name: "image id", Value: b.ImageID}}
 	}
-	args, err := catalog.Argv(req.Operation, op.Params, "")
+	args, err := catalog.Argv(req.Operation, op.Params, "", nil)
 	op.Argv = append([]string{op.Tool.Path}, args...)
 	return err
 }
 
-// checkBuilder keeps the build context on the confirmed daemon: a buildx builder
-// with another driver can send it elsewhere.
+// checkBuilder keeps the build context on the confirmed daemon. The builder
+// "default" is the daemon's own, unless a file in the home folder says otherwise.
 func (a *Approver) checkBuilder(p *prepared) error {
 	if _, err := execution.Output(p.op.Tool.Path, []string{"buildx", "version"}, p.op.Root, p.env); err != nil {
 		return nil // no plugin: the classic builder uses DOCKER_HOST
 	}
 	out, err := execution.Output(p.op.Tool.Path, []string{"buildx", "inspect"}, p.op.Root, p.env)
 	if err != nil {
-		return errors.New("cannot read the current buildx builder")
+		return errors.New("cannot read the buildx builder named default")
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if k, v, ok := strings.Cut(line, ":"); ok && k == "Driver" {
@@ -623,7 +656,7 @@ func (a *Approver) checkBuilder(p *prepared) error {
 			break
 		}
 	}
-	return errors.New("the current buildx builder is not the daemon's own (driver docker); run `docker buildx use default`")
+	return errors.New("the buildx builder named default is not the daemon's own (driver docker): a file instances/default in your buildx folder replaces it")
 }
 
 // summaryWarnings says what apply runs, from the reviewed plan.

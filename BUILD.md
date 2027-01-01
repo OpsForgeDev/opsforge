@@ -9,6 +9,86 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
+## 0.0.5, not released: Kubernetes, Helm, and Docker in protected mode
+
+One release for the roadmap's 0.0.4 (Kubernetes and Helm) and 0.0.5 (Docker), by decision of
+the owner; 0.0.4 is not published. Both were tested together. The notes are
+[0.0.5](docs/release-notes/0.0.5.md).
+
+### Docker
+
+Decision record: [0007](docs/decisions/0007-docker-in-protected-mode.md), accepted. It
+replaces 0003.
+
+| Item | What it does |
+|---|---|
+| Protected mode | Runs Docker with a root-owned home and config, the system's `PATH` and an empty buildx folder. Without plugins if others can change their folders; `ssh://` is refused |
+| `docker.run` | By image ID with `--pull=never`. The older image store asked a registry for the local image before |
+| `scripts/check-domains.sh` | Kubernetes, Helm and Docker against a real cluster and daemon; `--touch` with the installed OpsForge and a person |
+| Found while testing | `TestDockerFlow` had failed since 0.0.3, which prints one line more, and nobody had run it. So Docker was not tested with 0.0.3 |
+
+Tested on Linux amd64, not emulated, on 2027-01-01:
+
+| What | Result |
+|---|---|
+| `go vet`; all tests, with the race detector as root and without it as another user | passed |
+| `TestDockerFlow`, both modes, with a local registry: `buildx` 0.39.1, then the legacy builder | passed |
+| The same with the older image store, without push | passed |
+| `run.exp` on a real protected install with real `sudo`: 20 checks. OpenTofu 1.11.0 in place of Terraform, with a lowered version rule | passed |
+| `upgrade.exp`: this build over the published 0.0.3, with real `sudo` | passed |
+| `check-domains.sh`, with a test key, without push | passed |
+| `check-domains.sh --touch` on the protected install with real `sudo`: 10 approvals (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed, without looking at pods, which could not start on that machine |
+
+On macOS 27.3.1, Apple silicon, the same day, all at `60fe402`:
+
+| What | Result |
+|---|---|
+| `check-domains.sh` on Colima with a test key: `kubectl` 1.38.0, Helm 3.19.5, Docker 29.10.2, a local registry | passed |
+| `verify.sh`: macOS with the race detector, Linux arm64, Linux amd64 under Rosetta | passed |
+| `e2e-linux.sh` and `e2e-upgrade.sh` over 0.0.3, arm64 and amd64 under Rosetta | passed |
+| `release.sh` and the protected install from `dist` | passed |
+| `check-domains.sh --touch` on that install: 10 approvals with Touch ID (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed; the pod of the deployment started, and the audit log verifies |
+
+Later commits change documents only.
+
+Three earlier runs of these checks failed, each for a reason that was fixed:
+
+- The selected Docker context belonged to a deleted Colima profile. `check-domains.sh` now
+  uses the context named like the cluster.
+- Under Rosetta, another file was in the folder that stands for Docker's home, which the
+  test left writable, unlike the installed one. That Rosetta put it there is an assumption.
+- `docker.build` was refused on the protected install, because `/usr/local/lib` is writable by
+  its group. A build now does without plugins there; see 0007.
+
+**Not tested:** the agent files with a real assistant; a managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
+login.
+
+### Kubernetes and Helm
+
+Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), accepted.
+
+| Item | What it does |
+|---|---|
+| `kubernetes.diff`, `kubernetes.apply` | Apply needs the diff of the same files, cluster and tool, once |
+| `helm.template`, `helm.install`, `helm.upgrade` | The same with the rendered manifest. `upgrade` uses `--reset-values` |
+| Targets | `KUBE_CONTEXT`, `KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`. Another server than the confirmed one is refused |
+| Protected mode | Refuses a context with a credential program; the tools get the system's `PATH` |
+| Found while building | A planted `~/.kube/kuberc` turned `apply` into a dry run that was reported as applied; it is switched off. `helm upgrade` without values took those of the last release. `kubectl diff` showed a secret that an earlier apply kept in an annotation; that line is left out |
+
+Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of a person:
+
+| What | Result |
+|---|---|
+| `go vet`; all tests, as root with the race detector and as another user without it | passed |
+| `TestClusterFlow`: `kubectl` 1.37.4, then 1.34.1, and Helm 4.3.3 on k3s 1.37.4 | passed |
+| The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison, the hidden secret) | each failed, as it should |
+
+Real approvals, macOS and pods: see the tables above.
+
+To run the cluster test on Colima:
+
+    OPSFORGE_TEST_KUBE_CONTEXT=colima go test -count=1 -run TestClusterFlow -v ./internal/approver
+
 ## Release 0.0.3, 2026-12-31
 
 - Tag `v0.0.3` at commit `dcc589f`
@@ -758,10 +838,9 @@ Pushed for review with the release preparation, below.
 
 ## Known limits
 
-**Docker works only in unprotected mode.** `docker` runs plugins and credential
-helpers that any program running as the user can change, also while a review is
-prepared, so the protected install refuses it. In unprotected mode this risk
-remains, and an approved Terraform provisioner or `external` data source can
+**Docker in unprotected mode** runs plugins and credential helpers that any program
+running as the user can change, also while a review is prepared. The protected install
+keeps `docker` away from them ([0007](docs/decisions/0007-docker-in-protected-mode.md)). And an approved Terraform provisioner or `external` data source can
 still start `docker` in either mode. The review warns about both (2026-12-27);
 that a planted plugin runs this way is read from the code, not tested. See [0003](docs/decisions/0003-docker-in-protected-mode.md).
 
@@ -843,9 +922,7 @@ Run from the repository folder. Stop at the first failure.
    registered folder, edit an environment, and check that pressing enter
    throughout says "no change".
 
-4. **Docker is refused (M7).** After installing this build, run `opsforge agent
-   install` and `opsforge doctor`: it says Docker is not used. Ask the agent for
-   a Docker build: it says why it cannot.
+4. **Docker in protected mode (0.0.5):** `sh scripts/check-domains.sh --touch`.
 
 ## Release preparation, 2026-12-27
 
@@ -890,12 +967,13 @@ Items 1 and 2 have not been done.
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
                                        # needs the opsforge-rosetta profile
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
-    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.2
+    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.3
     sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
+    sh scripts/check-domains.sh [--touch]    # real cluster and Docker, such as Colima
     sh scripts/check-mac.sh            # long review, places, colours; with a person
     sh scripts/publish.sh              # steps of a release, each asks first
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-0.0.4: Kubernetes and Helm (template, install, upgrade), with agent instructions.
+A real assistant with the new agent files, then the release 0.0.5. After that 0.0.6: Ansible.

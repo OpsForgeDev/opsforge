@@ -33,6 +33,23 @@ const (
 type Host struct {
 	Path string
 	Home string
+	// Docker is the home of docker in protected mode, usually DockerHome.
+	Docker string
+	// DockerPlugins are the system's plugin folders, usually DockerPlugins.
+	DockerPlugins []string
+}
+
+// For returns what one tool gets of it. In protected mode the tools that start
+// other programs by name find those of the system only, and docker does not see
+// the person's home folder.
+func (h Host) For(tool, safePath string, protected bool) (Host, string) {
+	if !protected || tool == "terraform" {
+		return h, safePath
+	}
+	if tool == "docker" {
+		h.Home = h.Docker
+	}
+	return h, SystemPath
 }
 
 func inside(dir, path string) bool {
@@ -106,15 +123,31 @@ func Identify(name, path string, env []string) (operation.Tool, error) {
 		return operation.Tool{}, err
 	}
 	args := []string{"--version"}
-	if name == "terraform" {
+	switch name {
+	case "terraform":
 		args = []string{"version", "-json"}
+	case "kubectl":
+		args = []string{"version", "--client", "-o", "json"}
+	case "helm":
+		args = []string{"version", "--short"}
 	}
 	out, err := Output(path, args, "/", append(slices.Clone(env), "CHECKPOINT_DISABLE=1"))
 	if err != nil {
 		return operation.Tool{}, fmt.Errorf("cannot read the version of %s", path)
 	}
 	version, _, _ := strings.Cut(string(out), "\n")
-	if name == "terraform" {
+	switch name {
+	case "kubectl":
+		var v struct {
+			Client struct {
+				Version string `json:"gitVersion"`
+			} `json:"clientVersion"`
+		}
+		if err := json.Unmarshal(out, &v); err != nil || v.Client.Version == "" {
+			return operation.Tool{}, errors.New("unexpected output from kubectl version --client -o json")
+		}
+		version = v.Client.Version
+	case "terraform":
 		var v struct {
 			Version string `json:"terraform_version"`
 		}

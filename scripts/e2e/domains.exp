@@ -1,0 +1,108 @@
+# Started by scripts/check-domains.sh in a throwaway project. Proposes each step as an
+# assistant would and answers the questions; the proof of presence is the person's.
+set timeout 180
+lassign $argv ofg cluster config server ns daemon image
+proc die {msg} { puts "\nFAIL $msg"; exit 1 }
+proc ok {msg} { puts "\nok   $msg\n" }
+proc has {log text} { return [expr {[string first $text $log] >= 0}] }
+proc must {args_ {answers {}}} {
+    global ofg
+    set log ""
+    eval spawn -noecho [list $ofg] $args_
+    while 1 {
+        expect {
+            -re {[Pp]assword[^\n]*: ?$} {
+                append log $expect_out(buffer)
+                interact "\r" { send "\r"; return } ;# the person types it; it is not read here
+            }
+            -re {Type yes to sign: } { append log $expect_out(buffer); sleep 0.3; send "yes\r" }
+            -re {q: leave pending: } { append log $expect_out(buffer); sleep 0.3; send "\r" }
+            -re {leaves it pending: } { append log $expect_out(buffer); puts "\n== prove your presence"; sleep 0.3; send "a\r" }
+            -re {[^\n]*(\][ ]?: |finish\): )} {
+                append log $expect_out(buffer)
+                if {[llength $answers] == 0} { die "unexpected question: $log" }
+                sleep 0.3; send "[lindex $answers 0]\r"; set answers [lrange $answers 1 end]
+            }
+            timeout { die "no answer within $::timeout seconds" }
+            eof { append log $expect_out(buffer); break }
+        }
+    }
+    if {[lindex [wait] 3] != 0} { die "opsforge $args_ failed" }
+    return $log
+}
+set mcp [open "|[list $ofg] mcp serve" r+]
+fconfigure $mcp -buffering line -translation lf
+proc call {tool args_json} {
+    global mcp
+    puts $mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args_json}}"
+    if {[gets $mcp line] < 0} { die "no MCP answer for $tool" }
+    return $line
+}
+proc field {json name} {
+    if {![regexp "\"$name\":\"(\[^\"\\\\\]*)\"" $json -> v]} { die "no $name in $json" }
+    return $v
+}
+# One step: propose, approve, check the status. It returns the log of the approval and
+# sets ::refs to what the assistant gets.
+proc step {name params} {
+    set id [field [call operation_propose "{\"project\":\"check\",\"environment\":\"dev\",\"operation\":\"$name\",\"params\":$params}"] request_id]
+    set log [must "approve $id"]
+    set ::refs [call operation_status "{\"request_id\":\"$id\"}"]
+    if {[field $::refs status] ne "applied"} { die "$name: $::refs" }
+    return $log
+}
+proc put {path content} {
+    file mkdir [file dirname $path]
+    set f [open $path w]; puts -nonewline $f $content; close $f
+}
+proc value {object path} {
+    global cluster config ns
+    return [exec kubectl --kubeconfig=$config --context=$cluster -n $ns get $object -o jsonpath=$path]
+}
+
+# Name, environment, not production, three for Terraform, the context, the file, enter
+# for the server and its namespace, the daemon, no registry, finish.
+set log [must init [list check dev no "" "" "" $cluster $config "" $ns $daemon "" ""]]
+if {![has $log "KUBE_SERVER \[$server\]"]} { die "the server of the context is not offered" }
+ok "project registered, cluster and daemon confirmed"
+
+put k8s/web.yaml "apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+      - name: web
+        image: $image
+        command: \[\"sleep\", \"3600\"\]
+"
+step kubernetes.diff {{"path":"k8s"}}
+set diff [field $::refs diff]
+if {![catch {value deployment/web {{.metadata.name}}}]} { die "the diff created the deployment" }
+set log [step kubernetes.apply "{\"path\":\"k8s\",\"diff\":\"$diff\"}"]
+if {![has $log "v1.Deployment.$ns.web +"]} { die "the summary does not name the deployment" }
+if {[value deployment/web {{.spec.template.spec.containers[0].image}}] ne $image} { die "not applied" }
+ok "kubernetes.diff and kubernetes.apply"
+
+put chart/Chart.yaml "apiVersion: v2\nname: demo\nversion: 0.1.0\n"
+put chart/values.yaml "msg: default\n"
+put chart/templates/cm.yaml "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-cm\ndata:\n  msg: {{ .Values.msg }}\n"
+put values.yaml "msg: file\n"
+step helm.template {{"release":"demo","chart":"chart","action":"install","values":"values.yaml"}}
+step helm.install "{\"release\":\"demo\",\"chart\":\"chart\",\"values\":\"values.yaml\",\"manifest\":\"[field $::refs manifest]\"}"
+if {[value configmap/demo-cm {{.data.msg}}] ne "file"} { die "not installed" }
+step helm.template {{"release":"demo","chart":"chart","action":"upgrade"}}
+step helm.upgrade "{\"release\":\"demo\",\"chart\":\"chart\",\"manifest\":\"[field $::refs manifest]\"}"
+if {[value configmap/demo-cm {{.data.msg}}] ne "default"} { die "the upgrade is not what was rendered" }
+ok "helm.template, helm.install and helm.upgrade"
+
+put image/Dockerfile "FROM $image\nUSER 65534\nCMD \[\"echo\", \"hello-from-opsforge\"\]\n"
+set log [step docker.build {{"file":"image/Dockerfile","tag":"opsforge-check/app:t1","context":"image"}}]
+if {![regexp {image: (opsforge-check/app@sha256:[0-9a-f]{64})} $log -> built]} { die "no image reference" }
+if {![has [step docker.run "{\"image\":\"$built\"}"] "hello-from-opsforge"]} { die "the container did not run" }
+ok "docker.build and docker.run in protected mode"
+close $mcp

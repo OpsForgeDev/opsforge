@@ -18,7 +18,7 @@ Engine host [icon: monitor] {
   Signer [icon: key, label: "Touch ID helper or sudo signer"]
   State [icon: database]
 }
-Tools [icon: tool, label: "terraform, docker"]
+Tools [icon: tool, label: "terraform, kubectl, helm, docker"]
 
 Developer > Assistant: goal
 Assistant > MCP server: propose (stdio)

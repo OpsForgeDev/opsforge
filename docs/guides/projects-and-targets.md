@@ -26,10 +26,13 @@ values. For an environment that is not production you are then asked to confirm 
 places that the Terraform configuration names; see
 [where a step acts](terraform.md#where-a-step-acts).
 
-Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `DOCKER_HOST`
-and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
-not. A protected install does not ask for
-`DOCKER_HOST` or `REGISTRY`, which only Docker uses.
+Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `KUBE_CONTEXT`,
+`KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`, `DOCKER_HOST` and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
+not.
+
+One environment is one cluster and one namespace; see
+[Kubernetes](kubernetes.md#set-the-cluster). Pressing enter at `KUBE_CONTEXT` sets none:
+no context is offered, so that the current one is never confirmed by accident.
 
 `opsforge init` warns when the folder holds files that can replace your agent file or MCP entry.
 

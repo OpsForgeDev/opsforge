@@ -34,11 +34,23 @@ MCP entry on macOS in temporary home folders.
 | `the places changed since you confirmed them` | Run `opsforge project target` again |
 | `cannot read ~/.aws/config` | It must be a readable file of at most 1 MiB |
 | `the target changed since the plan`, `the terraform binary changed since the plan` | Plan, show the plan and apply again |
+| `set a confirmed KUBE_CONTEXT`, `KUBE_SERVER` or `KUBE_NAMESPACE` | `opsforge project target <project> <environment>` |
+| `the context ... now leads to` | The kubeconfig changed since you confirmed the server. If the new one is right, run the command it names |
+| `kubectl cannot read the context` | `kubectl config get-contexts` shows the names |
+| `it reads the kubeconfig, also for Helm` | Install `kubectl`: Helm steps need it too |
+| `the kubeconfig gets its credential from a program` | Expected on a protected install. Use a context with a certificate or token |
+| `no reviewed kubernetes.diff`, `no reviewed helm.template` | Run that step first and use the reference it gives |
+| `was already used` | A diff or manifest works once. Run the step it names again |
+| `was made with other parameters`, `files changed since the` | The path, chart, release, values or action differ. Run the step it names again |
+| `the cluster, or the kubeconfig entry for it, changed` | A renewed credential counts too. Run the step it names again |
+| `is missing or goes through a link` | Name the real file or folder |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
-| `Docker works only in unprotected mode` | Expected on a protected install. Do not work around it |
+| `the Docker folder of the protected install is missing or can be changed`, `does not hold exactly what the protected install put there` | Run `scripts/install.sh` of this version again. If the message names another file in the folder, remove that file with `sudo` |
+| `protected mode cannot use the Compose plugin` | The message names the folder or file that others can change. Root alone must be able to. Builds do without plugins; see [Docker](../guides/docker.md#protected-mode) |
+| `protected mode does not use a DOCKER_HOST with ssh://` | Use a local socket: `opsforge project target <project> <environment>` |
 | `... is a development version and has no release` | `install.sh` of a branch cannot download. Build with `scripts/release.sh` and use `--from`, or check out a release tag |
 | `set a confirmed DOCKER_HOST` | `opsforge project target <project> <environment>` |
-| `the current buildx builder is not the daemon's own` | `docker buildx use default` † (the message was triggered with a stand-in `docker`; the fix was not run) |
+| `the buildx builder named default is not the daemon's own` | Remove the file `instances/default` from your buildx folder, usually `~/.docker/buildx` |
 | `the last entry of the audit log is broken` | The same as the next row, found when an assistant proposed or cancelled |
 | `audit chain broken` | Nothing runs while the log is broken, and OpsForge does not repair it. Keep a copy as evidence and move `audit.log` out of the [state folder](../reference/files-and-limits.md). A new log starts, and earlier plans and builds no longer count: plan or build again |
 | `audit.log: record too large` | The audit log passed 64 MiB. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |

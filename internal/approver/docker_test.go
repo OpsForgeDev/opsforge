@@ -17,15 +17,47 @@ import (
 //	OPSFORGE_TEST_PLUGINS=/opt/homebrew/lib/docker/cli-plugins \
 //	OPSFORGE_TEST_REGISTRY=localhost:5055 go test -run Docker -v ./internal/approver
 //
-// It needs alpine:3.24 on the daemon and a registry at OPSFORGE_TEST_REGISTRY.
+// It needs the base image on the daemon and a registry at OPSFORGE_TEST_REGISTRY.
+// Without OPSFORGE_TEST_REGISTRY the push is left out; OPSFORGE_TEST_IMAGE names
+// another base image.
 func TestDockerFlow(t *testing.T) {
+	t.Run("unprotected", func(t *testing.T) { dockerFlow(t, false, false) })
+	t.Run("protected", func(t *testing.T) { dockerFlow(t, true, false) })
+	t.Run("protected, open plugin folder", func(t *testing.T) { dockerFlow(t, true, true) })
+}
+
+func dockerFlow(t *testing.T, protected, open bool) {
 	host := os.Getenv("OPSFORGE_TEST_DOCKER_HOST")
 	if host == "" {
 		t.Skip("no test daemon named: Docker operations were not tested")
 	}
 	registry := os.Getenv("OPSFORGE_TEST_REGISTRY")
+	push := registry != ""
+	if !push {
+		t.Log("no registry named: docker.push was not tested")
+		registry = "localhost:5055"
+	}
+	base := os.Getenv("OPSFORGE_TEST_IMAGE")
+	if base == "" {
+		base = "alpine:3.24"
+	}
 	r := newRig(t)
-	if dir := os.Getenv("OPSFORGE_TEST_PLUGINS"); dir != "" {
+	planted := func() string { return "" }
+	if protected {
+		planted = r.plantDocker()
+		r.protectDocker()
+		if open {
+			lib := filepath.Join(r.a.Host.Home, "lib")
+			r.must(os.Mkdir(lib, 0o755))
+			r.must(os.Chmod(lib, 0o775))
+			r.a.Host.DockerPlugins = []string{filepath.Join(lib, "docker", "cli-plugins")}
+		}
+	}
+	plugins := os.Getenv("OPSFORGE_TEST_PLUGINS")
+	if protected {
+		plugins = "" // only those in the system's folders
+	}
+	if dir := plugins; dir != "" {
 		config := filepath.Join(r.a.Host.Home, ".docker")
 		os.MkdirAll(config, 0o700)
 		os.WriteFile(filepath.Join(config, "config.json"), []byte(`{"cliPluginsExtraDirs":["`+dir+`"]}`), 0o600)
@@ -39,8 +71,8 @@ func TestDockerFlow(t *testing.T) {
 		return cmd.CombinedOutput()
 	}
 	t.Cleanup(func() { docker("image", "rm", "-f", tag) })
-	r.must(r.a.Approve(r.change("Dockerfile", "FROM alpine:3.24\nUSER 65534\nCMD [\"echo\", \"hello-from-opsforge\"]\n")))
-	r.must(r.a.Approve(r.change("compose.yaml", "services:\n  app:\n    image: alpine:3.24\n")))
+	r.must(r.a.Approve(r.change("Dockerfile", "FROM "+base+"\nUSER 65534\nCMD [\"echo\", \"hello-from-opsforge\"]\n")))
+	r.must(r.a.Approve(r.change("compose.yaml", "services:\n  app:\n    image: "+base+"\n")))
 
 	run := func(name, env string, params map[string]string) map[string]string {
 		t.Helper()
@@ -66,7 +98,8 @@ func TestDockerFlow(t *testing.T) {
 		if !errors.Is(err, ErrChanged) {
 			t.Fatalf("%s: %v\n%s", name, err, r.stdout)
 		}
-		if r.status(id) != request.Failed || r.stdout.Len() != 0 {
+		// One line says how long the approval lasts. Any other is from docker.
+		if r.status(id) != request.Failed || strings.Count(r.stdout.String(), "\n") != 1 || !strings.HasPrefix(r.stdout.String(), "approval valid until ") {
 			t.Fatalf("%s ran: %s", name, r.stdout)
 		}
 	}
@@ -90,18 +123,18 @@ func TestDockerFlow(t *testing.T) {
 		r.a.In.Cancel("s1", id)
 	}
 
-	if os.Getenv("OPSFORGE_TEST_PLUGINS") != "" {
+	if plugins != "" {
 		run("docker.compose_config", "", map[string]string{"file": "compose.yaml"})
 		if !strings.Contains(r.stdout.String(), "services:") {
 			t.Fatal("no compose output")
 		}
-		change, undo := edit("compose.yaml", "services:\n  app:\n    image: alpine:3.24\n    privileged: true\n")
+		change, undo := edit("compose.yaml", "services:\n  app:\n    image: "+base+"\n    privileged: true\n")
 		changedAfterReview("docker.compose_config", "", map[string]string{"file": "compose.yaml"}, change, undo)
 		change, undo = edit(".env", "A=1\n")
 		changedAfterReview("docker.compose_config", "", map[string]string{"file": "compose.yaml"}, change, undo)
 	}
 	buildParams := map[string]string{"file": "Dockerfile", "tag": tag, "context": "."}
-	change, undo := edit("Dockerfile", "FROM alpine:3.24\nRUN id\n")
+	change, undo := edit("Dockerfile", "FROM "+base+"\nRUN id\n")
 	changedAfterReview("docker.build", "dev", buildParams, change, undo)
 	change, undo = edit("added-to-context", "x")
 	changedAfterReview("docker.build", "dev", buildParams, change, undo)
@@ -111,26 +144,34 @@ func TestDockerFlow(t *testing.T) {
 
 	r.stdout.Reset()
 	build := run("docker.build", "dev", map[string]string{"file": "Dockerfile", "tag": tag, "context": "."})
+	if open != strings.Contains(r.lastScreen(), "legacy builder") {
+		t.Fatal(r.lastScreen())
+	}
 	_, image, ok := strings.Cut(r.stdout.String(), "image: ")
 	if !ok || build["build"] == "" {
 		t.Fatal("no image reference\n" + r.stdout.String())
 	}
 	image, _, _ = strings.Cut(image, "\n")
 
-	// Another builder driver could send the context elsewhere. The definition
-	// lives in the test's home; no builder container is started.
-	if os.Getenv("OPSFORGE_TEST_PLUGINS") != "" {
+	// Another selected builder is not used. The definition lives in the test's
+	// home; no builder container is started.
+	if plugins != "" {
 		buildx := exec.Command("docker", "buildx", "create", "--name", "opsforge-test", "--driver", "docker-container", "--use")
 		buildx.Env = append(os.Environ(), "DOCKER_HOST="+host, "HOME="+r.a.Host.Home, "DOCKER_CONFIG=", "BUILDX_CONFIG=")
 		if out, err := buildx.CombinedOutput(); err != nil {
 			t.Fatal(string(out))
 		}
-		refused("docker.build", map[string]string{"file": "Dockerfile", "tag": tag, "context": "."}, "driver docker")
-		reset := exec.Command("docker", "buildx", "use", "default")
-		reset.Env = buildx.Env
-		if out, err := reset.CombinedOutput(); err != nil {
-			t.Fatal(string(out))
+		r.stdout.Reset()
+		build = run("docker.build", "dev", buildParams)
+		if _, image, ok = strings.Cut(r.stdout.String(), "image: "); !ok {
+			t.Fatal(r.stdout.String())
 		}
+		image, _, _ = strings.Cut(image, "\n")
+		// A file can still replace the default one, and send the context elsewhere.
+		instance := filepath.Join(r.a.Host.Home, ".docker", "buildx", "instances", "default")
+		r.must(os.WriteFile(instance, []byte(`{"Name":"default","Driver":"remote","Nodes":[{"Name":"default0","Endpoint":"tcp://127.0.0.1:9"}]}`), 0o600))
+		refused("docker.build", buildParams, "driver docker")
+		r.must(os.Remove(instance))
 	}
 
 	// S7: only an image built through OpsForge runs or is pushed.
@@ -146,7 +187,7 @@ func TestDockerFlow(t *testing.T) {
 		t.Fatal(string(out))
 	}
 	move := func() {
-		if out, err := docker("tag", "alpine:3.24", tag); err != nil {
+		if out, err := docker("tag", base, tag); err != nil {
 			t.Fatal(string(out))
 		}
 	}
@@ -173,10 +214,15 @@ func TestDockerFlow(t *testing.T) {
 	if !strings.Contains(r.stdout.String(), "hello-from-opsforge") {
 		t.Fatal("container did not run\n" + r.stdout.String())
 	}
-	run("docker.push", "dev", map[string]string{"image": tag, "build": build["build"]})
+	if push {
+		run("docker.push", "dev", map[string]string{"image": tag, "build": build["build"]})
+	}
+	if s := planted(); s != "" {
+		t.Errorf("planted programs ran:\n%s", s)
+	}
 
 	// A tag moved after the review is refused.
-	if out, err := docker("tag", "alpine:3.24", tag); err != nil {
+	if out, err := docker("tag", base, tag); err != nil {
 		t.Fatal(string(out))
 	}
 	refused("docker.push", map[string]string{"image": tag, "build": build["build"]}, "changed since it was built")

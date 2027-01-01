@@ -5,26 +5,14 @@ import (
 	"testing"
 )
 
-// In protected mode an assistant is not offered Docker and cannot propose it.
-func TestProtectedModeOffersNoDocker(t *testing.T) {
+// Every kind of install offers every domain; the approver decides what runs.
+func TestCatalogHasEveryDomain(t *testing.T) {
 	s, _ := server(t)
-	propose := call("operation_propose", `{"project":"demo","environment":"dev","operation":"docker.build","params":{"file":"Dockerfile","tag":"a:v1","context":"."}}`)
-	list := call("operation_catalog", `{}`)
-
-	if r := run(t, s, list, propose); !strings.Contains(r[0], "docker.build") || !strings.Contains(r[1], "request_id") {
-		t.Fatalf("unprotected: %v", r)
-	}
-	s.In.Protected = true
-	before, _ := s.In.Requests.List()
-	r := run(t, s, list, propose)
-	if strings.Contains(r[0], "docker") || !strings.Contains(r[0], "terraform.apply") {
-		t.Errorf("catalog: %s", r[0])
-	}
-	if !strings.Contains(r[1], "policy_denied") || !strings.Contains(r[1], "only in unprotected mode") {
-		t.Errorf("propose: %s", r[1])
-	}
-	if after, _ := s.In.Requests.List(); len(after) != len(before) {
-		t.Errorf("a request was saved: %d, %d", len(before), len(after))
+	r := run(t, s, call("operation_catalog", `{}`))
+	for _, want := range []string{"terraform.apply", "kubernetes.diff", "kubernetes.apply", "helm.template", "helm.install", "helm.upgrade", "docker.build", "docker.run"} {
+		if !strings.Contains(r[0], want) {
+			t.Errorf("no %s in %s", want, r[0])
+		}
 	}
 }
 

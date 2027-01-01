@@ -2,12 +2,19 @@
 
 ## Not protected
 
-- **Docker, in unprotected mode, the only mode that runs it.** `docker`
+- **Docker in unprotected mode.** `docker`
   loads plugins and settings from `~/.docker`, and runs `docker-credential-*`
   helpers and `ssh` from your `PATH`. A program running as you can change these.
   What it plants runs with your approval, and can run while the review is being
-  prepared. The protected install refuses Docker for this reason; see
-  [decision record 0003](../decisions/0003-docker-in-protected-mode.md).
+  prepared. The protected install keeps `docker` away from them; see
+  [decision record 0007](../decisions/0007-docker-in-protected-mode.md).
+- **A program running as you can use the Docker daemon itself**, in both modes. It can
+  build, run and replace images without OpsForge, and most daemons give it root on their
+  machine. Protected mode makes sure that an approval starts nothing planted; it does
+  not guard the daemon. During a protected build such a program could also write a
+  builder into the folder that `buildx` uses for that build, and receive the context.
+- **The list of places that `docker` reads was made from version 29.10.2.** A later
+  version can add one.
 - **Terraform can start `docker`, or any program, also in protected mode.** A
   provisioner or an `external` data source runs what it names, from your `PATH`
   and with your `HOME`, once you approve the step. So a planted Docker plugin can
@@ -59,6 +66,30 @@
   you can write. A program running as you can replace it in between, and what it
   puts there runs under your approval. Not tested. It is not closed: a file you
   can write can be changed by any program running as you.
+- **The cluster can change between `kubernetes.diff` and `kubernetes.apply`**, or
+  between `helm.template` and the install. Nothing compares it again. A reference
+  works once, and the manifests, the kubeconfig entry and the tool must be the same.
+- **A rendered Helm manifest is not always what is installed.** Template functions
+  such as `randAlphaNum`, `now`, `genCA` and `lookup` give another result each time. The
+  review names those it finds in the text of the templates. It does not read packaged
+  subcharts (`.tgz`), which it names.
+- **A Helm chart can write outside the confirmed namespace**, with a `namespace` in
+  a template, and both tools can change objects that have no namespace. The credential's
+  rights are the only limit. `kubectl` refuses a manifest that names another namespace.
+- **A kubeconfig can name a program that provides the credential**, as those of EKS,
+  GKE and AKS do. In unprotected mode it runs, and the review shows its command. The
+  protected install refuses such a context.
+- **`helm.template` shows a `Secret` in full**, on your terminal and in the state folder.
+  It reaches neither the assistant nor the audit log. In a `kubernetes.diff`, `kubectl`
+  masks the data of a `Secret`, and OpsForge leaves out the copy of its manifest that an
+  earlier `kubectl apply` kept in an annotation. A secret value in any other object, such
+  as a `ConfigMap`, is shown.
+- **`applied` is not "running".** OpsForge does not wait for pods.
+- **A program running as you can change your kubeconfig.** Another server is refused. A
+  proxy or a switched-off certificate check is a warning, and anything else, such as
+  another certificate authority or user, shows only as another user name or digest.
+- `kubectl` keeps a discovery cache in `~/.kube/cache`, which a program running as you
+  can change.
 - **Proposals are not rate limited and nothing is pruned.** An assistant that
   proposes and cancels in a loop grows the state folder without bound: 120
   cycles of 1 MiB left about 120 MiB. The audit log grows by about 700 bytes a
@@ -136,10 +167,12 @@ Do not rely on these yet:
 
 - Terraform with any provider, and any cloud account. What is read from
   `~/.aws/config` was tested with sample files;
+- Kubernetes and Helm with a managed cluster, a credential program, a proxy or an
+  older `kubectl` or Helm than the [guide](../guides/kubernetes.md#what-has-been-run) names;
 - an assistant started outside any registered project;
 - `agent install` updating a file from an earlier version, outside tests;
-- a Touch ID approval from a `--user` (unprotected) install, and any Docker
-  operation on one;
+- a Touch ID approval from a `--user` (unprotected) install;
+- `buildx` and Compose on a protected install on macOS, and a registry that needs a login;
 - installing from a published release on Linux arm64;
 - the agent and a Touch ID approval from the published Homebrew formula. They were
   tested with the same formula and a local archive;

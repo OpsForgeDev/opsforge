@@ -124,7 +124,8 @@ func (c *cli) has(want ...string) {
 	}
 }
 
-// enters is n presses of enter; there are five target variables.
+// enters is n presses of enter; there are six questions about target variables
+// when no cluster is named.
 func enters(n int) []string { return make([]string, n) }
 
 func TestInitRegisteredFolder(t *testing.T) {
@@ -152,7 +153,7 @@ func TestInitListsEnvironmentsAndAsksBeforeEditing(t *testing.T) {
 	if c.requests() != 0 || len(c.answers) != 0 {
 		t.Fatal("an existing environment was edited without being asked", c.requests(), c.answers)
 	}
-	c.answers = append(append([]string{"dev", "edit", "yes"}, enters(5)...), "")
+	c.answers = append(append([]string{"dev", "edit", "yes"}, enters(6)...), "")
 	if err := c.a.init(); err != nil || !c.env("dev").Production {
 		t.Fatal(err, c.out.String())
 	}
@@ -161,7 +162,7 @@ func TestInitListsEnvironmentsAndAsksBeforeEditing(t *testing.T) {
 func TestTargetNoChange(t *testing.T) {
 	c := newCLI(t)
 	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{"AWS_PROFILE": "dev"}})
-	c.answers = append([]string{""}, enters(5)...)
+	c.answers = append([]string{""}, enters(6)...)
 	c.answers[0] = "no"
 	if err := c.a.target("demo", "dev"); err != nil || c.requests() != 0 {
 		t.Fatal(err, c.requests(), c.out.String())
@@ -169,7 +170,7 @@ func TestTargetNoChange(t *testing.T) {
 	c.has("no change")
 	// An unconfirmed environment is confirmed by a request even if nothing differs.
 	c.register(project.Environment{Name: "dev", Production: true, Vars: map[string]string{}})
-	c.answers = append([]string{""}, enters(5)...)
+	c.answers = append([]string{""}, enters(6)...)
 	if err := c.a.target("demo", "dev"); err != nil || c.requests() != 1 {
 		t.Fatal(err, c.requests(), c.out.String())
 	}
@@ -203,7 +204,7 @@ func TestTargetProductionValue(t *testing.T) {
 			c.register()
 		}
 		// A profile is added so that every case is a change.
-		c.answers = append([]string{x.answer, "p"}, enters(4)...)
+		c.answers = append([]string{x.answer, "p"}, enters(5)...)
 		if err := c.a.target("demo", "dev"); err != nil {
 			t.Fatal(x.name, err)
 		}
@@ -221,7 +222,7 @@ func TestEachAnswerIsCheckedWhenTyped(t *testing.T) {
 	}
 	c.out.Reset()
 	// init: a bad name is asked again; a bad value is asked again.
-	c.answers = append([]string{"Bad Name", "dev", "no", "user:\x01", "dev"}, append(enters(4), "")...)
+	c.answers = append([]string{"Bad Name", "dev", "no", "user:\x01", "dev"}, append(enters(5), "")...)
 	if err := c.a.init(); err != nil {
 		t.Fatal(err, c.out.String())
 	}
@@ -232,7 +233,7 @@ func TestEachAnswerIsCheckedWhenTyped(t *testing.T) {
 	// A saved value that is no longer valid cannot be kept by pressing enter.
 	c.register(project.Environment{Name: "dev", Confirmed: true, Vars: map[string]string{"AWS_PROFILE": "a\x01"}})
 	c.out.Reset()
-	c.answers = append([]string{"", "", "-"}, enters(4)...)
+	c.answers = append([]string{"", "", "-"}, enters(5)...)
 	if err := c.a.target("demo", "dev"); err != nil || len(c.env("dev").Vars) != 0 {
 		t.Fatal(err, c.out.String())
 	}

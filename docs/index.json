@@ -49,6 +49,14 @@
           "path": "guides/terraform.md"
         },
         {
+          "title": "Kubernetes",
+          "path": "guides/kubernetes.md"
+        },
+        {
+          "title": "Helm",
+          "path": "guides/helm.md"
+        },
+        {
           "title": "File changes",
           "path": "guides/file-changes.md"
         },
@@ -65,7 +73,7 @@
           "path": "guides/copilot-cli.md"
         },
         {
-          "title": "Docker (experimental)",
+          "title": "Docker",
           "path": "guides/docker.md"
         }
       ]
@@ -124,6 +132,10 @@
       "id": "release-notes",
       "title": "Release notes",
       "pages": [
+        {
+          "title": "Release notes 0.0.5",
+          "path": "release-notes/0.0.5.md"
+        },
         {
           "title": "Release notes 0.0.3",
           "path": "release-notes/0.0.3.md"

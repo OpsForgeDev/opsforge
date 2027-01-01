@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/OpsForgeDev/opsforge/internal/operation"
+	"github.com/OpsForgeDev/opsforge/internal/project"
 )
 
 // Internal operations are never proposed by name through the engine API.
@@ -32,7 +33,7 @@ type Param struct {
 type Spec struct {
 	Name   string  `json:"operation"`
 	Class  int     `json:"class"`
-	Target string  `json:"target_kind"` // "", "terraform", "docker"
+	Target string  `json:"target_kind"` // "", "terraform", "kubernetes", "docker"
 	Tool   string  `json:"tool"`
 	Params []Param `json:"parameters"`
 }
@@ -40,8 +41,11 @@ type Spec struct {
 var (
 	reDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// reImage is a lower-case image reference with a tag, no leading dash.
-	reImage  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$`)
-	rePinned = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)*@sha256:[0-9a-f]{64}$`)
+	reImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$`)
+	// reRelease is Helm's own rule for the name of a release.
+	reRelease = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$`)
+	reAction  = regexp.MustCompile(`^(install|upgrade)$`)
+	rePinned  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)*@sha256:[0-9a-f]{64}$`)
 )
 
 func relPath(s string) error {
@@ -68,16 +72,23 @@ func match(re *regexp.Regexp, what string) func(string) error {
 }
 
 var (
-	pDir     = Param{Name: "directory", Description: "Terraform directory relative to the project root; default .", check: relPath}
-	pPlan    = Param{Name: "plan", Required: true, Description: "plan stored reference", check: match(reDigest, "a stored reference")}
-	pInfo    = Param{Name: "info", Required: true, Description: "plan info reference", check: match(reDigest, "a stored reference")}
-	pSummary = Param{Name: "summary", Required: true, Description: "summary stored reference", check: match(reDigest, "a stored reference")}
-	pFile    = Param{Name: "file", Required: true, Description: "file relative to the project root", check: relPath}
-	pContext = Param{Name: "context", Required: true, Description: "build context directory relative to the project root", check: relPath}
-	pTag     = Param{Name: "tag", Required: true, Description: "name:tag", check: match(reImage, "name:tag")}
-	pPinned  = Param{Name: "image", Required: true, Description: "name@sha256:digest of an image built through OpsForge", check: match(rePinned, "name@sha256:...")}
-	pImage   = Param{Name: "image", Required: true, Description: "name:tag built through OpsForge", check: match(reImage, "name:tag")}
-	pBuild   = Param{Name: "build", Required: true, Description: "build stored reference", check: match(reDigest, "a stored reference")}
+	pDir      = Param{Name: "directory", Description: "Terraform directory relative to the project root; default .", check: relPath}
+	pPlan     = Param{Name: "plan", Required: true, Description: "plan stored reference", check: match(reDigest, "a stored reference")}
+	pInfo     = Param{Name: "info", Required: true, Description: "plan info reference", check: match(reDigest, "a stored reference")}
+	pSummary  = Param{Name: "summary", Required: true, Description: "summary stored reference", check: match(reDigest, "a stored reference")}
+	pFile     = Param{Name: "file", Required: true, Description: "file relative to the project root", check: relPath}
+	pContext  = Param{Name: "context", Required: true, Description: "build context directory relative to the project root", check: relPath}
+	pTag      = Param{Name: "tag", Required: true, Description: "name:tag", check: match(reImage, "name:tag")}
+	pPinned   = Param{Name: "image", Required: true, Description: "name@sha256:digest of an image built through OpsForge", check: match(rePinned, "name@sha256:...")}
+	pImage    = Param{Name: "image", Required: true, Description: "name:tag built through OpsForge", check: match(reImage, "name:tag")}
+	pPath     = Param{Name: "path", Required: true, Description: "manifest file, or folder of manifests, relative to the project root", check: relPath}
+	pDiff     = Param{Name: "diff", Required: true, Description: "diff stored reference", check: match(reDigest, "a stored reference")}
+	pRelease  = Param{Name: "release", Required: true, Description: "name of the Helm release", check: match(reRelease, "a release name: up to 53 of a-z, 0-9 and -")}
+	pChart    = Param{Name: "chart", Required: true, Description: "chart folder relative to the project root, with its dependencies in charts/", check: relPath}
+	pAction   = Param{Name: "action", Required: true, Description: "what the rendered manifest is for: install or upgrade", check: match(reAction, "install or upgrade")}
+	pValues   = Param{Name: "values", Description: "one values file relative to the project root; without it only the chart's defaults are used", check: relPath}
+	pManifest = Param{Name: "manifest", Required: true, Description: "manifest stored reference", check: match(reDigest, "a stored reference")}
+	pBuild    = Param{Name: "build", Required: true, Description: "build stored reference", check: match(reDigest, "a stored reference")}
 )
 
 var specs = []Spec{
@@ -86,6 +97,11 @@ var specs = []Spec{
 	{"terraform.plan", 2, "terraform", "terraform", []Param{pDir}},
 	{"terraform.show_plan", 2, "", "terraform", []Param{pDir, pPlan, pInfo}},
 	{"terraform.apply", 4, "terraform", "terraform", []Param{pDir, pPlan, pSummary}},
+	{"kubernetes.diff", 2, "kubernetes", "kubectl", []Param{pPath}},
+	{"kubernetes.apply", 4, "kubernetes", "kubectl", []Param{pPath, pDiff}},
+	{"helm.template", 2, "kubernetes", "helm", []Param{pRelease, pChart, pAction, pValues}},
+	{"helm.install", 4, "kubernetes", "helm", []Param{pRelease, pChart, pValues, pManifest}},
+	{"helm.upgrade", 4, "kubernetes", "helm", []Param{pRelease, pChart, pValues, pManifest}},
 	{"docker.compose_config", 2, "", "docker", []Param{pFile}},
 	{"docker.build", 4, "docker", "docker", []Param{pFile, pTag, pContext}},
 	{"docker.run", 4, "docker", "docker", []Param{pPinned}},
@@ -164,9 +180,22 @@ func local(p string) string {
 }
 
 // Argv builds the argument list after the tool path. planPath is the artifact
-// the operation writes or reads.
-func Argv(name string, params []operation.KV, planPath string) ([]string, error) {
+// the operation writes or reads. cluster holds the confirmed Kubernetes facts.
+func Argv(name string, params []operation.KV, planPath string, cluster []operation.KV) ([]string, error) {
 	v := func(n string) string { return Value(params, n) }
+	// The cluster is always named in full: nothing is left to the kubeconfig's
+	// current context or to a default namespace.
+	at := func(contextFlag string) []string {
+		return []string{"--kubeconfig=" + Value(cluster, project.KubeConfig), contextFlag + "=" + Value(cluster, project.KubeContext),
+			"--namespace=" + Value(cluster, project.KubeNamespace)}
+	}
+	helm := func(verb string, flags ...string) []string {
+		args := append(append([]string{verb, v("release"), local(v("chart"))}, at("--kube-context")...), flags...)
+		if f := v("values"); f != "" {
+			args = append(args, "--values="+local(f))
+		}
+		return args
+	}
 	switch name {
 	case "terraform.init":
 		return []string{"init", "-input=false"}, nil
@@ -178,12 +207,33 @@ func Argv(name string, params []operation.KV, planPath string) ([]string, error)
 		return []string{"show", "-json", planPath}, nil
 	case "terraform.apply":
 		return []string{"apply", "-input=false", planPath}, nil
+	case "kubernetes.diff":
+		return append(append([]string{"diff"}, at("--context")...), "-f", local(v("path"))), nil
+	case "kubernetes.apply":
+		return append(append([]string{"apply"}, at("--context")...), "-f", local(v("path"))), nil
+	case "helm.template":
+		// Rendered with the cluster, as install and upgrade do, and without a
+		// change to it. Upgrade leaves the crds folder of a chart alone.
+		extra := "--include-crds"
+		if v("action") == "upgrade" {
+			extra = "--is-upgrade"
+		}
+		return helm("template", "--dry-run=server", extra), nil
+	case "helm.install":
+		return helm("install"), nil
+	case "helm.upgrade":
+		// Without this, an upgrade that names no values takes those of the last
+		// release, which are not in the manifest that was reviewed.
+		return helm("upgrade", "--reset-values"), nil
 	case "docker.compose_config":
 		return []string{"compose", "-f", local(v("file")), "config"}, nil
 	case "docker.build":
 		return []string{"build", "-f", local(v("file")), "-t", v("tag"), local(v("context"))}, nil
 	case "docker.run":
-		return []string{"run", "--rm", v("image")}, nil
+		// By ID alone: an older image store does not know a local image by
+		// name@ID and would ask a registry for it. Never pull.
+		_, id, _ := strings.Cut(v("image"), "@")
+		return []string{"run", "--rm", "--pull=never", id}, nil
 	case "docker.push":
 		return []string{"push", v("image")}, nil
 	}

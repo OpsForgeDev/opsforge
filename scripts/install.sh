@@ -10,7 +10,7 @@ set -eu
 user_path=${PATH:-}
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
-version=0.0.3
+version=0.0.5
 base=https://github.com/OpsForgeDev/opsforge/releases/download/v$version
 mode=protected
 from=
@@ -34,6 +34,7 @@ Linux/x86_64) os=linux arch=amd64 ;;
 esac
 # Fixed paths for everything root writes or removes.
 signer=/usr/local/libexec/opsforge-signer
+docker_home=/usr/local/libexec/opsforge-docker
 helper=/usr/local/libexec/opsforge-helper
 if [ "$mode" = protected ]; then
 	bin=/usr/local/bin
@@ -55,7 +56,8 @@ root_only() {
 if [ "$uninstall" = 1 ]; then
 	[ ! -x "$bin/opsforge" ] || PATH=$user_path "$bin/opsforge" agent remove || echo "agent removal is not complete, see above; continuing"
 	if [ "$mode" = protected ]; then
-		sudo rm -f /usr/local/bin/opsforge
+		sudo rm -f /usr/local/bin/opsforge "$docker_home/config.json"
+		[ ! -d "$docker_home" ] || sudo rmdir "$docker_home" || echo "$docker_home holds other files and is left in place"
 		if [ "$os" = linux ]; then sudo rm -f /usr/local/libexec/opsforge-signer; else sudo rm -f /usr/local/libexec/opsforge-helper; fi
 	else
 		rm -f "${HOME:?}/.local/bin/opsforge" "${HOME:?}/.local/libexec/opsforge-helper"
@@ -122,6 +124,11 @@ if [ "$mode" = protected ]; then
 	else
 		sudo install -o 0 -g 0 -m 755 "$stage/x/opsforge-helper" "$helper"
 	fi
+	# The only home and config that docker gets from a protected install. The binary
+	# refuses any other content; see internal/execution/docker.go.
+	sudo install -d -o 0 -g 0 -m 755 "$docker_home"
+	printf '{"auths":{"opsforge.invalid":{}}}\n' | sudo tee "$stage/config.json" >/dev/null
+	sudo install -o 0 -g 0 -m 644 "$stage/config.json" "$docker_home/config.json"
 else
 	echo "UNPROTECTED install: a program running as you can replace OpsForge."
 	mkdir -p "$tmp/x" "$bin"

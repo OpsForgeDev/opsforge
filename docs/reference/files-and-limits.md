@@ -7,6 +7,7 @@
 | `~/Library/Application Support/opsforge` (macOS), `~/.local/state/opsforge` (Linux; `$XDG_STATE_HOME/opsforge` if that is set to an absolute path) | Projects, requests, artifacts, audit log; on macOS also the wrapped Secure Enclave key |
 | `/etc/opsforge/approvers` | Enrolled public keys |
 | `/etc/opsforge/keys` (Linux) | Signer keys, root only |
+| `/usr/local/libexec/opsforge-docker/config.json` | The only home and config that `docker` gets from a protected install |
 | `/usr/local/libexec/opsforge-signer`, `opsforge-helper` | Signer (Linux), Touch ID helper (macOS). A `--user` install on macOS has the helper in `~/.local/libexec` |
 
 The file `theme` in that state directory holds the name of the console's theme,
@@ -15,7 +16,8 @@ and nothing else. `OPSFORGE_THEME` overrides it; see [themes](../guides/console.
 The folder `open` there holds an empty file for each request that is not closed. It
 is a list, not a record: nothing is approved because of it.
 
-Saved requests hold proposed file contents, and saved plans can hold secrets.
+Saved requests hold proposed file contents. Saved plans, diffs and rendered manifests
+can hold secrets.
 The state directory is readable only by you.
 
 ## Limits
@@ -31,6 +33,8 @@ See [known limits](../security/known-limits.md). In addition:
   step is refused when `.git`, `.terraform/providers` or the `.git` folder of a
   downloaded module holds a `.tf` or `.tf.json` file: those folders are not
   bound to the approval. A branch named like `x.tf` does this too.
+- A diff or rendered manifest is at most 4 MiB. A chart or manifest folder has the
+  limits of a build context and may not contain links.
 - A project tree bound to Terraform, or a Docker build context, is at most 50,000
   files and 2 GiB, and may not contain links.
 - Terraform plans with actions, deferred changes or unknown properties are

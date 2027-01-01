@@ -26,7 +26,6 @@ import (
 	"github.com/OpsForgeDev/opsforge/internal/intake"
 	"github.com/OpsForgeDev/opsforge/internal/mcp"
 	"github.com/OpsForgeDev/opsforge/internal/operation"
-	"github.com/OpsForgeDev/opsforge/internal/policy"
 	"github.com/OpsForgeDev/opsforge/internal/project"
 	"github.com/OpsForgeDev/opsforge/internal/request"
 	"github.com/OpsForgeDev/opsforge/internal/signing"
@@ -127,7 +126,6 @@ func setup() (*app, error) {
 	}
 	a := &app{in: intake.New(d), self: self, home: home, protected: trust.Policy{}.Check(self) == nil,
 		out: os.Stdout, ask: ask, terminal: needTerminal}
-	a.in.Protected = a.protected
 	a.decide = a.approve
 	return a, nil
 }
@@ -305,7 +303,7 @@ func (a *app) approve(id string) error {
 	}
 	return (&approver.Approver{
 		In: a.in, Signer: a.signer, Keys: a.keys, Protected: a.protected,
-		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home},
+		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome, DockerPlugins: execution.DockerPlugins},
 		UI:   prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
 	}).Approve(id)
 }
@@ -519,17 +517,21 @@ func (a *app) target(projectName, envName string) error {
 	if len(aws) > 0 {
 		fmt.Fprintf(a.out, "  profiles in ~/.aws/config: %s\n", operation.Escape(strings.Join(slices.Sorted(maps.Keys(aws)), ", ")))
 	}
-	for _, n := range append(append(slices.Clone(project.TerraformVars), project.DockerVars...), project.RegistryVar) {
+	var kube *execution.Kube
+	for _, n := range slices.Concat(project.TerraformVars, project.KubernetesVars, project.DockerVars, []string{project.RegistryVar}) {
 		v := current.Vars[n]
+		if slices.Contains(project.KubernetesVars, n) {
+			// Without a context the others say nothing.
+			if n != project.KubeContext && env.Vars[project.KubeContext] == "" {
+				continue
+			}
+			v = a.kubeOffer(n, v, env.Vars, &kube)
+		}
 		if v == "" && !current.Confirmed {
 			v = stored(aws, n, env.Vars["AWS_PROFILE"])
 		}
-		// Only Docker uses these, and the protected install does not run it:
-		// keep what is there without asking.
-		if !a.protected || n != project.RegistryVar && !slices.Contains(project.DockerVars, n) {
-			if v, err = a.variable(n, v); err != nil {
-				return err
-			}
+		if v, err = a.variable(n, v); err != nil {
+			return err
 		}
 		if v != "" {
 			env.Vars[n] = v
@@ -550,6 +552,80 @@ func (a *app) target(projectName, envName string) error {
 		return err
 	}
 	return a.decide(id)
+}
+
+// kubeOffer shows what the kubeconfig holds and returns the value to offer for one
+// variable. A context is never offered: the person types the one that is meant,
+// and then accepts the server it leads to.
+func (a *app) kubeOffer(name, current string, vars map[string]string, kube **execution.Kube) string {
+	config := vars[project.KubeConfig]
+	if config == "" {
+		config = execution.DefaultKubeConfig(a.home)
+	}
+	note := func(err error) string {
+		fmt.Fprintf(a.out, "  %s\n", operation.Escape(err.Error()))
+		return current
+	}
+	switch name {
+	case project.KubeContext:
+		if _, err := os.Stat(config); err != nil {
+			return current // nothing to list, and nothing to say
+		}
+		kubectl, env, err := a.kubectl()
+		if err != nil {
+			return current
+		}
+		names, err := execution.KubeContexts(kubectl, env, config)
+		if err != nil {
+			return note(err)
+		}
+		if len(names) > 0 {
+			fmt.Fprintf(a.out, "  contexts in %s: %s\n", operation.Escape(config), operation.Escape(strings.Join(names, ", ")))
+		}
+	case project.KubeServer:
+		kubectl, env, err := a.kubectl()
+		if err != nil {
+			return note(err)
+		}
+		k, err := execution.ReadKube(kubectl, env, config, vars[project.KubeContext])
+		if err != nil {
+			return note(err)
+		}
+		*kube = &k
+		if current == "" {
+			return k.Server
+		}
+		if current != k.Server {
+			fmt.Fprintf(a.out, "  the context now leads to another server: %s\n", operation.Escape(k.Server))
+		}
+	case project.KubeNamespace:
+		if current == "" && *kube != nil {
+			if (*kube).Namespace != "" {
+				return (*kube).Namespace
+			}
+			return "default"
+		}
+	}
+	return current
+}
+
+// kubectl finds the kubectl that reads the kubeconfig, by the rules of any tool.
+func (a *app) kubectl() (string, []string, error) {
+	safe, exclude, err := a.searchPath()
+	if err != nil {
+		return "", nil, err
+	}
+	path, err := execution.Find("kubectl", safe, exclude...)
+	if err != nil {
+		return "", nil, err
+	}
+	if a.protected {
+		if err := (trust.Policy{}).Check(path); err != nil {
+			return "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it", path)
+		}
+	}
+	host, safe := execution.Host{Home: a.home}.For("kubectl", safe, a.protected)
+	return path, execution.Env(host, safe, execution.Fixed("kubectl")), nil
 }
 
 // stored is the value that ~/.aws/config gives a variable that is not set yet, or
@@ -700,14 +776,11 @@ func (a *app) doctor(out io.Writer) error {
 	}
 	safe, exclude, err := a.searchPath()
 	line(err == nil, "search path: %s", orErr("project folders excluded", err))
-	for _, name := range []string{"terraform", "docker"} {
-		if name == "docker" && a.protected {
-			line(true, "docker: not used: %v", policy.ErrDockerProtected)
-			continue
-		}
+	for _, name := range []string{"terraform", "kubectl", "helm", "docker"} {
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
-			line(false, "%s: not found", name)
+			// Nobody needs every tool; each step says when its own is missing.
+			line(name != "terraform", "%s: not found", name)
 			continue
 		}
 		owned := trust.Policy{}.Check(path) == nil
@@ -717,7 +790,17 @@ func (a *app) doctor(out io.Writer) error {
 				execution.HowToProtect(name, path, safe, trust.Policy{}.Check))
 			continue
 		}
-		tool, err := execution.Identify(name, path, execution.Env(execution.Host{Home: a.home}, safe, nil))
+		host, childPath := execution.Host{Home: a.home, Docker: execution.DockerHome}.For(name, safe, a.protected)
+		if name == "docker" && a.protected {
+			if err := execution.CheckDockerHome(host.Home, trust.Policy{}.Check); err != nil {
+				line(false, "docker: %v", err)
+				continue
+			}
+			if err := execution.CheckPlugins(execution.DockerPlugins, trust.Policy{}.Check); err != nil {
+				line(true, "docker: builds use the legacy builder, and Compose is refused: %v", err)
+			}
+		}
+		tool, err := execution.Identify(name, path, execution.Env(host, childPath, execution.Fixed(name)))
 		if err != nil {
 			line(false, "%s: %v", name, err)
 			continue
