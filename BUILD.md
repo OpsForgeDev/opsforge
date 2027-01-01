@@ -1,6 +1,6 @@
 # Build state
 
-Updated 2026-12-31. **0.0.3 is released**; see "Release 0.0.3". `origin` is the
+Updated 2027-01-01. **0.0.5 is released**; see "Release 0.0.5". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
@@ -9,11 +9,35 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
-## 0.0.5, not released: Kubernetes, Helm, and Docker in protected mode
+## Release 0.0.5, 2027-01-01
 
-One release for the roadmap's 0.0.4 (Kubernetes and Helm) and 0.0.5 (Docker), by decision of
-the owner; 0.0.4 is not published. Both were tested together. The notes are
-[0.0.5](docs/release-notes/0.0.5.md).
+Kubernetes, Helm, and Docker in protected mode. One release for the roadmap's 0.0.4
+(Kubernetes and Helm) and 0.0.5 (Docker), by decision of the owner; there is no 0.0.4. Both
+were tested together. The notes are [0.0.5](docs/release-notes/0.0.5.md).
+
+- Tag `v0.0.5` at commit `4475239`
+  ([#16](https://github.com/OpsForgeDev/opsforge/pull/16); no issue was opened). The release
+  is immutable: <https://github.com/OpsForgeDev/opsforge/releases/tag/v0.0.5>
+- Checksums:
+
+      121031f517477a697e868b52a2e6a9cd28b91d4b9524484f641b0547747cf43b  opsforge_0.0.5_darwin_arm64.tar.gz
+      d5a0d83617ac4f8749d362b6a084f8ff18dec43486a4cc00026be859a7513b66  opsforge_0.0.5_linux_amd64.tar.gz
+      a421bdb9077f83510aabf077dcb1ddb59464f90719b00be9cffb32edaa347346  opsforge_0.0.5_linux_arm64.tar.gz
+
+- Before publishing, on `4475239`: `scripts/publish.sh build` ran `verify.sh`, and
+  `e2e-linux.sh` and `e2e-upgrade.sh` over 0.0.3 on arm64 and on amd64 under Rosetta; all
+  passed. The Linux files in the release are identical to the ones those runs used.
+- After publishing: the downloaded files were identical to `dist/`, and
+  `gh release verify v0.0.5` passed.
+- README install path, from the published release, on Linux amd64, not emulated: clone,
+  `install.sh`, enrolment, a registration and a file change approved with `sudo`;
+  `audit verify` ok. The installed binaries are the published ones.
+- Homebrew tap: formula and README updated by `OpsForgeDev/homebrew-tap#3`.
+- The website shows 0.0.5, with its docs built from `4475239`.
+
+**Not run for this release:** `brew install` from the published formula; an install or a
+Touch ID approval from the published release on macOS; the README install path on Linux
+arm64. The approvals with Touch ID below are from a build of `60fe402`.
 
 ### Docker
 
@@ -60,7 +84,8 @@ Three earlier runs of these checks failed, each for a reason that was fixed:
 - `docker.build` was refused on the protected install, because `/usr/local/lib` is writable by
   its group. A build now does without plugins there; see 0007.
 
-**Not tested:** the agent files with a real assistant; a managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
+**Not tested:** the agent files with a real assistant, which the owner moved to 0.0.6; a
+managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
 login.
 
 ### Kubernetes and Helm
@@ -214,7 +239,7 @@ pending.
 | M4 Console | **Done** | |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | Waiting | 0.0.1 and 0.0.2 released; website docs not started; Docker never run end to end in unprotected mode |
+| M7 Docker and release | **Done** | Released up to 0.0.5, with the docs on the website. Not tested: a Docker approval by a person in unprotected mode |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -599,7 +624,7 @@ See above.
 Exit test: release published from the public `opsforge` repository, and an edit
 to `docs/` appears on opsforgedev.com after one site build.
 
-- **Public docs on the website, not started.** `docs/` in this repository is the
+- **Public docs on the website:** done; it builds them from one pinned commit. `docs/` in this repository is the
   only source; there is no GitHub wiki. The website work is done in
   `opsforge-website`, not here. The pages listed in `docs/index.json` hold no raw
   HTML and no internal plans or pricing.
@@ -619,8 +644,8 @@ to `docs/` appears on opsforgedev.com after one site build.
   Docker operation on an unprotected install.
 - Written: `README.md` and one page per topic under `docs/`, ordered by
   `docs/index.json`. `internal/docscheck` checks every relative link, anchor
-  and index entry. How the website reads the index is not yet tried.
-- Published 2026-12-27 (see "Release 0.0.1"). The website docs are not started.
+  and index entry. The website reads the index.
+- Published 2026-12-27 (see "Release 0.0.1").
 
 Command:
 
@@ -922,7 +947,9 @@ Run from the repository folder. Stop at the first failure.
    registered folder, edit an environment, and check that pressing enter
    throughout says "no change".
 
-4. **Docker in protected mode (0.0.5):** `sh scripts/check-domains.sh --touch`.
+4. **Docker in protected mode (0.0.5):** done, with Touch ID. See "Release 0.0.5".
+
+5. **The agent files of 0.0.5 with a real assistant**, moved to 0.0.6.
 
 ## Release preparation, 2026-12-27
 
@@ -976,4 +1003,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-A real assistant with the new agent files, then the release 0.0.5. After that 0.0.6: Ansible.
+0.0.6: Ansible, and the agent files of 0.0.5 with a real assistant. When the version moves to
+0.0.6, set `version` in `scripts/e2e/old-release.sh` to 0.0.5, so that the upgrade check
+starts from the last release.
