@@ -33,35 +33,30 @@ Tested on Linux amd64, not emulated, on 2027-01-01:
 | `check-domains.sh`, with a test key, without push | passed |
 | `check-domains.sh --touch` on the protected install with real `sudo`: 10 approvals (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed, without looking at pods, which could not start on that machine |
 
-On macOS 27.3.1, Apple silicon, the same day, at `ff989bf`:
+On macOS 27.3.1, Apple silicon, the same day, all at `60fe402`:
 
 | What | Result |
 |---|---|
 | `check-domains.sh` on Colima with a test key: `kubectl` 1.38.0, Helm 3.19.5, Docker 29.10.2, a local registry | passed |
 | `verify.sh`: macOS with the race detector, Linux arm64, Linux amd64 under Rosetta | passed |
-| `e2e-linux.sh` and `e2e-upgrade.sh`, arm64 and amd64 under Rosetta | passed |
+| `e2e-linux.sh` and `e2e-upgrade.sh` over 0.0.3, arm64 and amd64 under Rosetta | passed |
 | `release.sh` and the protected install from `dist` | passed |
-| `check-domains.sh --touch`: diff, apply, template, install and upgrade approved with Touch ID | passed |
-| The same: `docker.build` | refused, because `/usr/local/lib` is writable by its group |
+| `check-domains.sh --touch` on that install: 10 approvals with Touch ID (diff, apply, template, install, template, upgrade, build, run, and two to register) | passed; the pod of the deployment started, and the audit log verifies |
 
-The refusal was too wide: see 0007. A build now does without plugins there, and
-`check-domains.sh --touch` looks at the tools before the first approval.
+Later commits change documents only.
 
-An earlier run, at `e47259f`, failed one test under Rosetta: another file was in the folder
-that stands for Docker's home, which the test left writable, unlike the installed one. That
-Rosetta put it there is an assumption. The test folder is now read-only, and that passed.
+Three earlier runs of these checks failed, each for a reason that was fixed:
 
-**Not tested:** Docker on a protected install on macOS since this change; pods; the
-end-to-end run on 0.0.4 by itself; a registry with a login; the agent files with a real
-assistant.
+- The selected Docker context belonged to a deleted Colima profile. `check-domains.sh` now
+  uses the context named like the cluster.
+- Under Rosetta, another file was in the folder that stands for Docker's home, which the
+  test left writable, unlike the installed one. That Rosetta put it there is an assumption.
+- `docker.build` was refused on the protected install, because `/usr/local/lib` is writable by
+  its group. A build now does without plugins there; see 0007.
 
-What is left for a release, on the Mac:
-
-    sh scripts/check-domains.sh
-    sh scripts/verify.sh
-    sh scripts/e2e-linux.sh arm64 && sh scripts/e2e-upgrade.sh arm64
-    sh scripts/release.sh && sh scripts/install.sh --from dist
-    sh scripts/check-domains.sh --touch
+**Not tested:** the agent files with a real assistant; 0.0.4 by itself on macOS and end to end;
+a managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
+login.
 
 ## 0.0.4, not released: Kubernetes and Helm
 
@@ -977,5 +972,5 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-The checks on the Mac listed under 0.0.5, then the releases 0.0.4 and 0.0.5. After that
-0.0.6: Ansible.
+A real assistant with the new agent files, the decisions 0006 and 0007, then the release. After
+that 0.0.6: Ansible.

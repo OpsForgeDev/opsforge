@@ -78,6 +78,8 @@ Docker 29.10.2 on Linux amd64:
 - build and run on a real protected install, approved with `sudo`.
 
 With Colima on macOS, Apple silicon: build, run and push to a local registry in both modes,
-with a test key in place of a person.
+with a test key; build and run on a protected install, approved with Touch ID. That used the
+legacy builder, because `/usr/local/lib` was writable by its group.
 
-**Not tested:** a protected install on macOS, and a registry that needs a login.
+**Not tested:** `buildx` and Compose on a protected install on macOS, and a registry that
+needs a login.
