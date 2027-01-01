@@ -9,9 +9,15 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
-## 0.0.5, not released: Docker proven, also in protected mode
+## 0.0.5, not released: Kubernetes, Helm, and Docker in protected mode
 
-Decision record: [0007](docs/decisions/0007-docker-in-protected-mode.md), proposed. It
+One release for the roadmap's 0.0.4 (Kubernetes and Helm) and 0.0.5 (Docker), by decision of
+the owner; 0.0.4 is not published. Both were tested together. The notes are
+[0.0.5](docs/release-notes/0.0.5.md).
+
+### Docker
+
+Decision record: [0007](docs/decisions/0007-docker-in-protected-mode.md), accepted. It
 replaces 0003.
 
 | Item | What it does |
@@ -54,13 +60,12 @@ Three earlier runs of these checks failed, each for a reason that was fixed:
 - `docker.build` was refused on the protected install, because `/usr/local/lib` is writable by
   its group. A build now does without plugins there; see 0007.
 
-**Not tested:** the agent files with a real assistant; 0.0.4 by itself on macOS and end to end;
-a managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
+**Not tested:** the agent files with a real assistant; a managed cluster; `buildx` and Compose on a protected install on macOS; a registry with a
 login.
 
-## 0.0.4, not released: Kubernetes and Helm
+### Kubernetes and Helm
 
-Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), proposed.
+Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), accepted.
 
 | Item | What it does |
 |---|---|
@@ -78,8 +83,7 @@ Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of 
 | `TestClusterFlow`: `kubectl` 1.37.4, then 1.34.1, and Helm 4.3.3 on k3s 1.37.4 | passed |
 | The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison, the hidden secret) | each failed, as it should |
 
-**Not tested:** macOS and Linux arm64; a real approval of these steps; pods, which could
-not start on that machine; a managed cluster.
+Real approvals, macOS and pods: see the tables above.
 
 To run the cluster test on Colima:
 
@@ -972,5 +976,4 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-A real assistant with the new agent files, the decisions 0006 and 0007, then the release. After
-that 0.0.6: Ansible.
+A real assistant with the new agent files, then the release 0.0.5. After that 0.0.6: Ansible.

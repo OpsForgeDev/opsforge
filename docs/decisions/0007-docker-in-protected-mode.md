@@ -1,6 +1,6 @@
 # 0007: Docker in protected mode
 
-Status: **proposed**, 0.0.5. Replaces [0003](0003-docker-in-protected-mode.md).
+Status: **accepted** on 2027-01-01, 0.0.5. Replaces [0003](0003-docker-in-protected-mode.md).
 
 ## Context
 

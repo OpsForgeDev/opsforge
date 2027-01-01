@@ -1,6 +1,6 @@
 # 0006: Kubernetes and Helm
 
-Status: **proposed**, 0.0.4
+Status: **accepted** on 2027-01-01, 0.0.5
 
 ## Context
 
