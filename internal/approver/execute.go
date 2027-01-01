@@ -102,7 +102,7 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		ref("plan", v("plan"))
 		ref("summary", sha)
 	case "kubernetes.diff":
-		err := a.keepOutput(p, stdout, "diff", ref)
+		err := a.keepOutput(p, []byte(execution.HideAppliedSecrets(string(stdout))), "diff", ref)
 		return out, err
 	case "helm.template":
 		err := a.keepOutput(p, stdout, "manifest", ref)

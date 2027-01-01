@@ -36,6 +36,9 @@ running as the user can change. Checked with `kubectl` 1.37.4 and Helm 4.3.3:
 6. Protected mode refuses a context with a credential program, and gives both tools the
    system's `PATH`, from which `kubectl` starts `diff`.
 7. Helm charts are folders in the project.
+8. In the diff of a `Secret`, the line with its manifest as last applied is left out before
+   the diff is shown or stored. `kubectl` masks the data, but not that copy. No other
+   object is touched, because leaving out a line could hide a change.
 
 ## Alternatives
 

@@ -257,3 +257,37 @@ func hunkLines(s string) int {
 	}
 	return n
 }
+
+// HideAppliedSecrets takes out of a diff the manifest of a Secret that an earlier
+// kubectl apply kept in the annotation last-applied-configuration. kubectl masks
+// the data of a Secret, but not that copy. Nothing is hidden in any other object.
+func HideAppliedSecrets(text string) string {
+	lines := strings.Split(text, "\n")
+	secret, oldLeft, newLeft := false, 0, 0
+	for i, line := range lines {
+		switch {
+		case oldLeft > 0 || newLeft > 0: // by length, so content is no header
+			if line == "" || line[0] == '\\' {
+				continue
+			}
+			if line[0] != '+' {
+				oldLeft--
+			}
+			if line[0] != '-' {
+				newLeft--
+			}
+			body := strings.TrimLeft(line[1:], " ")
+			if secret && strings.HasPrefix(body, "{") && strings.Contains(body, `"kind":"Secret"`) {
+				lines[i] = line[:len(line)-len(body)] + "(left out: the secret's manifest, as last applied)"
+			}
+		case strings.HasPrefix(line, "+++ "):
+			path, _, _ := strings.Cut(line[4:], "\t")
+			secret = strings.HasPrefix(filepath.Base(path), "v1.Secret.")
+		default:
+			if m := reHunk.FindStringSubmatch(line); m != nil {
+				oldLeft, newLeft = hunkLines(m[1]), hunkLines(m[2])
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}

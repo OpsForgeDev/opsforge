@@ -72,10 +72,11 @@
 - **A kubeconfig can name a program that provides the credential**, as those of EKS,
   GKE and AKS do. In unprotected mode it runs, and the review shows its command. The
   protected install refuses such a context.
-- **`kubectl diff` can show a secret.** It masks the data of a `Secret`, but not the
-  annotation `last-applied-configuration`, in which an earlier `kubectl apply` kept the
-  manifest. `helm.template` shows a `Secret` in full. Both are printed on your terminal
-  and stored in the state folder; neither reaches the assistant or the audit log.
+- **`helm.template` shows a `Secret` in full**, on your terminal and in the state folder.
+  It reaches neither the assistant nor the audit log. In a `kubernetes.diff`, `kubectl`
+  masks the data of a `Secret`, and OpsForge leaves out the copy of its manifest that an
+  earlier `kubectl apply` kept in an annotation. A secret value in any other object, such
+  as a `ConfigMap`, is shown.
 - **`applied` is not "running".** OpsForge does not wait for pods.
 - `kubectl` keeps a discovery cache in `~/.kube/cache`, which a program running as you
   can change.

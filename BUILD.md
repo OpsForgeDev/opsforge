@@ -19,7 +19,7 @@ Decision record: [0006](docs/decisions/0006-kubernetes-and-helm.md), proposed.
 | `helm.template`, `helm.install`, `helm.upgrade` | The same with the rendered manifest. `upgrade` uses `--reset-values` |
 | Targets | `KUBE_CONTEXT`, `KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`. Another server than the confirmed one is refused |
 | Protected mode | Refuses a context with a credential program; the tools get the system's `PATH` |
-| Found while building | A planted `~/.kube/kuberc` turned `apply` into a dry run that was reported as applied; it is switched off. `helm upgrade` without values took those of the last release. `kubectl diff` shows a secret that an earlier apply kept in an annotation: a known limit |
+| Found while building | A planted `~/.kube/kuberc` turned `apply` into a dry run that was reported as applied; it is switched off. `helm upgrade` without values took those of the last release. `kubectl diff` showed a secret that an earlier apply kept in an annotation; that line is left out |
 
 Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of a person:
 
@@ -27,7 +27,7 @@ Tested on Linux amd64, not emulated, on 2027-01-01, with a test key in place of 
 |---|---|
 | `go vet`; all tests, as root with the race detector and as another user without it | passed |
 | `TestClusterFlow`: `kubectl` 1.37.4, then 1.34.1, and Helm 4.3.3 on k3s 1.37.4 | passed |
-| The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison) | each failed, as it should |
+| The same tests with one protection removed at a time (`kuberc`, `--reset-values`, server check, single use, file comparison, the hidden secret) | each failed, as it should |
 
 **Not tested:** macOS and Linux arm64; a real approval of these steps; pods, which could
 not start on that machine; a managed cluster; Helm 3.

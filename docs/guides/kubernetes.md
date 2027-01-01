@@ -52,7 +52,7 @@ switched off.
 - The namespace must exist before `diff`. A `Namespace` and objects in it, or a custom
   resource and its definition, need two rounds.
 - No Kustomize.
-- A diff can show a secret; see [known limits](../security/known-limits.md).
+- A secret value outside a `Secret` is shown; see [known limits](../security/known-limits.md).
 
 ## What has been run
 

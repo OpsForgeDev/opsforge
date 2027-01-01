@@ -357,6 +357,19 @@ func TestClusterFlow(t *testing.T) {
 	if got := value("a", "k"); got != "two" || !strings.Contains(r.lastScreen(), "v1.ConfigMap."+ns+".a +1 -1") || !strings.Contains(r.lastScreen(), "+  k: two") {
 		t.Fatal(got, r.lastScreen())
 	}
+	// A secret value that an earlier apply kept in an annotation is not shown.
+	secret := func(password, label string) string {
+		return "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\n  annotations:\n    zz: " + label + "\nstringData:\n  password: " + password + "\n"
+	}
+	r.put("secret.yaml", secret("hunter2", "one"))
+	r.run("kubernetes.apply", "dev", map[string]string{"path": "secret.yaml", "diff": r.run("kubernetes.diff", "dev", map[string]string{"path": "secret.yaml"})["diff"]})
+	r.put("secret.yaml", secret("hunter3", "two"))
+	r.stdout.Reset()
+	diff = r.run("kubernetes.diff", "dev", map[string]string{"path": "secret.yaml"})["diff"]
+	r.run("kubernetes.apply", "dev", map[string]string{"path": "secret.yaml", "diff": diff})
+	if s := r.stdout.String() + r.lastScreen(); strings.Contains(s, "hunter") || !strings.Contains(s, "(left out") || !strings.Contains(s, "zz: two") {
+		t.Fatal(s)
+	}
 	// No difference is a result too.
 	r.run("kubernetes.diff", "dev", map[string]string{"path": "k8s"})
 	// A manifest cannot leave the confirmed namespace, and a broken one fails.

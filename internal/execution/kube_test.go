@@ -58,6 +58,28 @@ func TestDiffCounts(t *testing.T) {
 	}
 }
 
+// kubectl masks the data of a Secret, but not the copy of its manifest that an
+// earlier apply left in an annotation. Only that line, and only in a Secret, goes.
+func TestHideAppliedSecrets(t *testing.T) {
+	const applied = `{"apiVersion":"v1","kind":"Secret","stringData":{"password":"hunter2"}}`
+	object := func(name, body string) string {
+		return "--- /t/LIVE-1/" + name + "\n+++ /t/MERGED-1/" + name + "\n@@ -1,2 +1,3 @@\n a: b\n" + body + "\n+c: d\n"
+	}
+	for _, sign := range []string{" ", "+", "-"} {
+		got := HideAppliedSecrets(object("v1.Secret.web.s", sign+"      "+applied))
+		if strings.Contains(got, "hunter2") || !strings.Contains(got, "\n"+sign+"      (left out") || !strings.Contains(got, "+c: d\n") {
+			t.Errorf("%q: %s", sign, got)
+		}
+	}
+	// The same text elsewhere is shown: leaving it out could hide a change.
+	for _, text := range []string{object("v1.ConfigMap.web.s", "+      "+applied),
+		object("v1.ConfigMap.web.s", "+++ /t/MERGED-1/v1.Secret.web.s") + "@@ -9 +9 @@\n+      " + applied + "\n", "", "no diff"} {
+		if got := HideAppliedSecrets(text); got != text {
+			t.Errorf("changed:\n%s\n%s", text, got)
+		}
+	}
+}
+
 func TestDynamicTemplates(t *testing.T) {
 	root := t.TempDir()
 	write := func(p, s string) {
