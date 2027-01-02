@@ -3,6 +3,7 @@ package execution
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -60,10 +61,66 @@ func TestParseAnsible(t *testing.T) {
 	}
 }
 
+// A root-owned .pth file can lead a real Python to a folder that root does not own.
+func TestCheckAnsiblePth(t *testing.T) {
+	const system = "/usr/bin/python3"
+	env := filepath.Join(t.TempDir(), "env")
+	if out, err := exec.Command(system, "-m", "venv", "--without-pip", env).CombinedOutput(); err != nil {
+		t.Skipf("no Python that makes an environment: %v %s", err, out)
+	}
+	sites, _ := filepath.Glob(filepath.Join(env, "lib", "python3*", "site-packages"))
+	if len(sites) != 1 {
+		t.Fatal(sites)
+	}
+	for _, n := range []string{"ansible-playbook", "ansible-inventory"} {
+		os.WriteFile(filepath.Join(env, "bin", n), []byte("#!"+filepath.Join(env, "bin", "python3")+"\n"), 0o755)
+	}
+	outside := t.TempDir()
+	check := func(p string) error {
+		if p == outside || strings.HasPrefix(p, outside+"/") {
+			return errors.New("is not root's")
+		}
+		return nil
+	}
+	pth, ran := filepath.Join(sites[0], "x.pth"), filepath.Join(t.TempDir(), "ran")
+	for _, c := range []struct{ text, want string }{
+		{"# " + outside + "\n\nimport os; os.environ.get('A')\n", ""},
+		{outside + "\n", "is not root's"},
+		{outside + "/later\nimport os; open('" + ran + "', 'w')\n", "is not root's"},
+		{"import sys; sys.path.insert(0, '" + outside + "')\n", "is not root's"},
+		{"import __editable___ansible_core_finder\n", "--editable"},
+	} {
+		os.WriteFile(pth, []byte(c.text), 0o644)
+		err := CheckAnsible(filepath.Join(env, "bin", "ansible-playbook"), check)
+		if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: %v", c.text, err)
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("an import line ran before the folders were checked")
+	}
+}
+
+func TestSSHSetting(t *testing.T) {
+	for _, n := range []string{"ansible_ssh_args", "ansible_ssh_common_args", "ansible_ssh_extra_args", "ansible_ssh_executable", "ansible_sftp_extra_args",
+		"ansible_scp_extra_args", "ansible_sftp_executable", "ansible_scp_executable", "ansible_ssh_pkcs11_provider", "ansible_control_path",
+		"ansible_host_key_checking", "ansible_ssh_host_key_checking", "ansible_ssh_something_new"} {
+		if !sshSetting(n) || !reElsewhere.MatchString(n+": x") {
+			t.Error("no warning for", n)
+		}
+	}
+	for _, n := range []string{"ansible_host", "ansible_ssh_private_key_file", "ansible_python_interpreter", "ansible_become_user", "motd"} {
+		if sshSetting(n) {
+			t.Error("a warning for", n)
+		}
+	}
+}
+
 func TestReadPlaybooks(t *testing.T) {
 	root := t.TempDir()
 	for p, text := range map[string]string{
-		"hosts.ini":              "a ansible_host=10.0.0.1 ansible_connection=ssh\n",
+		"hosts.ini":              "a ansible_host=10.0.0.1 ansible_connection=ssh note=\"{{ lookup('pipe', 'id') }}\"\n",
+		"json.yml":               "{\"a\": \"{{ lookup(\\\"ansible.builtin.lines\\\", 'id') }}\"}\n",
 		"plain.yml":              "- hosts: web\n  tasks:\n  - copy: {src: a, dest: /b}\n    check_mode: true\n  # the connection is fine\n",
 		"a.yml":                  "- hosts: localhost\n",
 		"b.yml":                  "  - ansible.builtin.add_host: {name: x}\n  - {shell: id, delegate_to: 10.0.0.9}\n",
@@ -86,7 +143,7 @@ func TestReadPlaybooks(t *testing.T) {
 	if want := []string{"ansible.builtin.add_host in b.yml", "ansible_host in c.yml", "ansible_ssh_common_args in roles/r/vars/main", "connection in c.yml", "delegate_to in b.yml", "localhost in a.yml"}; !slices.Equal(n.Elsewhere, want) {
 		t.Error(n.Elsewhere)
 	}
-	if want := []string{"a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
+	if want := []string{"a lines lookup in json.yml", "a pipe lookup in hosts.ini", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
 		t.Error(n.InCheck)
 	}
 	if !slices.Equal(n.Code, []string{"library/m.py"}) || !n.Config {

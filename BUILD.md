@@ -41,16 +41,33 @@ Tested on 2027-01-02, before the first commit, on macOS arm64 and Colima's `defa
 Both Ansible tests plant plugins in the home folder, and the Linux one a `ProxyCommand` in the
 ssh configuration. None ran. An Ansible with one module that others can change is refused.
 
-Found in review: protected mode did not check `ansible-inventory`, the program that reads the
-inventory. It now has to belong to root and start the same Python. A unit test covers it.
+After the first commit, `check-ansible.sh` grew: two hosts, one behind a jump host, a key that
+only an ssh agent has, `become`, collections, and `--old` for older versions. Passed with a
+test key:
 
-**Not tested:** Touch ID, a protected install with Ansible on macOS, `become`, an ssh agent, a
-jump host, collections, more than one host, `ansible-core` older than 2.19.
+| `ansible-core` | Where |
+|---|---|
+| 2.14.18 (Debian 12 package), 2.16.20, 2.17.14, 2.18.20, 2.22.1 | protected mode, Linux arm64 |
+| 2.15.13 on Apple's Python 3.9, 2.22.1 | unprotected mode, macOS |
+
+Found in review and fixed, each with a unit test:
+
+- Protected mode did not check `ansible-inventory`, the program that reads the inventory.
+- Protected mode did not follow `.pth` files, so a root-owned one could lead Python to a
+  folder that others can change. Editable installs are refused.
+- A `pipe` lookup in the inventory ran during a check without a warning. Reproduced.
+- Settings for `sftp`, `scp` and PKCS#11 in the inventory gave no warning.
+
+The trust rule accepts Apple's Python, tried with an environment outside `/usr/local`.
+
+**Not tested:** Touch ID, a protected install with Ansible on macOS, `ansible-core` older than
+2.14.18, `become` by other means than `sudo`.
 
 **Waiting for the owner:**
 
 1. The agent with a real assistant; see "Your checks", 5.
-2. `sh scripts/check-ansible.sh --touch` on macOS, with Touch ID.
+2. `sh scripts/check-ansible.sh --touch` on macOS, with Touch ID. It offers to make the
+   Ansible that root owns.
 
 ## Release 0.0.5, 2027-01-01
 

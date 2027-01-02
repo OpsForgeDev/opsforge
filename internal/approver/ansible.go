@@ -69,6 +69,12 @@ func (a *Approver) buildAnsible(p *prepared, root, tool, childPath string, fixed
 		return err
 	}
 
+	if a.Protected {
+		if err := ansible.Check(a.Trust.Check); err != nil {
+			return fmt.Errorf("protected mode does not run this Ansible: %w. %s", err, execution.ProtectAnsible)
+		}
+	}
+
 	inventory, playbook := v(project.AnsibleInventory), catalog.Value(op.Params, "playbook")
 	for _, f := range []string{inventory, playbook} {
 		if err := noLinks(root, f); err != nil {

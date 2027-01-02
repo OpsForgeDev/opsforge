@@ -36,14 +36,15 @@ step.
 | `ansible_user`, `ansible_port`, `ansible_ssh_private_key_file` and the like in the inventory | `ANSIBLE_*` variables of your shell |
 
 Put what you have in `~/.ssh/config`, such as a jump host, into the inventory as
-`ansible_ssh_common_args`. The review then warns that it changes how ssh connects.
+`ansible_ssh_common_args`. The review warns about each setting that can change how ssh, `sftp`
+or `scp` connects or what it starts here.
 
 ## What a check does not show
 
 - **Tasks that run commands are skipped**: `command`, `shell`, `raw` and `script`. The
   review of the run says how many tasks were skipped.
 - **A task with `check_mode: false` runs for real during the check**, and so does a `pipe`
-  lookup, on this machine. The review names the files it finds them in.
+  or `lines` lookup, on this machine, also one in the inventory. The review names the files it finds them in.
 - A task that depends on an earlier change can fail in a check and work in a run.
 - **The hosts can change between the check and the run.** Nothing compares them again.
 
@@ -53,12 +54,17 @@ Ansible is Python code in many files, and protected mode needs all of it to belo
 with its Python. `opsforge doctor` says whether it does. To make such an environment:
 
     sudo install -d -o 0 -g 0 -m 755 /usr/local/opsforge-tools
-    sudo python3 -m venv /usr/local/opsforge-tools/ansible
-    sudo /usr/local/opsforge-tools/ansible/bin/pip install ansible-core
+    sudo /usr/bin/python3 -m venv /usr/local/opsforge-tools/ansible
+    sudo -H /usr/local/opsforge-tools/ansible/bin/pip install ansible-core
     export PATH=/usr/local/opsforge-tools/ansible/bin:"$PATH"
 
-`python3` must itself belong to root, as the one of a Linux distribution does. **The one from
-Homebrew does not**, so on macOS you need another Python or unprotected mode.
+The Python must itself belong to root, as `/usr/bin/python3` does. **The one from Homebrew does
+not.** On macOS `/usr/bin/python3` comes with Apple's Command Line Tools. It is Python 3.9, so
+`pip` installs `ansible-core` 2.15, which gets no more fixes. For a newer one you need another
+Python that root owns, or unprotected mode.
+
+A package installed with `pip install --editable`, and a `.pth` file that leads to a folder
+others can change, are refused.
 
 ## Limits
 
@@ -74,15 +80,19 @@ Homebrew does not**, so on macOS you need another Python or unprotected mode.
 
 ## What has been run
 
-Each against a disposable container over ssh, and with planted plugins that did not run:
+Each against disposable containers over ssh, on Linux arm64 unless it says otherwise:
 
 | Ansible | Where | Approval |
 |---|---|---|
-| `ansible-core` 2.22.1 | Linux arm64, protected mode | a test key |
-| `ansible-core` 2.22.1 | macOS, Apple silicon, unprotected mode | a test key |
+| `ansible-core` 2.16.20, 2.17.14, 2.18.20, 2.22.1, and 2.14.18 as Debian 12 packages it | protected mode | a test key |
+| `ansible-core` 2.15.13 and 2.22.1 | macOS, Apple silicon, unprotected mode | a test key |
 | `ansible-core` 2.19 | Linux arm64 and amd64 (Rosetta), protected install | `sudo` |
 
-To run the first two yourself: `sh scripts/check-ansible.sh`.
+The first two also cover two hosts at once, one of them behind a jump host, a key that only
+an ssh agent has, `become` without a password, and a collection in the project. On Linux
+also one in `/usr/share/ansible/collections`.
 
-**Not tested:** Touch ID, a protected install on macOS, `become`, an ssh agent, a jump host,
-collections, more than one host, and a version older than 2.19.
+To run them yourself: `sh scripts/check-ansible.sh`, and `--old` for the older versions.
+
+**Not tested:** Touch ID, a protected install with Ansible on macOS, a version older than
+2.14.18, and `become` by other means than `sudo`.

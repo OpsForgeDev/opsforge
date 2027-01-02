@@ -64,4 +64,5 @@ The program itself is a script of a few lines: what runs is a folder of Python c
 - Vault, and passwords for `sudo` and ssh, do not work.
 - Roles and collections must be in the project.
 - On macOS, protected mode needs a Python that root owns. The one from Homebrew is not.
+  Apple's is, but it is 3.9, which limits `ansible-core` to 2.15.
 - Any change to a file of the project asks for a new check.

@@ -261,3 +261,62 @@ func TestAnsibleFlow(t *testing.T) {
 		t.Errorf("a planted plugin ran: %s", b)
 	}
 }
+
+// Several machines at once, one of them only through the other, with the key in an ssh
+// agent, as root, and with code from collections. scripts/check-ansible.sh sets:
+//
+//	OPSFORGE_TEST_ANSIBLE_REACH    a YAML inventory with the hosts box and far
+//	OPSFORGE_TEST_ANSIBLE_REACHED  where it leads
+//	OPSFORGE_TEST_ANSIBLE_POSIX    1 when the collection ansible.posix is installed for all
+func TestAnsibleReach(t *testing.T) {
+	inventory := os.Getenv("OPSFORGE_TEST_ANSIBLE_REACH")
+	if inventory == "" {
+		t.Skip("no test hosts named: several hosts, a jump host, an agent and become were not tested")
+	}
+	r := newRig(t)
+	r.a.Protected = os.Getenv("OPSFORGE_TEST_ANSIBLE_ROOT") == "1"
+	r.register()
+	r.put("hosts.yml", inventory)
+	r.target("dev", false, map[string]string{project.AnsibleInventory: "hosts.yml", project.AnsibleHosts: os.Getenv("OPSFORGE_TEST_ANSIBLE_REACHED")})
+	r.put("collections/ansible_collections/demo/tools/galaxy.yml", "namespace: demo\nname: tools\nversion: 1.0.0\n")
+	r.put("collections/ansible_collections/demo/tools/roles/note/tasks/main.yml", "- copy: {content: \"note\\n\", dest: /etc/opsforge-note}\n")
+	r.put("collections/ansible_collections/demo/tools/plugins/modules/mark.py", `import os
+from ansible.module_utils.basic import AnsibleModule
+m = AnsibleModule({"path": {"type": "str"}}, supports_check_mode=True)
+new = not os.path.exists(m.params["path"])
+if new and not m.check_mode:
+    open(m.params["path"], "w").close()
+m.exit_json(changed=new)
+`)
+	tasks, want := "  - demo.tools.mark: {path: /etc/opsforge-mark}\n", "2 to change"
+	if os.Getenv("OPSFORGE_TEST_ANSIBLE_POSIX") == "1" {
+		tasks += "  - ansible.posix.authorized_key: {user: root, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA opsforge-check}\n"
+		want = "3 to change"
+	}
+	r.put("site.yml", "- hosts: web\n  gather_facts: false\n  become: true\n  roles: [demo.tools.note]\n  tasks:\n"+tasks)
+	r.put("read.yml", "- hosts: web\n  gather_facts: false\n  tasks:\n  - stat: {path: \"{{ item }}\"}\n    loop: [/etc/opsforge-note, /etc/opsforge-mark]\n    register: s\n"+
+		"  - assert: {that: \"(s.results | selectattr('stat.exists') | map(attribute='stat.pw_name') | list) == want\"}\n    vars: {want: \"{{ lookup('file', 'want') | from_json }}\"}\n")
+	owners := func(want string) {
+		t.Helper()
+		r.put("want", want)
+		r.run("ansible.check", "dev", map[string]string{"playbook": "read.yml"})
+	}
+
+	// Without the agent nobody gets in, so it is the agent that opens the way after.
+	r.a.Host.SSHAgent = ""
+	if r.a.Approve(r.op("ansible.check", "dev", play)) == nil {
+		t.Fatal("reached the machines without the agent")
+	}
+	r.a.Host.SSHAgent = os.Getenv("SSH_AUTH_SOCK")
+	owners("[]")
+	r.run("ansible.check", "dev", play)
+	owners("[]")
+	r.run("ansible.run", "dev", with(r.run("ansible.check", "dev", play)["check"]))
+	s := r.lastScreen()
+	for _, w := range []string{"check of box: " + want, "check of far: " + want, "the inventory changes how ssh connects: ansible_ssh_common_args", "collections/ansible_collections/demo/tools/plugins/modules/mark.py"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("no %q in %s", w, s)
+		}
+	}
+	owners(`["root", "root"]`)
+}

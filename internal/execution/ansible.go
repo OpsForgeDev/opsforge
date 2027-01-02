@@ -87,6 +87,9 @@ func parseAnsible(out, home string) (Ansible, error) {
 	return a, nil
 }
 
+// Check applies the trust rule to the package that was really loaded.
+func (a Ansible) Check(check func(string) error) error { return checkTree(a.Package, check) }
+
 // Inputs binds the code of Ansible: the file ansible-playbook only starts it.
 func (a Ansible) Inputs() ([]operation.Input, error) {
 	sum, n, err := Tree(a.Package, ".", func(p string, dir bool) bool { return dir && filepath.Base(p) == "__pycache__" })
@@ -118,8 +121,23 @@ except FileNotFoundError:
 for base in sorted(bases):
     sys.prefix = sys.exec_prefix = base
     found += site.getsitepackages([base])
+# A .pth file adds folders, and its import lines run at every start.
+for folder in list(found):
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if name.endswith(".pth"):
+            with open(os.path.join(folder, name), encoding="utf-8-sig") as f:
+                for line in f:
+                    if line.startswith(("import ", "import\t")):
+                        if "__editable__" in line:
+                            sys.exit("editable")
+                    elif line.strip() and not line.startswith("#"):
+                        found.append(os.path.join(folder, line.rstrip()))
 print(json.dumps(sorted(set(found))))
 `
+
+// pythonPath is the same from a full start, once what that runs was checked: an import
+// line can add folders too.
+const pythonPath = `import json, sys; print(json.dumps([p for p in sys.path if p]))`
 
 // ansibleSystem are folders of the system that Ansible reads besides its home.
 var ansibleSystem = []string{"/etc/ansible", "/usr/share/ansible"}
@@ -156,14 +174,21 @@ func CheckAnsible(tool string, check func(string) error) error {
 			}
 		}
 	}
-	out, err := Output(python, []string{"-I", "-S", "-c", pythonFolders}, "/", []string{"PATH=" + SystemPath})
-	var dirs []string
-	if err != nil || json.Unmarshal(out, &dirs) != nil || len(dirs) == 0 {
-		return fmt.Errorf("cannot read from %s where it loads modules", python)
-	}
-	for _, dir := range append(dirs, ansibleSystem...) {
-		if err := checkTree(dir, check); err != nil {
-			return fmt.Errorf("Ansible loads code from %s, and %v", dir, err)
+	checked := map[string]bool{}
+	for _, ask := range [][]string{{"-I", "-S", "-c", pythonFolders}, {"-I", "-c", pythonPath}} {
+		out, err := Output(python, ask, "/", []string{"PATH=" + SystemPath})
+		var dirs []string
+		if err != nil || json.Unmarshal(out, &dirs) != nil || len(dirs) == 0 {
+			return fmt.Errorf("cannot tell where %s loads modules from. A package installed with pip install --editable is not accepted", python)
+		}
+		for _, dir := range append(dirs, ansibleSystem...) {
+			if checked[dir] {
+				continue
+			}
+			checked[dir] = true
+			if err := checkTree(dir, check); err != nil {
+				return fmt.Errorf("Ansible loads code from %s, and %v", dir, err)
+			}
 		}
 	}
 	return nil
@@ -252,9 +277,18 @@ func ReadInventory(tool string, env []string, file, home string) (Hosts, error) 
 	return parseInventory(out)
 }
 
-// sshSettings are variables of a host that change how ssh connects.
-var sshSettings = []string{"ansible_ssh_args", "ansible_ssh_common_args", "ansible_ssh_executable", "ansible_ssh_extra_args",
-	"ansible_host_key_checking", "ansible_ssh_host_key_checking"}
+// sshSetting says whether a variable of a host can change how ssh connects or what it
+// starts here. A setting that is not known to be harmless counts.
+func sshSetting(name string) bool {
+	return reSSHSetting.MatchString(name) && !slices.Contains(sshHarmless, name)
+}
+
+var (
+	reSSHSetting = regexp.MustCompile(`^ansible_(ssh|sftp|scp|sshpass|control|host_key|paramiko)_`)
+	sshHarmless  = []string{"ansible_ssh_private_key_file", "ansible_ssh_private_key", "ansible_ssh_private_key_passphrase",
+		"ansible_ssh_pass", "ansible_ssh_password", "ansible_ssh_pipelining", "ansible_ssh_retries", "ansible_ssh_timeout",
+		"ansible_ssh_transfer_method", "ansible_ssh_use_tty", "ansible_ssh_verbosity", "ansible_sftp_batch_mode", "ansible_sshpass_prompt"}
+)
 
 var (
 	reSSHHost = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
@@ -300,8 +334,8 @@ func parseInventory(out []byte) (Hosts, error) {
 			return Hosts{}, fmt.Errorf("the inventory, host %s: %w", h, err)
 		}
 		found.List = append(found.List, address)
-		for _, n := range sshSettings {
-			if _, ok := meta.Hostvars[h][n]; ok {
+		for n := range meta.Hostvars[h] {
+			if sshSetting(n) {
 				found.SSH = append(found.SSH, n)
 			}
 		}
@@ -385,16 +419,16 @@ type PlaybookNotes struct {
 }
 
 var (
-	reElsewhere = regexp.MustCompile(`(?m)(?:^|[\s{,"'])((?:ansible\.builtin\.)?add_host|delegate_to|local_action|connection|ansible_(?:connection|host|port|user|ssh_[a-z_]+|host_key_checking|paramiko_[a-z_]+))["']?[ \t]*[:=]`)
+	reElsewhere = regexp.MustCompile(`(?m)(?:^|[\s{,"'])((?:ansible\.builtin\.)?add_host|delegate_to|local_action|connection|ansible_(?:connection|host|port|user|(?:ssh|sftp|scp|sshpass|control|host_key|paramiko)_[a-z0-9_]+))["']?[ \t]*[:=]`)
 	reLocalPlay = regexp.MustCompile(`(?m)^[\s-]*["']?hosts["']?[ \t]*:.*\b(localhost|127\.0\.0\.1)\b`)
 	reInCheck   = regexp.MustCompile(`(?m)(?:^|[\s{,"'])check_mode["']?[ \t]*:[ \t]*([^\s,}#]*)`)
-	rePipe      = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*["'](?:ansible\.builtin\.)?pipe["']|\bwith_pipe["']?[ \t]*:`)
+	rePipe      = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*\\?["'](?:ansible\.builtin\.)?(pipe|lines)\\?["']|\bwith_(?:ansible\.builtin\.)?(pipe|lines)["']?[ \t]*:`)
 )
 
 const maxPlaybook = 1 << 20
 
-// ReadPlaybooks reads the text of every file of the project but the inventory, whose
-// hosts a person confirmed. It is a search for words, not a parser: what it does
+// ReadPlaybooks reads the text of every file of the project. Of the inventory, whose
+// hosts a person confirmed, only what starts programs here counts. It is a search for words, not a parser: what it does
 // not find may still be there.
 func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 	var n PlaybookNotes
@@ -413,7 +447,7 @@ func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || p == inventory {
+		if !d.Type().IsRegular() {
 			return nil // links are refused when the files are bound
 		}
 		if p == "ansible.cfg" {
@@ -437,6 +471,12 @@ func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 			n.Elsewhere = append(n.Elsewhere, "large file, not read: "+p)
 			return nil
 		}
+		for _, m := range rePipe.FindAllSubmatch(data, -1) {
+			n.InCheck = append(n.InCheck, "a "+string(m[1])+string(m[2])+" lookup in "+p)
+		}
+		if p == inventory {
+			return nil
+		}
 		for _, m := range reElsewhere.FindAllSubmatch(data, -1) {
 			n.Elsewhere = append(n.Elsewhere, string(m[1])+" in "+p)
 		}
@@ -447,9 +487,6 @@ func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 			if v := strings.ToLower(strings.Trim(string(m[1]), `"'`)); v != "true" && v != "yes" && v != "on" {
 				n.InCheck = append(n.InCheck, "check_mode in "+p)
 			}
-		}
-		if rePipe.Match(data) {
-			n.InCheck = append(n.InCheck, "a pipe lookup in "+p)
 		}
 		return nil
 	})
