@@ -1,7 +1,7 @@
 # Started by scripts/check-ansible.sh in a throwaway project. Proposes each step as an
 # assistant would and answers the questions; the proof of presence is the person's.
 set timeout 180
-lassign $argv ofg hosts machine
+lassign $argv ofg hosts machine daemon
 proc die {msg} { puts "\nFAIL $msg"; exit 1 }
 proc ok {msg} { puts "\nok   $msg\n" }
 proc has {log text} { return [expr {[string first $text $log] >= 0}] }
@@ -66,7 +66,7 @@ put site.yml "- hosts: web
   - copy: {content: \"from opsforge\\n\", dest: /home/ops/motd}
   - command: cp /home/ops/motd /home/ops/copy
 "
-proc there {} { global machine; return [exec docker exec $machine ls /home/ops] }
+proc there {} { global machine daemon; return [exec docker --host $daemon exec $machine ls /home/ops] }
 step ansible.check {{"playbook":"site.yml"}}
 if {[there] ne ""} { die "the check changed the machine" }
 set check [field $::refs check]

@@ -6,7 +6,8 @@
 #   sh scripts/check-ansible.sh --old      # the older Ansible versions, in containers only
 # It uses the Ansible on PATH, in unprotected mode, and without --touch also one that
 # root owns, in protected mode, in a second container. --touch uses the one in
-# /usr/local/opsforge-tools/ansible, and offers to make it with sudo; it stays there.
+# /usr/local/opsforge-tools/ansible, and offers to make it with sudo; it stays there. It
+# adds one key to /etc/opsforge/approvers with sudo, and removes it at the end.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
@@ -27,8 +28,13 @@ if [ "$old" = 1 ]; then
 fi
 name=opsforge-check-ansible-$$
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/opsforge-ansible.XXXXXX")
+key=''
 cleanup() {
 	status=$?
+	if [ -n "$key" ] && o approver list | grep -qx "$key"; then
+		echo "== remove the key of this check"
+		o approver remove "$key" || { status=1; echo "NOT REMOVED: opsforge approver remove $key"; }
+	fi
 	docker rm -f "$name" "$name-2" "$name-3" "$name-far" "$name-far2" >/dev/null 2>&1 || true
 	[ -z "${agent:-}" ] || kill "$agent" 2>/dev/null || true
 	docker network rm "$name" "$name-inner" >/dev/null 2>&1 || true
@@ -38,6 +44,8 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+# --touch changes HOME, where Docker keeps which daemon is selected.
+daemon=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}')}
 docker version >/dev/null 2>&1 || stop "Docker does not answer. With Colima: colima start"
 command -v ssh-keygen >/dev/null || stop "ssh-keygen is missing"
 local=1
@@ -90,14 +98,18 @@ if [ "$touch" = 1 ]; then
 	grep -E "install:|ansible" "$tmp/doctor"
 	! grep -q "^WARN ansible-playbook" "$tmp/doctor" || stop "the install would refuse this Ansible, see above"
 	echo "== make and trust a key for this check"
-	o approver create
+	before=$(o approver list)
 	if [ "$(uname -s)" = Darwin ]; then
-		o approver enroll "$(basename "$(ls "$tmp/home/Library/Application Support/opsforge/keys/"*.pub)" .pub)"
-	else
+		o approver create
+		key=$(basename "$(ls "$tmp/home/Library/Application Support/opsforge/keys/"*.pub)" .pub)
+		o approver enroll "$key"
+	elif [ "$before" = "no approver is enrolled" ]; then
+		o approver create
 		o approver enroll
+		key=$(o approver list)
 	fi
 	printf '[web]\nbox %s\n' "$(vars 127.0.0.1 "ansible_port=$port" "$tmp")" >"$tmp/check/hosts.ini"
-	(cd "$tmp/check" && env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u XDG_STATE_HOME HOME="$tmp/home" expect -f "$here/scripts/e2e/ansible.exp" "$ofg" "ops@127.0.0.1:$port" "$name-2")
+	(cd "$tmp/check" && env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u XDG_STATE_HOME HOME="$tmp/home" expect -f "$here/scripts/e2e/ansible.exp" "$ofg" "ops@127.0.0.1:$port" "$name-2" "$daemon")
 	o audit verify
 	echo "ANSIBLE: passed with your approval ($("$ofg" version), $(head -1 "$tmp/version"), $(uname -s) $(uname -m))"
 	exit 0

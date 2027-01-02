@@ -64,14 +64,20 @@ Found in review and fixed, each with a unit test:
 
 The trust rule accepts Apple's Python, tried with an environment outside `/usr/local`.
 
-**Not tested:** Touch ID, a protected install with Ansible on macOS, `ansible-core` older than
-2.14.18, `become` by other means than `sudo`.
+**Owner check on macOS, 2027-01-02, passed:** the build of `afbc223`, installed over 0.0.5 with
+`install.sh --from`, and `check-ansible.sh --touch`. `ansible-core` 2.15.13 on Apple's Python,
+both owned by root. Registration, target, `ansible.check` and `ansible.run` were approved
+through the Touch ID helper; the audit log verified. A first run stopped after the check, by
+two mistakes in the script: it looked for Docker in the temporary home folder, and it left its
+key enrolled. Both are fixed, and the second run removed its key.
+
+**Not tested:** `ansible-core` older than 2.14.18, `become` by other means than `sudo`, and on
+macOS in protected mode: several hosts, a jump host, `become` and collections.
 
 **Waiting for the owner:**
 
 1. The agent with a real assistant; see "Your checks", 5.
-2. `sh scripts/check-ansible.sh --touch` on macOS, with Touch ID. It offers to make the
-   Ansible that root owns.
+2. Accepting decision record 0008.
 
 ## Release 0.0.5, 2027-01-01
 

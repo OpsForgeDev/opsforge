@@ -89,12 +89,14 @@ Each against disposable containers over ssh, on Linux arm64 unless it says other
 | `ansible-core` 2.16.20, 2.17.14, 2.18.20, 2.22.1, and 2.14.18 as Debian 12 packages it | protected mode | a test key |
 | `ansible-core` 2.15.13 and 2.22.1 | macOS, Apple silicon, unprotected mode | a test key |
 | `ansible-core` 2.19 | Linux arm64 and amd64 (Rosetta), protected install | `sudo` |
+| `ansible-core` 2.15.13 on Apple's Python 3.9 | macOS, Apple silicon, protected install, one host | a person, through the Touch ID helper |
 
 The first two also cover two hosts at once, one of them behind a jump host, a key that only
 an ssh agent has, `become` without a password, and a collection in the project. On Linux
 also one in `/usr/share/ansible/collections`.
 
-To run them yourself: `sh scripts/check-ansible.sh`, and `--old` for the older versions.
+To run them yourself: `sh scripts/check-ansible.sh`, `--old` for the older versions, and
+`--touch` for the last one.
 
-**Not tested:** Touch ID, a protected install with Ansible on macOS, a version older than
-2.14.18, and `become` by other means than `sudo`.
+**Not tested:** a version older than 2.14.18, `become` by other means than `sudo`, and, in a
+protected install on macOS, several hosts, a jump host, `become` and collections.
