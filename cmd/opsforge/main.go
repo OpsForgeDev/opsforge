@@ -675,10 +675,10 @@ func (a *app) ansible(tool, safe string) (env []string, home string, done func()
 	if a.protected {
 		check := trust.Policy{}.Check
 		if err := check(tool); err != nil {
-			return nil, "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it", tool)
+			return nil, "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it. %s", tool, execution.ProtectAnsible)
 		}
 		if err := execution.CheckAnsible(tool, check); err != nil {
-			return nil, "", nil, fmt.Errorf("protected mode does not run this Ansible: %w", err)
+			return nil, "", nil, fmt.Errorf("protected mode does not run this Ansible: %w. %s", err, execution.ProtectAnsible)
 		}
 		fixed = append(fixed, operation.KV{Name: "PYTHONNOUSERSITE", Value: "1"})
 	}
@@ -691,7 +691,19 @@ func (a *app) ansible(tool, safe string) (env []string, home string, done func()
 		return nil, "", nil, err
 	}
 	host, path := execution.Host{Home: a.home}.For(execution.AnsibleTool, safe, a.protected)
-	return execution.Env(host, path, append(vars, fixed...)), home, func() { os.RemoveAll(home) }, nil
+	env = execution.Env(host, path, append(vars, fixed...))
+	// An old one takes plugins from the real home folder, whatever it is told.
+	found, err := execution.ReadAnsible(tool, env, home)
+	if err == nil && a.protected {
+		if err = found.Check(trust.Policy{}.Check); err != nil {
+			err = fmt.Errorf("protected mode does not run this Ansible: %w. %s", err, execution.ProtectAnsible)
+		}
+	}
+	if err != nil {
+		os.RemoveAll(home)
+		return nil, "", nil, err
+	}
+	return env, home, func() { os.RemoveAll(home) }, nil
 }
 
 // stored is the value that ~/.aws/config gives a variable that is not set yet, or
@@ -866,22 +878,16 @@ func (a *app) doctor(out io.Writer) error {
 				line(true, "docker: builds use the legacy builder, and Compose is refused: %v", err)
 			}
 		}
-		env := execution.Env(host, childPath, execution.Fixed(name))
+		env, done := execution.Env(host, childPath, execution.Fixed(name)), func() {}
 		if name == execution.AnsibleTool {
-			ansibleEnv, home, done, err := a.ansible(path, safe)
-			if err != nil {
-				line(false, "%s: %v. %s", name, err, execution.ProtectAnsible)
-				continue
-			}
-			_, err = execution.ReadAnsible(path, ansibleEnv, home)
-			done()
-			if err != nil {
+			var err error
+			if env, _, done, err = a.ansible(path, safe); err != nil {
 				line(false, "%s: %v", name, err)
 				continue
 			}
-			env = ansibleEnv
 		}
 		tool, err := execution.Identify(name, path, env)
+		done() // Ansible still needed its home.
 		if err != nil {
 			line(false, "%s: %v", name, err)
 			continue

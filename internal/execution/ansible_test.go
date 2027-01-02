@@ -131,6 +131,7 @@ func TestReadPlaybooks(t *testing.T) {
 		"roles/r/vars/main":      "ansible_ssh_common_args: -o ProxyCommand=x\n",
 		"library/m.py":           "x = 1\n",
 		"legacy.yml":             "- ansible.legacy.add_host: {name: x}\n- debug: {msg: \"{{ q('ansible.legacy.pipe', 'id') }}\"}\n- debug:\n  with_ansible.legacy.lines: id\n",
+		"quoted.yml":             "- debug: {msg: '{{ lookup(''pipe'', ''id'') }}'}\n- debug: {msg: '{{ q( ''ansible.builtin.lines'', ''id'') }}'}\n- debug: {msg: \"{{ lookup('pipeline', 'x') }}\"}\n",
 		"ansible.cfg":            "[defaults]\n",
 		".git/x.yml":             "- hosts: localhost\n",
 	} {
@@ -146,7 +147,7 @@ func TestReadPlaybooks(t *testing.T) {
 	if want := []string{"ansible.builtin.add_host in b.yml", "ansible.legacy.add_host in legacy.yml", "ansible_host in c.yml", "ansible_ssh_common_args in roles/r/vars/main", "connection in c.yml", "delegate_to in b.yml", "localhost in a.yml"}; !slices.Equal(n.Elsewhere, want) {
 		t.Error(n.Elsewhere)
 	}
-	if want := []string{"a lines lookup in json.yml", "a lines lookup in legacy.yml", "a pipe lookup in hosts.ini", "a pipe lookup in legacy.yml", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
+	if want := []string{"a lines lookup in json.yml", "a lines lookup in legacy.yml", "a lines lookup in quoted.yml", "a pipe lookup in hosts.ini", "a pipe lookup in legacy.yml", "a pipe lookup in quoted.yml", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
 		t.Error(n.InCheck)
 	}
 	if !slices.Equal(n.Code, []string{"library/m.py"}) || !n.Config {

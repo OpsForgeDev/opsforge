@@ -60,6 +60,11 @@ Found in review and fixed, each with a unit test:
   which loads code from the current folder. A planted `venv.py` ran; with `-I` it does not.
 - Code at the start of Python could add its own way to find modules. Refused now.
 - Names with `ansible.legacy.` gave no warning.
+- A `pipe` or `lines` lookup whose quotes are written twice, as inside a single-quoted YAML text,
+  gave no warning.
+- `opsforge init` and `project target` read the inventory with an Ansible that a step refuses,
+  because it takes plugins from the real home folder. Refused now.
+- `opsforge doctor` asked for the version after it had removed the empty home it made.
 
 The trust rule accepts Apple's Python, tried with an environment outside `/usr/local`.
 

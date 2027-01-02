@@ -428,7 +428,8 @@ var (
 	reElsewhere = regexp.MustCompile(`(?m)(?:^|[\s{,"'])((?:ansible\.(?:builtin|legacy)\.)?add_host|delegate_to|local_action|connection|ansible_(?:connection|host|port|user|(?:ssh|sftp|scp|sshpass|control|host_key|paramiko)_[a-z0-9_]+))["']?[ \t]*[:=]`)
 	reLocalPlay = regexp.MustCompile(`(?m)^[\s-]*["']?hosts["']?[ \t]*:.*\b(localhost|127\.0\.0\.1)\b`)
 	reInCheck   = regexp.MustCompile(`(?m)(?:^|[\s{,"'])check_mode["']?[ \t]*:[ \t]*([^\s,}#]*)`)
-	rePipe      = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*\\?["'](?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)\\?["']|\bwith_(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)["']?[ \t]*:`)
+	// A quote can be escaped, or written twice inside a single-quoted YAML text.
+	rePipe = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*(?:\\*["'])+(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)\\*["']|\bwith_(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)["']?[ \t]*:`)
 )
 
 const maxPlaybook = 1 << 20
