@@ -51,8 +51,8 @@ if [ "$touch" = 1 ]; then
 		read -r answer
 		[ "$answer" = y ] || stop "not made"
 		sudo install -d -o 0 -g 0 -m 755 "$tools"
-		sudo /usr/bin/python3 -m venv "$tools/ansible"
-		sudo -H "$tools/ansible/bin/pip" install -q ansible-core
+		sudo /usr/bin/python3 -I -m venv "$tools/ansible"
+		sudo -H "$tools/ansible/bin/python3" -I -m pip install -q ansible-core
 	fi
 	PATH=$tools/ansible/bin:$PATH
 fi

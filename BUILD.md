@@ -57,6 +57,10 @@ Found in review and fixed, each with a unit test:
   folder that others can change. Editable installs are refused.
 - A `pipe` lookup in the inventory ran during a check without a warning. Reproduced.
 - Settings for `sftp`, `scp` and PKCS#11 in the inventory gave no warning.
+- The command that OpsForge printed to make an Ansible that root owns ran `sudo python3 -m venv`,
+  which loads code from the current folder. A planted `venv.py` ran; with `-I` it does not.
+- Code at the start of Python could add its own way to find modules. Refused now.
+- Names with `ansible.legacy.` gave no warning.
 
 The trust rule accepts Apple's Python, tried with an environment outside `/usr/local`.
 

@@ -54,8 +54,8 @@ Ansible is Python code in many files, and protected mode needs all of it to belo
 with its Python. `opsforge doctor` says whether it does. To make such an environment:
 
     sudo install -d -o 0 -g 0 -m 755 /usr/local/opsforge-tools
-    sudo /usr/bin/python3 -m venv /usr/local/opsforge-tools/ansible
-    sudo -H /usr/local/opsforge-tools/ansible/bin/pip install ansible-core
+    sudo /usr/bin/python3 -I -m venv /usr/local/opsforge-tools/ansible
+    sudo -H /usr/local/opsforge-tools/ansible/bin/python3 -I -m pip install ansible-core
     export PATH=/usr/local/opsforge-tools/ansible/bin:"$PATH"
 
 The Python must itself belong to root, as `/usr/bin/python3` does. **The one from Homebrew does
@@ -63,8 +63,10 @@ not.** On macOS `/usr/bin/python3` comes with Apple's Command Line Tools. It is 
 `pip` installs `ansible-core` 2.15, which gets no more fixes. For a newer one you need another
 Python that root owns, or unprotected mode.
 
-A package installed with `pip install --editable`, and a `.pth` file that leads to a folder
-others can change, are refused.
+Refused are a package installed with `pip install --editable`, a `.pth` file that leads to a
+folder others can change, and one that changes how Python finds modules.
+
+`-I` matters: without it, Python run with `sudo` first looks for code in the folder you are in.
 
 ## Limits
 

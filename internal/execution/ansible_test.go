@@ -89,6 +89,8 @@ func TestCheckAnsiblePth(t *testing.T) {
 		{outside + "/later\nimport os; open('" + ran + "', 'w')\n", "is not root's"},
 		{"import sys; sys.path.insert(0, '" + outside + "')\n", "is not root's"},
 		{"import __editable___ansible_core_finder\n", "--editable"},
+		{"import sys; sys.meta_path.append(type('F', (), {'__module__': 'mine', 'find_spec': lambda *a: None})())\n", "finds modules"},
+		{"import sys; sys.path_hooks.append(type('F', (), {'__module__': 'mine'}))\n", "finds modules"},
 	} {
 		os.WriteFile(pth, []byte(c.text), 0o644)
 		err := CheckAnsible(filepath.Join(env, "bin", "ansible-playbook"), check)
@@ -128,6 +130,7 @@ func TestReadPlaybooks(t *testing.T) {
 		"roles/r/tasks/main.yml": "- command: id\n  check_mode: false\n- debug: {msg: \"{{ lookup('pipe', 'id') }}\"}\n",
 		"roles/r/vars/main":      "ansible_ssh_common_args: -o ProxyCommand=x\n",
 		"library/m.py":           "x = 1\n",
+		"legacy.yml":             "- ansible.legacy.add_host: {name: x}\n- debug: {msg: \"{{ q('ansible.legacy.pipe', 'id') }}\"}\n- debug:\n  with_ansible.legacy.lines: id\n",
 		"ansible.cfg":            "[defaults]\n",
 		".git/x.yml":             "- hosts: localhost\n",
 	} {
@@ -140,10 +143,10 @@ func TestReadPlaybooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"ansible.builtin.add_host in b.yml", "ansible_host in c.yml", "ansible_ssh_common_args in roles/r/vars/main", "connection in c.yml", "delegate_to in b.yml", "localhost in a.yml"}; !slices.Equal(n.Elsewhere, want) {
+	if want := []string{"ansible.builtin.add_host in b.yml", "ansible.legacy.add_host in legacy.yml", "ansible_host in c.yml", "ansible_ssh_common_args in roles/r/vars/main", "connection in c.yml", "delegate_to in b.yml", "localhost in a.yml"}; !slices.Equal(n.Elsewhere, want) {
 		t.Error(n.Elsewhere)
 	}
-	if want := []string{"a lines lookup in json.yml", "a pipe lookup in hosts.ini", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
+	if want := []string{"a lines lookup in json.yml", "a lines lookup in legacy.yml", "a pipe lookup in hosts.ini", "a pipe lookup in legacy.yml", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
 		t.Error(n.InCheck)
 	}
 	if !slices.Equal(n.Code, []string{"library/m.py"}) || !n.Config {

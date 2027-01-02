@@ -136,8 +136,14 @@ print(json.dumps(sorted(set(found))))
 `
 
 // pythonPath is the same from a full start, once what that runs was checked: an import
-// line can add folders too.
-const pythonPath = `import json, sys; print(json.dumps([p for p in sys.path if p]))`
+// line can add folders too, or something else that finds modules, which is refused. The
+// one exception comes with setuptools and serves distutils from its own folder.
+const pythonPath = `import json, sys
+for finder in sys.meta_path + sys.path_hooks:
+    if finder.__module__ not in ("_frozen_importlib", "_frozen_importlib_external", "zipimport", "_distutils_hack"):
+        sys.exit("finder")
+print(json.dumps([p for p in sys.path if p]))
+`
 
 // ansibleSystem are folders of the system that Ansible reads besides its home.
 var ansibleSystem = []string{"/etc/ansible", "/usr/share/ansible"}
@@ -179,7 +185,7 @@ func CheckAnsible(tool string, check func(string) error) error {
 		out, err := Output(python, ask, "/", []string{"PATH=" + SystemPath})
 		var dirs []string
 		if err != nil || json.Unmarshal(out, &dirs) != nil || len(dirs) == 0 {
-			return fmt.Errorf("cannot tell where %s loads modules from. A package installed with pip install --editable is not accepted", python)
+			return fmt.Errorf("cannot tell where %s loads modules from. A package installed with pip install --editable, or one that changes how Python finds modules, is not accepted", python)
 		}
 		for _, dir := range append(dirs, ansibleSystem...) {
 			if checked[dir] {
@@ -419,10 +425,10 @@ type PlaybookNotes struct {
 }
 
 var (
-	reElsewhere = regexp.MustCompile(`(?m)(?:^|[\s{,"'])((?:ansible\.builtin\.)?add_host|delegate_to|local_action|connection|ansible_(?:connection|host|port|user|(?:ssh|sftp|scp|sshpass|control|host_key|paramiko)_[a-z0-9_]+))["']?[ \t]*[:=]`)
+	reElsewhere = regexp.MustCompile(`(?m)(?:^|[\s{,"'])((?:ansible\.(?:builtin|legacy)\.)?add_host|delegate_to|local_action|connection|ansible_(?:connection|host|port|user|(?:ssh|sftp|scp|sshpass|control|host_key|paramiko)_[a-z0-9_]+))["']?[ \t]*[:=]`)
 	reLocalPlay = regexp.MustCompile(`(?m)^[\s-]*["']?hosts["']?[ \t]*:.*\b(localhost|127\.0\.0\.1)\b`)
 	reInCheck   = regexp.MustCompile(`(?m)(?:^|[\s{,"'])check_mode["']?[ \t]*:[ \t]*([^\s,}#]*)`)
-	rePipe      = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*\\?["'](?:ansible\.builtin\.)?(pipe|lines)\\?["']|\bwith_(?:ansible\.builtin\.)?(pipe|lines)["']?[ \t]*:`)
+	rePipe      = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*\\?["'](?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)\\?["']|\bwith_(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)["']?[ \t]*:`)
 )
 
 const maxPlaybook = 1 << 20
