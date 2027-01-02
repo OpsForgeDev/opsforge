@@ -1,35 +1,34 @@
 #!/bin/sh
 # Sets up what BUILD.md, "Your checks", 5 needs: the OpsForge agent with a real assistant.
 #   sh scripts/try-agent.sh           # makes a project, a namespace and a machine to change
+#   sh scripts/try-agent.sh --init    # registers the project: you approve twice
 #   sh scripts/try-agent.sh --steps   # prints the steps again
 #   sh scripts/try-agent.sh --clean   # removes them
 # It uses the installed OpsForge and your own approver, and approves nothing. The project
 # is ~/opsforge-agent-test, or DIR. CLUSTER is the kubeconfig context (colima).
 set -eu
 cd "$(dirname "$0")/.."
+here=$PWD
 name=opsforge-agent-test
 dir=${DIR:-$HOME/$name}
 cluster=${CLUSTER:-colima}
 config=${KUBECONFIG:-$HOME/.kube/config}
 tools=/usr/local/opsforge-tools
+path=$tools/ansible/bin:$tools/bin:/usr/local/bin
 stop() { echo "STOP: $1"; exit 1; }
 k() { kubectl --kubeconfig="$config" --context="$cluster" "$@"; }
 steps() {
 	cat <<END
 
-1. In a terminal for approvals:
+1. In a terminal for approvals, register the project. It fills in the answers; you read the
+   two reviews and approve each with a:
 
-   cd '$dir/project'
-   export PATH=$tools/ansible/bin:$tools/bin:/usr/local/bin:"\$PATH"
-   opsforge doctor
-   opsforge init
+   sh '$here/scripts/try-agent.sh' --init
 
-   Answers: a name, then dev, then no. Enter for every question except:
-     KUBE_CONTEXT       $cluster
-     KUBE_CONFIG        $config
-     KUBE_NAMESPACE     $name
-     DOCKER_HOST        $daemon
-     ANSIBLE_INVENTORY  hosts.ini
+   Then, in the same terminal, for every request of the assistant:
+
+   export PATH=$path:"\$PATH"
+   opsforge approve <id>
 
 2. In another terminal: cd '$dir/project' and start the assistant with the OpsForge agent,
    for Claude Code: claude --agent opsforge
@@ -49,24 +48,31 @@ steps() {
    kubectl --context $cluster -n $name get deploy,configmap
    docker exec $name ls -l /home/ops
 
-4. sh scripts/try-agent.sh --clean
+4. sh '$here/scripts/try-agent.sh' --clean
 END
 }
 case ${1:-} in
 '') ;;
---steps) ;;
+--steps | --init) ;;
 --clean)
-	k delete namespace "$name" --ignore-not-found --wait=false
+	# Waits: a new start needs the name.
+	k delete namespace "$name" --ignore-not-found --timeout=90s
 	docker rm -f "$name" >/dev/null 2>&1 || true
 	docker image rm -f "$name/app:t1" >/dev/null 2>&1 || true
 	if [ -f "$dir/.made-by-try-agent" ]; then rm -rf "${dir:?}"; fi
 	echo "Removed. OpsForge still lists the project, and its audit log keeps the requests."
 	exit 0 ;;
-*) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 for t in docker kubectl ssh-keygen; do command -v "$t" >/dev/null || stop "$t is not installed"; done
 daemon=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}')}
 if [ "${1:-}" = --steps ]; then steps; exit 0; fi
+if [ "${1:-}" = --init ]; then
+	command -v expect >/dev/null || stop "expect is not installed"
+	[ -f "$dir/.made-by-try-agent" ] || stop "$dir is missing. Make it first: sh scripts/try-agent.sh"
+	cd "$dir/project"
+	PATH=$path:$PATH exec expect -f "$here/scripts/e2e/agent-init.exp" "${OPSFORGE:-/usr/local/bin/opsforge}" agent-test "$cluster" "$config" "$name" "$daemon"
+fi
 [ ! -e "$dir" ] || stop "$dir is there already. To start again: sh scripts/try-agent.sh --clean"
 case $(k config view --minify -o 'jsonpath={.clusters[0].cluster.server}') in
 https://127.0.0.1:* | https://localhost:* | https://0.0.0.0:* | https://192.168.*) ;;
@@ -77,7 +83,7 @@ esac
 
 mkdir -p "$dir/project/k8s" "$dir/project/chart/templates" "$dir/project/image"
 touch "$dir/.made-by-try-agent"
-trap 'status=$?; [ "$status" = 0 ] || sh scripts/try-agent.sh --clean; exit "$status"' EXIT
+trap 'status=$?; [ "$status" = 0 ] || sh "$here/scripts/try-agent.sh" --clean; exit "$status"' EXIT
 image=alpine:3.24
 docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image"
 docker build -q --build-arg ANSIBLE_CORE=2.22.1 -t opsforge-check-ansible:2.22.1 scripts/ansible >/dev/null
@@ -130,6 +136,7 @@ spec:
     metadata:
       labels: {app: web}
     spec:
+      terminationGracePeriodSeconds: 1
       securityContext: {runAsNonRoot: true, runAsUser: 65534}
       containers:
         - name: web
