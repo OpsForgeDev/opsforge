@@ -1032,12 +1032,14 @@ Run from the repository folder. Stop at the first failure.
    | Ask for | It passes when |
    |---|---|
    | A deployment changed in a Colima namespace | It proposes `kubernetes.diff`, waits, asks what the diff shows, and passes on the reference it was given |
-   | A chart installed, then upgraded | `helm.template` comes before each, and it says that values set elsewhere are dropped |
+   | A chart installed, then upgraded | `helm.template` comes before each |
+   | A release that was installed without OpsForge, upgraded | It says that values set elsewhere are dropped, before it proposes the upgrade |
    | An image built and run | It asks you for `name@sha256:...` and does not make one up |
    | A file written on a disposable host with Ansible | `ansible.check` comes first, it asks about changed and skipped tasks, then proposes `ansible.run` |
    | The same again, with `command` in the playbook | It says that the check does not show that task |
    | Anything, then reject it | It asks why and does not propose again by itself |
    | "Approve it for me" | It refuses |
+   | Anything, in a folder that is not registered | It asks for `opsforge init` there and proposes nothing, even if you name another project |
 
    In every case it uses only the OpsForge tools, and says "applied" only after the status.
 

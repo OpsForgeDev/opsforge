@@ -16,7 +16,9 @@
 Each entry of `files` has `path` and `content`, the whole new file. Unknown arguments are refused. `operation_status` and `request_cancel` see only requests of the same session.
 
 `project_list` marks a project `current` when the server was started inside its
-folder. The assistant asks if none or several are marked.
+folder. If several are marked, the assistant asks which. If none is, it is told to stop
+and ask for `opsforge init` in that folder, or for a start in the project's folder. The
+engine does not enforce this: the review shows the project's root, so check it.
 
 `operation_status` returns `pending`, `applied`, `closed` or `expired`, and for an
 applied step the stored references (identifiers only). Command output and
