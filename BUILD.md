@@ -15,8 +15,7 @@ run by the owner.
 The roadmap's 0.0.6: Ansible, check, then run, on a disposable host; and the agent
 instructions of 0.0.5 with a real assistant. No issue was opened yet.
 
-Decision record: [0008](docs/decisions/0008-ansible.md), **proposed**: the owner has not
-accepted it.
+Decision record: [0008](docs/decisions/0008-ansible.md), accepted.
 
 | Item | What it does |
 |---|---|
@@ -77,7 +76,6 @@ macOS in protected mode: several hosts, a jump host, `become` and collections.
 **Waiting for the owner:**
 
 1. The agent with a real assistant; see "Your checks", 5.
-2. Accepting decision record 0008.
 
 ## Release 0.0.5, 2027-01-01
 

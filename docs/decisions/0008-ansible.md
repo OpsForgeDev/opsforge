@@ -1,6 +1,6 @@
 # 0008: Ansible
 
-Status: **proposed**, 0.0.6
+Status: **accepted** on 2027-01-02, 0.0.6
 
 ## Context
 
