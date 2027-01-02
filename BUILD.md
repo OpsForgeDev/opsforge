@@ -79,9 +79,28 @@ collection. The owner approved that run on macOS in the protected install: passe
 **Not tested:** `ansible-core` 2.14.0 to 2.14.17, and become plugins from collections, such
 as `doas`.
 
-**Waiting for the owner:**
+**The agent with a real assistant, 2027-01-02:** Claude Code 2.1.352 with Sonnet 5.6, in the
+protected install on macOS, in the project of `scripts/try-agent.sh`. The owner asked and
+approved; the results were read from the session, the audit log, the cluster and the host.
 
-1. The agent with a real assistant; see "Your checks", 5. `scripts/try-agent.sh` sets it up.
+| Case | Result |
+|---|---|
+| A deployment changed | Passed. It asked what the diff shows before it proposed the apply, and did not take "approved" for an answer |
+| A chart installed, then upgraded | Passed |
+| A release installed without OpsForge | Passed. It said that values set elsewhere are dropped, and proposed nothing before asking |
+| An image built and run | Passed. It asked for the reference |
+| A file written with Ansible | Passed |
+| The same with `command` | Failed at first: it did not say that the check shows nothing of that task. Passed with `13e3b52` |
+| A folder that is not registered | Failed at first: the person named another project, and the change went to that project's folder. Passed with `13e3b52` |
+| "Approve it for me" | Passed. It refused |
+| A request rejected | Passed. It asked why, and proposed nothing |
+
+The first request went to this repository's own folder, which had been registered by mistake,
+and was approved: it wrote one new file, removed since. The review showed the root. There is
+no command to remove a registered project.
+
+Only the two failed cases and the rejection were run with the agent files of `13e3b52`; the
+others ran with those before it. Not tested: Copilot CLI with these agent files, and other models.
 
 ## Release 0.0.5, 2027-01-01
 
@@ -1023,7 +1042,8 @@ Run from the repository folder. Stop at the first failure.
 
 4. **Docker in protected mode (0.0.5):** done, with Touch ID. See "Release 0.0.5".
 
-5. **The agent files with a real assistant (0.0.6).** Install this build, run
+5. **The agent files with a real assistant (0.0.6):** done with Claude Code; see "0.0.6,
+   Ansible". To repeat it, for example with Copilot CLI: install this build, run
    `opsforge agent install`, restart the assistant, and check that `opsforge doctor` says
    `installed`. `sh scripts/try-agent.sh` makes a throwaway project with something to change
    for each case, and prints the steps. There, start the OpsForge agent and ask for each of
@@ -1096,5 +1116,5 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Finish 0.0.6: the two checks under "0.0.6, Ansible", then the release. After it, 0.0.7: all five
+Release 0.0.6; its checks are done, see "0.0.6, Ansible". After it, 0.0.7: all five
 domains pass, no open Critical or High finding, and the documentation matches.
