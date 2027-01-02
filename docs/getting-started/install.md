@@ -50,8 +50,9 @@ projects and the audit log are kept. Then run `opsforge agent install` and resta
 your assistant, so that it starts the new server. Do that before you confirm places
 for an environment: a 0.0.2 server cannot read a project that has them.
 
-Installing over the published 0.0.3 was tested on Linux: a request saved by 0.0.3 is
-approved with the key enrolled then.
+Installing over the published 0.0.5 was tested on Linux, arm64 and amd64: a request saved by
+0.0.5 is approved with the key enrolled then. On macOS a local build was installed over
+0.0.5.
 
 ## Homebrew
 

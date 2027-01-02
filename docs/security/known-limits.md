@@ -163,6 +163,9 @@
   replace OpsForge itself.
 - A fake `sudo` prompt can capture the password.
 - An assistant with its own shell can act outside OpsForge.
+- **An assistant can propose for another project than the folder it works in.** The agent is
+  told to stop in a folder that is not registered; nothing enforces it. The review shows the
+  project's root: read it before you approve.
 - With `NOPASSWD` sudo, a program running as the user can enroll its own
   approver key. Linux approval is refused; on macOS `doctor` cannot detect it.
 - The audit chain has no external anchor: someone who can write the file can
@@ -184,8 +187,10 @@ Do not rely on these yet:
   `~/.aws/config` was tested with sample files;
 - Kubernetes and Helm with a managed cluster, a credential program, a proxy or an
   older `kubectl` or Helm than the [guide](../guides/kubernetes.md#what-has-been-run) names;
-- an assistant started outside any registered project;
-- `agent install` updating a file from an earlier version, outside tests;
+- the agent with Copilot CLI for Kubernetes, Helm, Docker and Ansible, and Copilot CLI
+  started outside any registered project;
+- Ansible with `ansible-core` 2.14.0 to 2.14.17, become plugins from collections, and a
+  host that is not a container;
 - a Touch ID approval from a `--user` (unprotected) install;
 - `buildx` and Compose on a protected install on macOS, and a registry that needs a login;
 - installing from a published release on Linux arm64;

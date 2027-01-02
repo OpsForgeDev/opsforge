@@ -1,4 +1,4 @@
-# Threat model (0.0.5)
+# Threat model (0.0.6)
 
 ## What is protected
 

@@ -47,6 +47,8 @@ MCP entry on macOS in temporary home folders.
 | `set a confirmed ANSIBLE_INVENTORY`, `set a confirmed ANSIBLE_HOSTS` | `opsforge project target <project> <environment>` |
 | `the inventory ... now leads to` | Compare the two lists. If the new one is right, run the command in the message |
 | `the inventory, host ...` | Only ssh and local connections to a fixed address work. Write the address, port and user as plain values |
+| `Ansible cannot read the inventory` † | It must be an INI or YAML file. `ansible-inventory -i <file> --list` says what is wrong |
+| `is missing: it reads the inventory` † | `ansible-inventory` must be in the same folder as `ansible-playbook`. Install `ansible-core` again |
 | `protected mode does not run this Ansible` | A file of Ansible or its Python can be changed without root. The message names it; see [Ansible](../guides/ansible.md#protected-mode) |
 | `this Ansible does not keep to the home and configuration it is given` | Install `ansible-core` 2.14 or later |
 | `the playbook matches no host of the inventory` | `hosts:` in the playbook names no group or host of the confirmed inventory |
