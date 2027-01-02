@@ -1,0 +1,89 @@
+# Started by scripts/check-ansible.sh in a throwaway project. Proposes each step as an
+# assistant would and answers the questions; the proof of presence is the person's.
+set timeout 180
+lassign $argv ofg hosts machines daemon
+proc die {msg} { puts "\nFAIL $msg"; exit 1 }
+proc ok {msg} { puts "\nok   $msg\n" }
+proc has {log text} { return [expr {[string first $text $log] >= 0}] }
+proc must {args_ {answers {}}} {
+    global ofg
+    set log ""
+    eval spawn -noecho [list $ofg] $args_
+    while 1 {
+        expect {
+            -re {[Pp]assword[^\n]*: ?$} {
+                append log $expect_out(buffer)
+                interact "\r" { send "\r"; return } ;# the person types it; it is not read here
+            }
+            -re {Type yes to sign: } { append log $expect_out(buffer); sleep 0.3; send "yes\r" }
+            -re {q: leave pending: } { append log $expect_out(buffer); sleep 0.3; send "\r" }
+            -re {leaves it pending: } { append log $expect_out(buffer); puts "\n== prove your presence"; sleep 0.3; send "a\r" }
+            -re {[^\n]*(\][ ]?: |finish\): )} {
+                append log $expect_out(buffer)
+                if {[llength $answers] == 0} { die "unexpected question: $log" }
+                sleep 0.3; send "[lindex $answers 0]\r"; set answers [lrange $answers 1 end]
+            }
+            timeout { die "no answer within $::timeout seconds" }
+            eof { append log $expect_out(buffer); break }
+        }
+    }
+    if {[lindex [wait] 3] != 0} { die "opsforge $args_ failed" }
+    return $log
+}
+set mcp [open "|[list $ofg] mcp serve" r+]
+fconfigure $mcp -buffering line -translation lf
+proc call {tool args_json} {
+    global mcp
+    puts $mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args_json}}"
+    if {[gets $mcp line] < 0} { die "no MCP answer for $tool" }
+    return $line
+}
+proc field {json name} {
+    if {![regexp "\"$name\":\"(\[^\"\\\\\]*)\"" $json -> v]} { die "no $name in $json" }
+    return $v
+}
+# One step: propose, approve, check the status. It returns the log of the approval and
+# sets ::refs to what the assistant gets.
+proc step {name params} {
+    set id [field [call operation_propose "{\"project\":\"check\",\"environment\":\"dev\",\"operation\":\"$name\",\"params\":$params}"] request_id]
+    set log [must "approve $id"]
+    set ::refs [call operation_status "{\"request_id\":\"$id\"}"]
+    if {[field $::refs status] ne "applied"} { die "$name: $::refs" }
+    return $log
+}
+proc put {path content} {
+    file mkdir [file dirname $path]
+    set f [open $path w]; puts -nonewline $f $content; close $f
+}
+# Name, environment, not production, enter up to the inventory, its hosts, finish.
+set log [must init {check dev no "" "" "" "" "" "" hosts.yml "" ""}]
+if {![has $log "ANSIBLE_HOSTS \[$hosts\]"]} { die "the hosts of the inventory are not offered" }
+ok "project registered, inventory and its hosts confirmed"
+
+# Two machines, one behind the other, a key that only the ssh agent has, root on both, and
+# a role from a collection in the project.
+put collections/ansible_collections/demo/tools/roles/note/tasks/main.yml "- copy: {content: \"note\\n\", dest: /etc/opsforge-note}\n"
+put site.yml "- hosts: web
+  gather_facts: false
+  become: true
+  roles: \[demo.tools.note\]
+  tasks:
+  - command: cp /etc/opsforge-note /etc/opsforge-copy
+"
+proc there {} {
+    global machines daemon
+    set found {}
+    foreach m $machines { lappend found [exec docker --host $daemon exec $m sh -c "cd /etc; stat -c %U:%n opsforge-* 2>/dev/null || true"] }
+    return $found
+}
+step ansible.check {{"playbook":"site.yml"}}
+if {[there] ne "{} {}"} { die "the check changed a machine: [there]" }
+set check [field $::refs check]
+set log [step ansible.run "{\"playbook\":\"site.yml\",\"check\":\"$check\"}"]
+foreach host {box far} {
+    if {![has $log "check of $host: 1 to change, 1 skipped"]} { die "the summary does not repeat the check of $host" }
+}
+set both "root:opsforge-copy\nroot:opsforge-note"
+if {[there] ne [list $both $both]} { die "the run did not change both machines: [there]" }
+ok "ansible.check, then ansible.run, on two machines as root"
+close $mcp

@@ -37,6 +37,8 @@ type Host struct {
 	Docker string
 	// DockerPlugins are the system's plugin folders, usually DockerPlugins.
 	DockerPlugins []string
+	// SSHAgent is the socket of the person's ssh agent, for Ansible only, or "".
+	SSHAgent string
 }
 
 // For returns what one tool gets of it. In protected mode the tools that start

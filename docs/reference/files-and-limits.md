@@ -16,7 +16,7 @@ and nothing else. `OPSFORGE_THEME` overrides it; see [themes](../guides/console.
 The folder `open` there holds an empty file for each request that is not closed. It
 is a list, not a record: nothing is approved because of it.
 
-Saved requests hold proposed file contents. Saved plans, diffs and rendered manifests
+Saved requests hold proposed file contents. Saved plans, diffs, checks and rendered manifests
 can hold secrets.
 The state directory is readable only by you.
 
@@ -33,9 +33,9 @@ See [known limits](../security/known-limits.md). In addition:
   step is refused when `.git`, `.terraform/providers` or the `.git` folder of a
   downloaded module holds a `.tf` or `.tf.json` file: those folders are not
   bound to the approval. A branch named like `x.tf` does this too.
-- A diff or rendered manifest is at most 4 MiB. A chart or manifest folder has the
+- A diff, check or rendered manifest is at most 4 MiB. A chart or manifest folder has the
   limits of a build context and may not contain links.
-- A project tree bound to Terraform, or a Docker build context, is at most 50,000
+- A project tree bound to Terraform or Ansible, or a Docker build context, is at most 50,000
   files and 2 GiB, and may not contain links.
 - Terraform plans with actions, deferred changes or unknown properties are
   refused.

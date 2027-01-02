@@ -21,6 +21,21 @@
   run under an approved Terraform step. The review warns about provisioners and
   `external` data sources; see [what the warning misses](../guides/terraform.md#programs-terraform-runs).
   That a planted plugin runs this way is read from the code, not tested.
+- **A playbook can act on other machines than the confirmed hosts**, and run programs here.
+  `delegate_to`, `add_host`, a connection or address set in a play, a role or a plugin all
+  can. The review warns about the words it finds in the project's files. A name made by a
+  template, also that of a lookup, or a file over 1 MiB, is not read. Your ssh keys decide what it can reach.
+- **An Ansible check is not harmless.** Tasks with `check_mode: false`, `pipe` and `lines` lookups and the
+  project's plugins run during a check. A check needs approval for that reason.
+- **Files outside the project that a playbook reads are not bound to the approval**, nor is
+  what is in `.git`. In unprotected mode only the Ansible package and its Python are bound,
+  not the other Python modules they load, nor the package's `__pycache__` folders.
+- **Roles, collections and plugins in `/usr/share/ansible`, and roles in `/etc/ansible/roles`,
+  are used and not bound to the approval.** A change there between the check and the run is
+  not detected. Protected mode refuses Ansible if anyone but root can change these folders;
+  unprotected mode does not look. Keep roles and collections in the project.
+- **A program running as you can write to the folder that Ansible has for its home** during a
+  run, and so add a plugin, in both modes.
 - Terraform also reads settings from your home folder (`~/.terraformrc`), which
   can redirect providers. Not tested.
 - **The "nothing to change" refusal is a content check.** `change_propose` tells a
@@ -148,6 +163,9 @@
   replace OpsForge itself.
 - A fake `sudo` prompt can capture the password.
 - An assistant with its own shell can act outside OpsForge.
+- **An assistant can propose for another project than the folder it works in.** The agent is
+  told to stop in a folder that is not registered; nothing enforces it. The review shows the
+  project's root: read it before you approve.
 - With `NOPASSWD` sudo, a program running as the user can enroll its own
   approver key. Linux approval is refused; on macOS `doctor` cannot detect it.
 - The audit chain has no external anchor: someone who can write the file can
@@ -169,8 +187,10 @@ Do not rely on these yet:
   `~/.aws/config` was tested with sample files;
 - Kubernetes and Helm with a managed cluster, a credential program, a proxy or an
   older `kubectl` or Helm than the [guide](../guides/kubernetes.md#what-has-been-run) names;
-- an assistant started outside any registered project;
-- `agent install` updating a file from an earlier version, outside tests;
+- the agent with Copilot CLI for Kubernetes, Helm, Docker and Ansible, and Copilot CLI
+  started outside any registered project;
+- Ansible with `ansible-core` 2.14.0 to 2.14.17, become plugins from collections, and a
+  host that is not a container;
 - a Touch ID approval from a `--user` (unprotected) install;
 - `buildx` and Compose on a protected install on macOS, and a registry that needs a login;
 - installing from a published release on Linux arm64;

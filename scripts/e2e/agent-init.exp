@@ -1,0 +1,22 @@
+# Started by scripts/try-agent.sh --init. Answers the questions of opsforge init about the
+# throwaway project. Reading the review, approving and the proof of presence are the person's.
+set timeout -1
+lassign $argv ofg name cluster config ns daemon
+set values [dict create KUBE_CONTEXT $cluster KUBECONFIG $config KUBE_NAMESPACE $ns DOCKER_HOST $daemon ANSIBLE_INVENTORY hosts.ini]
+set environments [list dev ""]
+proc answer {text} { sleep 0.2; send -- "$text\r" }
+proc person {} { interact "\r" { send "\r"; return } }
+spawn -noecho $ofg init
+expect {
+    -re {project name \[[^\n]*\]: } { answer $name; exp_continue }
+    -re {environment to add [^\n]*: } { answer [lindex $environments 0]; set environments [lrange $environments 1 end]; exp_continue }
+    -re {production target\?[^\n]*: } { answer no; exp_continue }
+    -re {  ([A-Z_]+) \[[^\n]*\]: } {
+        set variable $expect_out(1,string)
+        answer [expr {[dict exists $values $variable] ? [dict get $values $variable] : ""}]
+        exp_continue
+    }
+    -re {leaves it pending: |q: leave pending: |[Pp]assword[^\n]*: } { person; exp_continue }
+    eof
+}
+exit [lindex [wait] 3]

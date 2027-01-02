@@ -34,7 +34,7 @@ func TestTargetAsksForTheCluster(t *testing.T) {
 	c := newCLI(t)
 	c.register()
 	c.standInKubectl("https://127.0.0.1:6443")
-	c.answers = append([]string{"no"}, enters(6)...)
+	c.answers = append([]string{"no"}, enters(7)...)
 	if err := c.a.target("demo", "dev"); err != nil || len(c.answers) != 0 {
 		t.Fatal(err, c.answers, c.out.String())
 	}
@@ -44,8 +44,8 @@ func TestTargetAsksForTheCluster(t *testing.T) {
 	}
 
 	c.out.Reset()
-	// three for Terraform, the context, enter for file, server and namespace, two for Docker
-	c.answers = []string{"no", "", "", "", "colima", "", "", "", "", ""}
+	// three for Terraform, the context, enter for file, server and namespace, two for Docker, Ansible
+	c.answers = []string{"no", "", "", "", "colima", "", "", "", "", "", ""}
 	if err := c.a.target("demo", "dev"); err != nil || len(c.answers) != 0 {
 		t.Fatal(err, c.answers, c.out.String())
 	}
@@ -57,14 +57,14 @@ func TestTargetAsksForTheCluster(t *testing.T) {
 	// A moved context is pointed out, and enter keeps what was confirmed.
 	c.standInKubectl("https://prod.example.com")
 	c.out.Reset()
-	c.answers = enters(10)
+	c.answers = enters(11)
 	if err := c.a.target("demo", "dev"); err != nil || len(c.answers) != 0 {
 		t.Fatal(err, c.answers, c.out.String())
 	}
 	c.has("now leads to another server: https://prod.example.com", "no change to dev")
 
 	// Without a context the other three go too.
-	c.answers = []string{"", "", "", "", "-", "", ""}
+	c.answers = []string{"", "", "", "", "-", "", "", ""}
 	if err := c.a.target("demo", "dev"); err != nil || len(c.env("dev").Vars) != 0 {
 		t.Fatal(err, c.env("dev").Vars)
 	}

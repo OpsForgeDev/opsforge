@@ -1,7 +1,7 @@
 # Target variables
 
 Checked when typed, when a request is saved and again before anything runs. All
-must also be printable, at most 256 characters, without surrounding spaces or a
+must also be printable, at most 256 characters (`ANSIBLE_HOSTS` 4096), without surrounding spaces or a
 password.
 
 | Variable | Accepts | Refuses, for example |
@@ -15,6 +15,11 @@ password.
 | `KUBE_NAMESPACE` | up to 63 of `a-z`, `0-9` and `-` | `Web`, `a.b`, `-x` |
 | `DOCKER_HOST` | `unix:///absolute/path`, `tcp://host[:port]`, `ssh://[user@]host[:port][/path]` | a bare path, `unix://relative`, `fd://`, `npipe://`, `http://`, a query or `#` |
 | `REGISTRY` | `host[:port]` with a dot or a port, or `localhost`; lower case | `0`, `registry` (means Docker Hub), `ghcr.io/org`, `https://...`, IPv6 |
+| `ANSIBLE_INVENTORY` | an INI or YAML file, as a path relative to the project | an absolute path, `..`, `-x`, `a,b`, `.git/hosts` |
+| `ANSIBLE_HOSTS` | where the inventory leads: `local` or `[user@]host[:port]`, separated by commas, as OpsForge offers it | spaces, `/` |
+
+The two Ansible values are needed by `ansible.*` and are not put into the environment.
+`ANSIBLE_HOSTS` is asked only if you name an inventory.
 
 The four Kubernetes values are used by `kubernetes.*` and `helm.*`, which need all but
 `KUBECONFIG`. They become flags and are not put into the environment. `opsforge

@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 arch=$1
-version=0.0.3
+version=0.0.5
 file=opsforge_${version}_linux_${arch}.tar.gz
 out=bin/old-$arch
 want=$(awk -v f="$file" '$2 == f {print $1; exit}' BUILD.md)

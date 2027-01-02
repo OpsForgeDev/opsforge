@@ -168,3 +168,21 @@ func TestCheckVarFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckAnsibleVars(t *testing.T) {
+	for name, values := range map[string][2][]string{
+		AnsibleInventory: {{"hosts.ini", "inventories/dev/hosts.yml"}, {".", "/etc/ansible/hosts", "../hosts", "./hosts", "a,b", "a,", "-x", ".git/hosts", "a/.GIT/b", "a:b", "x@y"}},
+		AnsibleHosts:     {{"local", "ops@10.0.0.4:22,web.example.com", "[fd00::1]:22", strings.Repeat("host.example.com,", 200) + "a"}, {"a, b", "a,", ",a", "a;b", "a/b", "{{ x }}", strings.Repeat("a", 4097)}},
+	} {
+		for _, v := range values[0] {
+			if err := CheckVar(name, v); err != nil {
+				t.Error(err)
+			}
+		}
+		for _, v := range values[1] {
+			if CheckVar(name, v) == nil {
+				t.Errorf("%s accepts %q", name, v)
+			}
+		}
+	}
+}

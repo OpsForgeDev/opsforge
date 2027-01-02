@@ -28,7 +28,21 @@ var (
 	DockerVars    = []string{"DOCKER_HOST"}
 	// KubernetesVars become flags of kubectl and helm, not their environment.
 	KubernetesVars = []string{KubeContext, KubeConfig, KubeServer, KubeNamespace}
+	// AnsibleVars do not reach the environment of Ansible either.
+	AnsibleVars = []string{AnsibleInventory, AnsibleHosts}
 )
+
+// The machines that an environment stands for. AnsibleHosts is what a person
+// confirmed: an inventory that leads elsewhere later is refused.
+const (
+	AnsibleInventory = "ANSIBLE_INVENTORY"
+	AnsibleHosts     = "ANSIBLE_HOSTS"
+)
+
+// AllVars are the target variables in the order they are asked.
+func AllVars() []string {
+	return slices.Concat(TerraformVars, KubernetesVars, DockerVars, []string{RegistryVar}, AnsibleVars)
+}
 
 // The cluster that an environment stands for. KubeServer is what a person
 // confirmed: a context that points elsewhere later is refused.
@@ -114,10 +128,14 @@ func CheckName(n string) error {
 
 // CheckVar validates one target fact.
 func CheckVar(name, value string) error {
-	if name != RegistryVar && !slices.Contains(TerraformVars, name) && !slices.Contains(DockerVars, name) && !slices.Contains(KubernetesVars, name) {
+	if !slices.Contains(AllVars(), name) {
 		return fmt.Errorf("unknown target variable %s", operation.Escape(name))
 	}
-	if value == "" || len(value) > 256 || operation.Escape(value) != value || strings.TrimSpace(value) != value {
+	most := 256
+	if name == AnsibleHosts {
+		most = 4096 // a list
+	}
+	if value == "" || len(value) > most || operation.Escape(value) != value || strings.TrimSpace(value) != value {
 		return fmt.Errorf("%s: empty, too long or contains non-printing characters", name)
 	}
 	if u, err := url.Parse(value); err == nil && u.User != nil {
@@ -136,6 +154,7 @@ var (
 	reRegion  = regexp.MustCompile(`^[a-z]{2,4}(-[a-z]+)+-[0-9]{1,2}$`)
 	reProfile = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+=,:/-]{0,127}$`)
 	reContext = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+=,:/-]*$`)
+	reHosts   = regexp.MustCompile(`^[A-Za-z0-9_.@:\[\]-]+(,[A-Za-z0-9_.@:\[\]-]+)*$`)
 	reLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
@@ -143,15 +162,17 @@ var formats = map[string]struct {
 	ok   func(string) bool
 	want string
 }{
-	"AWS_PROFILE":  {reProfile.MatchString, "a profile name: letters, digits and _ . @ + = , : / -, not starting with punctuation other than _"},
-	"AWS_REGION":   {reRegion.MatchString, "a region such as eu-central-1"},
-	"TF_WORKSPACE": {workspace, "a Terraform workspace name: URL-safe characters, not . or .. and not starting with -"},
-	"DOCKER_HOST":  {dockerHost, "unix:///path/to/docker.sock, tcp://host[:port] or ssh://[user@]host[:port]"},
-	KubeContext:    {reContext.MatchString, "the name of a context in the kubeconfig: letters, digits and _ . @ + = , : / -, not starting with punctuation other than _"},
-	KubeConfig:     {kubeConfig, "the absolute path of one kubeconfig file, without : or . and .. steps"},
-	KubeServer:     {kubeServer, "the server of the cluster as the kubeconfig has it, https://host[:port][/path]"},
-	KubeNamespace:  {reLabel.MatchString, "a namespace: up to 63 of a-z, 0-9 and -, starting and ending with a letter or digit"},
-	RegistryVar:    {registry, "a registry host[:port] as it starts an image name, such as ghcr.io or localhost:5000"},
+	"AWS_PROFILE":    {reProfile.MatchString, "a profile name: letters, digits and _ . @ + = , : / -, not starting with punctuation other than _"},
+	"AWS_REGION":     {reRegion.MatchString, "a region such as eu-central-1"},
+	"TF_WORKSPACE":   {workspace, "a Terraform workspace name: URL-safe characters, not . or .. and not starting with -"},
+	"DOCKER_HOST":    {dockerHost, "unix:///path/to/docker.sock, tcp://host[:port] or ssh://[user@]host[:port]"},
+	KubeContext:      {reContext.MatchString, "the name of a context in the kubeconfig: letters, digits and _ . @ + = , : / -, not starting with punctuation other than _"},
+	KubeConfig:       {kubeConfig, "the absolute path of one kubeconfig file, without : or . and .. steps"},
+	KubeServer:       {kubeServer, "the server of the cluster as the kubeconfig has it, https://host[:port][/path]"},
+	KubeNamespace:    {reLabel.MatchString, "a namespace: up to 63 of a-z, 0-9 and -, starting and ending with a letter or digit"},
+	AnsibleInventory: {inventory, "an inventory file, as a clean relative path inside the project, without : # @ or ,"},
+	AnsibleHosts:     {reHosts.MatchString, "the hosts as the inventory leads to them: local or [user@]host[:port], separated by commas"},
+	RegistryVar:      {registry, "a registry host[:port] as it starts an image name, such as ghcr.io or localhost:5000"},
 }
 
 // workspace applies Terraform's own rule, a URL path segment, and also refuses
@@ -213,6 +234,12 @@ func dockerHost(v string) bool {
 // kubeConfig accepts one file. kubectl reads a list separated by colons.
 func kubeConfig(v string) bool {
 	return len(v) > 1 && filepath.IsAbs(v) && filepath.Clean(v) == v && !strings.Contains(v, ":")
+}
+
+// inventory accepts one file in the project. Ansible reads a comma as a list.
+func inventory(v string) bool {
+	return v != "." && filepath.IsLocal(v) && filepath.Clean(v) == v && !strings.HasPrefix(v, "-") && !strings.ContainsAny(v, ":#@,") &&
+		!slices.ContainsFunc(strings.Split(v, "/"), func(part string) bool { return strings.EqualFold(part, ".git") })
 }
 
 // kubeServer requires TLS: without it, anyone on the way can answer.

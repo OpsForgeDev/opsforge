@@ -29,6 +29,8 @@ func Fixed(tool string) []operation.KV {
 		return []operation.KV{{Name: "KUBERC", Value: "off"}, {Name: "KUBECTL_KUBERC", Value: "false"}}
 	case "helm":
 		return []operation.KV{{Name: "HELM_NO_PLUGINS", Value: "1"}}
+	case AnsibleTool:
+		return slices.Clone(ansibleFixed)
 	case "docker":
 		// The daemon's own builder, whichever one is selected. Compose files
 		// from elsewhere could not be bound to an approval.

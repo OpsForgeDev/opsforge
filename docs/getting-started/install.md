@@ -7,11 +7,11 @@ only: **no provider and no cloud account has been tested.**
 
 You need macOS on Apple silicon, or Linux on arm64 or amd64.
 
-    git clone --branch v0.0.5 https://github.com/OpsForgeDev/opsforge
+    git clone --branch v0.0.6 https://github.com/OpsForgeDev/opsforge
     cd opsforge
     sh scripts/install.sh
 
-The script downloads the archive and `SHA256SUMS` from the 0.0.5 release and
+The script downloads the archive and `SHA256SUMS` from the 0.0.6 release and
 checks one against the other. That catches a damaged download, not a replaced
 release.
 
@@ -23,7 +23,8 @@ This is the **protected** install: root-owned files in `/usr/local`.
 Protected mode only runs tools that you cannot change without root. A tool your
 user can change is refused; install a root-owned copy in a folder that comes
 first on your `PATH`. `kubectl`, `helm` and `docker` from Homebrew are such tools. The
-refusal prints the commands that make the copy, and so does `opsforge doctor`.
+refusal prints the commands that make the copy, and so does `opsforge doctor`. Ansible is not one file to copy; see
+[Ansible](../guides/ansible.md#protected-mode).
 
 ## Build from source
 
@@ -49,8 +50,9 @@ projects and the audit log are kept. Then run `opsforge agent install` and resta
 your assistant, so that it starts the new server. Do that before you confirm places
 for an environment: a 0.0.2 server cannot read a project that has them.
 
-Installing over the published 0.0.3 was tested on Linux: a request saved by 0.0.3 is
-approved with the key enrolled then.
+Installing over the published 0.0.5 was tested on Linux, arm64 and amd64: a request saved by
+0.0.5 is approved with the key enrolled then. On macOS a local build was installed over
+0.0.5.
 
 ## Homebrew
 

@@ -27,6 +27,9 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 		return "A root-owned copy is later on PATH at " + p + ". If it is the one you want, put its folder first and try again: export PATH=" +
 			shellQuote(dir) + `:"$PATH"`
 	}
+	if name == AnsibleTool {
+		return ProtectAnsible
+	}
 	msg := "There is no root-owned " + name + " on PATH."
 	if !plain.MatchString(refused) {
 		return msg + " Install a root-owned copy in " + toolsDir + " and put that folder first on PATH."
@@ -36,6 +39,12 @@ func HowToProtect(name, refused, safePath string, check func(string) error) stri
 		"sudo install -o 0 -g 0 -m 755 " + shellQuote(refused) + " " + toolsDir + "/" + name + " && " +
 		"export PATH=" + toolsDir + `:"$PATH"`
 }
+
+// ProtectAnsible is the same for Ansible, which is a folder of Python code and not
+// one file to copy.
+const ProtectAnsible = "Ansible and its Python must belong to root. Make an environment that does, from a Python that root owns: " +
+	"sudo install -d -o 0 -g 0 -m 755 /usr/local/opsforge-tools && sudo /usr/bin/python3 -I -m venv /usr/local/opsforge-tools/ansible && " +
+	"sudo -H /usr/local/opsforge-tools/ansible/bin/python3 -I -m pip install ansible-core && export PATH=/usr/local/opsforge-tools/ansible/bin:\"$PATH\""
 
 // plain is the only kind of path put into a command: nothing a shell or the
 // escaping of messages treats specially. For any other path there is advice

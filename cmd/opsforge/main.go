@@ -303,8 +303,9 @@ func (a *app) approve(id string) error {
 	}
 	return (&approver.Approver{
 		In: a.in, Signer: a.signer, Keys: a.keys, Protected: a.protected,
-		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome, DockerPlugins: execution.DockerPlugins},
-		UI:   prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
+		Host: execution.Host{Path: os.Getenv("PATH"), Home: a.home, Docker: execution.DockerHome, DockerPlugins: execution.DockerPlugins,
+			SSHAgent: os.Getenv("SSH_AUTH_SOCK")},
+		UI: prompt{a}, Stdout: os.Stdout, Stderr: os.Stderr,
 	}).Approve(id)
 }
 
@@ -518,7 +519,7 @@ func (a *app) target(projectName, envName string) error {
 		fmt.Fprintf(a.out, "  profiles in ~/.aws/config: %s\n", operation.Escape(strings.Join(slices.Sorted(maps.Keys(aws)), ", ")))
 	}
 	var kube *execution.Kube
-	for _, n := range slices.Concat(project.TerraformVars, project.KubernetesVars, project.DockerVars, []string{project.RegistryVar}) {
+	for _, n := range project.AllVars() {
 		v := current.Vars[n]
 		if slices.Contains(project.KubernetesVars, n) {
 			// Without a context the others say nothing.
@@ -526,6 +527,12 @@ func (a *app) target(projectName, envName string) error {
 				continue
 			}
 			v = a.kubeOffer(n, v, env.Vars, &kube)
+		}
+		if n == project.AnsibleHosts {
+			if env.Vars[project.AnsibleInventory] == "" {
+				continue
+			}
+			v = a.hostsOffer(p.Root, env.Vars[project.AnsibleInventory], v)
 		}
 		if v == "" && !current.Confirmed {
 			v = stored(aws, n, env.Vars["AWS_PROFILE"])
@@ -626,6 +633,77 @@ func (a *app) kubectl() (string, []string, error) {
 	}
 	host, safe := execution.Host{Home: a.home}.For("kubectl", safe, a.protected)
 	return path, execution.Env(host, safe, execution.Fixed("kubectl")), nil
+}
+
+// hostsOffer reads where the inventory leads, for the person to accept.
+func (a *app) hostsOffer(root, inventory, current string) string {
+	hosts, err := a.inventoryHosts(root, inventory)
+	if err != nil {
+		fmt.Fprintf(a.out, "  %s\n", operation.Escape(err.Error()))
+		return current
+	}
+	if current != "" && current != hosts.String() {
+		fmt.Fprintf(a.out, "  the inventory now leads to other hosts: %s\n", operation.Escape(hosts.String()))
+	}
+	if current == "" {
+		return hosts.String()
+	}
+	return current
+}
+
+func (a *app) inventoryHosts(root, inventory string) (execution.Hosts, error) {
+	safe, exclude, err := a.searchPath()
+	if err != nil {
+		return execution.Hosts{}, err
+	}
+	tool, err := execution.Find(execution.AnsibleTool, safe, exclude...)
+	if err != nil {
+		return execution.Hosts{}, err
+	}
+	env, home, done, err := a.ansible(tool, safe)
+	if err != nil {
+		return execution.Hosts{}, err
+	}
+	defer done()
+	return execution.ReadInventory(tool, env, filepath.Join(root, inventory), home)
+}
+
+// ansible checks an Ansible by the rules of a step and returns an environment to
+// ask it something, its empty home, and what removes that.
+func (a *app) ansible(tool, safe string) (env []string, home string, done func(), err error) {
+	fixed := execution.Fixed(execution.AnsibleTool)
+	if a.protected {
+		check := trust.Policy{}.Check
+		if err := check(tool); err != nil {
+			return nil, "", nil, fmt.Errorf("%s can be changed without root, so protected mode does not run it. %s", tool, execution.ProtectAnsible)
+		}
+		if err := execution.CheckAnsible(tool, check); err != nil {
+			return nil, "", nil, fmt.Errorf("protected mode does not run this Ansible: %w. %s", err, execution.ProtectAnsible)
+		}
+		fixed = append(fixed, operation.KV{Name: "PYTHONNOUSERSITE", Value: "1"})
+	}
+	if home, err = os.MkdirTemp(a.in.Dir.Path("tmp"), "ansible-"); err != nil {
+		return nil, "", nil, err
+	}
+	vars, err := execution.MakeAnsibleHome(home)
+	if err != nil {
+		os.RemoveAll(home)
+		return nil, "", nil, err
+	}
+	host, path := execution.Host{Home: a.home}.For(execution.AnsibleTool, safe, a.protected)
+	env = execution.Env(host, path, append(vars, fixed...))
+	// An old one takes plugins from the real home folder, whatever it is told.
+	found, err := execution.ReadAnsible(tool, env, home)
+	if err == nil && a.protected {
+		if err = found.Check(trust.Policy{}.Check); err != nil {
+			err = fmt.Errorf("protected mode does not run this Ansible: %w. %s", err, execution.ProtectAnsible)
+		}
+	}
+	if err != nil {
+		os.RemoveAll(home)
+		return nil, "", nil, err
+	}
+	return env, home, func() { os.RemoveAll(home) }, nil
 }
 
 // stored is the value that ~/.aws/config gives a variable that is not set yet, or
@@ -776,7 +854,7 @@ func (a *app) doctor(out io.Writer) error {
 	}
 	safe, exclude, err := a.searchPath()
 	line(err == nil, "search path: %s", orErr("project folders excluded", err))
-	for _, name := range []string{"terraform", "kubectl", "helm", "docker"} {
+	for _, name := range []string{"terraform", "kubectl", "helm", "docker", execution.AnsibleTool} {
 		path, err := execution.Find(name, safe, exclude...)
 		if err != nil {
 			// Nobody needs every tool; each step says when its own is missing.
@@ -800,7 +878,16 @@ func (a *app) doctor(out io.Writer) error {
 				line(true, "docker: builds use the legacy builder, and Compose is refused: %v", err)
 			}
 		}
-		tool, err := execution.Identify(name, path, execution.Env(host, childPath, execution.Fixed(name)))
+		env, done := execution.Env(host, childPath, execution.Fixed(name)), func() {}
+		if name == execution.AnsibleTool {
+			var err error
+			if env, _, done, err = a.ansible(path, safe); err != nil {
+				line(false, "%s: %v", name, err)
+				continue
+			}
+		}
+		tool, err := execution.Identify(name, path, env)
+		done() // Ansible still needed its home.
 		if err != nil {
 			line(false, "%s: %v", name, err)
 			continue

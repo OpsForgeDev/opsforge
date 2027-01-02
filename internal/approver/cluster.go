@@ -52,16 +52,17 @@ func (s *stepOutput) write(b *strings.Builder) {
 }
 
 func (s *stepOutput) title() string {
-	if s.name == "diff" {
-		return "the diff you reviewed"
-	}
-	return "the manifest you reviewed"
+	return "the " + s.name + " you reviewed"
 }
 
 func (s *stepOutput) summarize(b *strings.Builder) {
 	lines := strings.Count(s.text, "\n")
 	if s.name == "manifest" {
 		fmt.Fprintf(b, "  manifest: %d lines, shown in full above\n", lines)
+		return
+	}
+	if s.name == "check" {
+		summarizeCheck(b, s.text)
 		return
 	}
 	if s.text == "" {
@@ -82,11 +83,15 @@ func (s *stepOutput) summarize(b *strings.Builder) {
 	}
 }
 
-// steps names, for each operation that changes a cluster, the step before it.
-var steps = map[string]struct{ name, ref string }{
-	"kubernetes.apply": {"kubernetes.diff", "diff"},
-	"helm.install":     {"helm.template", "manifest"},
-	"helm.upgrade":     {"helm.template", "manifest"},
+// step is the reviewed step that an operation needs: its name, its reference, what
+// it was made for and the words for that when it is another one now.
+type step struct{ name, ref, where, target string }
+
+var steps = map[string]step{
+	"kubernetes.apply": {"kubernetes.diff", "diff", "the cluster", "the cluster, or the kubeconfig entry for it,"},
+	"helm.install":     {"helm.template", "manifest", "the cluster", "the cluster, or the kubeconfig entry for it,"},
+	"helm.upgrade":     {"helm.template", "manifest", "the cluster", "the cluster, or the kubeconfig entry for it,"},
+	"ansible.run":      {"ansible.check", "check", "the hosts", "the confirmed inventory or its hosts"},
 }
 
 // keepOutput shows and stores the output of a step that a later one relies on.
@@ -220,7 +225,7 @@ func (a *Approver) buildCluster(p *prepared, root, safe string) error {
 		}
 	}
 	if step, ok := steps[op.Name]; ok {
-		if err := a.bindStep(p, step.name, step.ref); err != nil {
+		if err := a.bindStep(p, step); err != nil {
 			return err
 		}
 	}
@@ -230,9 +235,9 @@ func (a *Approver) buildCluster(p *prepared, root, safe string) error {
 }
 
 // bindStep requires the reviewed step that the reference names: for the same
-// files, parameters, environment, cluster and tool, and not used before (S7).
-func (a *Approver) bindStep(p *prepared, stepName, refName string) error {
-	op := p.op
+// files, parameters, environment, target and tool, and not used before (S7).
+func (a *Approver) bindStep(p *prepared, before step) error {
+	op, stepName, refName := p.op, before.name, before.ref
 	ref := operation.KV{Name: refName, Value: catalog.Value(op.Params, refName)}
 	if err := a.reviewed(op.ProjectID, stepName, ref); err != nil {
 		return err
@@ -269,7 +274,7 @@ func (a *Approver) bindStep(p *prepared, stepName, refName string) error {
 	case !slices.Equal(rec.Inputs, op.Inputs):
 		return fmt.Errorf("files changed since the %s%s", refName, again)
 	case rec.Target != targetDigest(op.Target):
-		return fmt.Errorf("the cluster, or the kubeconfig entry for it, changed since the %s%s", refName, again)
+		return fmt.Errorf("%s changed since the %s%s", before.target, refName, again)
 	case rec.ToolSHA != op.Tool.SHA256:
 		return fmt.Errorf("the %s binary changed since the %s%s", filepath.Base(op.Tool.Path), refName, again)
 	}
@@ -279,7 +284,7 @@ func (a *Approver) bindStep(p *prepared, stepName, refName string) error {
 	}
 	for _, e := range events {
 		if e.Kind == "started" && e.Project == op.ProjectID && slices.Contains(e.Refs, ref) {
-			return fmt.Errorf("this %s was already used: the cluster may have changed since%s", refName, again)
+			return fmt.Errorf("this %s was already used: %s may have changed since%s", refName, before.where, again)
 		}
 	}
 	text, err := a.artifacts().Get(rec.Output)
