@@ -77,6 +77,9 @@ folder others can change, and one that changes how Python finds modules.
 - A playbook can act on other machines than the confirmed ones, for example with
   `delegate_to`. The review warns from the text; see
   [known limits](../security/known-limits.md).
+- A playbook can use files from the project's `.git`, which the approval does not cover. The
+  review warns when a file names a path there. Do not run such a playbook if you did not
+  expect it.
 - A secret in a template is shown in the diff and stored with it. Use `no_log: true`.
 - Links in the project are refused.
 - No tags, limits or extra variables.

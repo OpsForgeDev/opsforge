@@ -421,6 +421,7 @@ type PlaybookNotes struct {
 	Elsewhere []string // may act on other machines than the confirmed hosts
 	InCheck   []string // runs for real in a check
 	Code      []string // Python that Ansible may load on this machine
+	Git       []string // name a path in .git, which is not bound to the approval
 	Config    bool     // has an ansible.cfg, which is not used
 }
 
@@ -430,6 +431,8 @@ var (
 	reInCheck   = regexp.MustCompile(`(?m)(?:^|[\s{,"'])check_mode["']?[ \t]*:[ \t]*([^\s,}#]*)`)
 	// A quote can be escaped, or written twice inside a single-quoted YAML text.
 	rePipe = regexp.MustCompile(`\b(?:lookup|query|q)[ \t]*\(\s*(?:\\*["'])+(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)\\*["']|\bwith_(?:ansible\.(?:builtin|legacy)\.)?(pipe|lines)["']?[ \t]*:`)
+	// The file system of macOS takes .GIT for the same folder.
+	reGitDir = regexp.MustCompile(`(?i)(?:^|[^\w.-])\.git(?:[^\w.-]|$)`)
 )
 
 const maxPlaybook = 1 << 20
@@ -481,6 +484,9 @@ func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 		for _, m := range rePipe.FindAllSubmatch(data, -1) {
 			n.InCheck = append(n.InCheck, "a "+string(m[1])+string(m[2])+" lookup in "+p)
 		}
+		if reGitDir.Match(data) {
+			n.Git = append(n.Git, p)
+		}
 		if p == inventory {
 			return nil
 		}
@@ -497,7 +503,7 @@ func ReadPlaybooks(rootDir, inventory string) (PlaybookNotes, error) {
 		}
 		return nil
 	})
-	for _, l := range []*[]string{&n.Elsewhere, &n.InCheck, &n.Code} {
+	for _, l := range []*[]string{&n.Elsewhere, &n.InCheck, &n.Code, &n.Git} {
 		slices.Sort(*l)
 		*l = slices.Compact(*l)
 	}

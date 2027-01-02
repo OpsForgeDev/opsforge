@@ -132,6 +132,10 @@ func TestReadPlaybooks(t *testing.T) {
 		"library/m.py":           "x = 1\n",
 		"legacy.yml":             "- ansible.legacy.add_host: {name: x}\n- debug: {msg: \"{{ q('ansible.legacy.pipe', 'id') }}\"}\n- debug:\n  with_ansible.legacy.lines: id\n",
 		"quoted.yml":             "- debug: {msg: '{{ lookup(''pipe'', ''id'') }}'}\n- debug: {msg: '{{ q( ''ansible.builtin.lines'', ''id'') }}'}\n- debug: {msg: \"{{ lookup('pipeline', 'x') }}\"}\n",
+		"git.yml":                "- include_tasks: .git/x.yml\n",
+		"roles/r/tasks/git.yml":  "- copy: {src: \"{{ playbook_dir }}/.GIT/x\", dest: /x}\n",
+		"gitdir.yml":             "- include_vars:\n    dir: '.git'\n",
+		"nogit.yml":              "- git: {repo: https://example.com/a.git, dest: /a}\n- copy: {src: .gitignore, dest: /a}\n",
 		"ansible.cfg":            "[defaults]\n",
 		".git/x.yml":             "- hosts: localhost\n",
 	} {
@@ -149,6 +153,9 @@ func TestReadPlaybooks(t *testing.T) {
 	}
 	if want := []string{"a lines lookup in json.yml", "a lines lookup in legacy.yml", "a lines lookup in quoted.yml", "a pipe lookup in hosts.ini", "a pipe lookup in legacy.yml", "a pipe lookup in quoted.yml", "a pipe lookup in roles/r/tasks/main.yml", "check_mode in roles/r/tasks/main.yml"}; !slices.Equal(n.InCheck, want) {
 		t.Error(n.InCheck)
+	}
+	if want := []string{"git.yml", "gitdir.yml", "roles/r/tasks/git.yml"}; !slices.Equal(n.Git, want) {
+		t.Error(n.Git)
 	}
 	if !slices.Equal(n.Code, []string{"library/m.py"}) || !n.Config {
 		t.Error(n.Code, n.Config)

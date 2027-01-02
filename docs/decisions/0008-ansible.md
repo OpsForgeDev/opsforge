@@ -36,7 +36,7 @@ The program itself is a script of a few lines: what runs is a folder of Python c
    says so.
 5. The whole project is bound, without `.git`, and so are the Ansible package and its Python.
 6. The review names, from the text of the project, what may act on other machines, what
-   runs for real in a check, and Python files.
+   runs for real in a check, Python files, and a path in `.git`.
 7. Protected mode checks the interpreter and every folder it loads modules from, before
    anything is started. Each file must be changeable by root only.
 8. The socket of the ssh agent is passed on. It is the only way to use a key with a

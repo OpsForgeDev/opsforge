@@ -182,11 +182,12 @@ func TestAnsibleRefusals(t *testing.T) {
 
 func TestAnsibleWarnings(t *testing.T) {
 	r, _ := ansibleRig(t)
-	r.put("site.yml", "- hosts: localhost\n  tasks:\n  - command: id\n    check_mode: false\n    delegate_to: x\n")
+	r.put("site.yml", "- hosts: localhost\n  tasks:\n  - command: id\n    check_mode: false\n    delegate_to: x\n  - include_tasks: .git/x.yml\n")
 	r.put("library/m.py", "x\n")
 	r.put("ansible.cfg", "x\n")
 	r.run("ansible.check", "dev", play)
-	for _, want := range []string{"delegate_to in site.yml, localhost in site.yml", "runs for real, also in a check: check_mode in site.yml", "library/m.py", "ansible.cfg is not used"} {
+	for _, want := range []string{"delegate_to in site.yml, localhost in site.yml", "runs for real, also in a check: check_mode in site.yml", "library/m.py", "ansible.cfg is not used",
+		"a change there after this review is not noticed: site.yml"} {
 		if !strings.Contains(r.lastScreen(), want) {
 			t.Error("no", want)
 		}
