@@ -16,7 +16,8 @@ checks one against the other. That catches a damaged download, not a replaced
 release.
 
 The script has been run from a published release on an Apple silicon Mac and on Linux
-amd64. **On Linux arm64 it was tested with a local archive only.**
+amd64. **On Linux arm64 only the install was run from a published release, not an
+approval;** approvals there were tested with a local archive.
 
 This is the **protected** install: root-owned files in `/usr/local`.
 

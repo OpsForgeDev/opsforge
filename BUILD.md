@@ -1,7 +1,6 @@
 # Build state
 
-Updated 2027-01-02. **0.0.5 is released**; see "Release 0.0.5". 0.0.6 is built on the branch
-`feat/0.0.6` and not released; see "0.0.6, Ansible". `origin` is the
+Updated 2027-01-02. **0.0.6 is released**; see "Release 0.0.6". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
@@ -10,10 +9,52 @@ A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
 
-## 0.0.6, Ansible
+## Release 0.0.6, 2027-01-02
 
 The roadmap's 0.0.6: Ansible, check, then run, on a disposable host; and the agent
-instructions of 0.0.5 with a real assistant. No issue was opened yet.
+instructions of 0.0.5 with a real assistant. The notes are
+[0.0.6](docs/release-notes/0.0.6.md).
+
+- Tag `v0.0.6` at commit `146e916`
+  ([#18](https://github.com/OpsForgeDev/opsforge/issues/18),
+  [#19](https://github.com/OpsForgeDev/opsforge/pull/19), and
+  [#20](https://github.com/OpsForgeDev/opsforge/pull/20) for the warning about `.git`). The
+  release is immutable: <https://github.com/OpsForgeDev/opsforge/releases/tag/v0.0.6>
+- Checksums:
+
+      c5a023f54bfe6fee5e0bfdc8843d639d3135c2c894e5c7abdcd0eac9f6631fd6  opsforge_0.0.6_darwin_arm64.tar.gz
+      c34ab493793587b3a695dc8fee91d3cc8d0951bf692ea5187bcc27709b9ea3ae  opsforge_0.0.6_linux_amd64.tar.gz
+      e57d2bfb23d8b142f1ddfbae19d5021758806d39d694554c1210c91d521bcdcd  opsforge_0.0.6_linux_arm64.tar.gz
+
+- Before publishing, on `146e916`: `verify.sh`, and `e2e-linux.sh` and `e2e-upgrade.sh` over
+  0.0.5 on arm64 and on amd64 under Rosetta; all passed. They are the checks of
+  `publish.sh build`, run side by side, and then `release.sh`. The programs in the Linux
+  archives are identical to the ones those runs used. `check-domains.sh` and
+  `check-ansible.sh`, also with `--old`, passed on the same content before the merge.
+- A first build, from `8f578e6`, was not published: a review then found that `.git` is not
+  bound and that nothing warned of it.
+- After publishing: the downloaded files were identical to `dist/`, and
+  `gh release verify v0.0.6` passed.
+- Homebrew: `test-homebrew.sh --touch`, by the owner, on a build of `146e916`: the agent, a
+  registration and a file change approved with Touch ID; passed. The tap has the formula by
+  `OpsForgeDev/homebrew-tap#4`. `brew install` and `brew test` from the public tap ran after
+  that, and the installed programs are the published ones.
+- Go writes the version of the module into `opsforge`. Before the tag existed that was
+  `v0.0.6-0.20270102185842-146e916ff365`, and after it `v0.0.6`. So a build of the same commit
+  made after the tag, such as the one of the Homebrew check, is not identical to the
+  published one.
+- `install.sh` from a clone of the tag, downloading the published release, in `debian:12`
+  containers on Linux arm64 and on amd64 under Rosetta: the installed programs are the
+  published ones, and `opsforge doctor` says protected.
+- macOS, protected: `install.sh --from dist` over the owner's installed copy. The installed
+  programs are the published ones, `opsforge doctor` says protected, and `opsforge audit
+  verify` passed.
+
+**Not run for this release:** `install.sh` downloading it on macOS; an approval with the
+programs of the published release, on any platform. The approvals with Touch ID and
+Ansible below are from earlier builds of the same day.
+
+### Ansible
 
 Decision record: [0008](docs/decisions/0008-ansible.md), accepted.
 
@@ -340,7 +381,7 @@ pending.
 | M4 Console | **Done** | |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | **Done** | Released up to 0.0.5, with the docs on the website. Not tested: a Docker approval by a person in unprotected mode |
+| M7 Docker and release | **Done** | Released up to 0.0.6. The docs on the website are those of 0.0.5. Not tested: a Docker approval by a person in unprotected mode |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -1050,7 +1091,7 @@ Run from the repository folder. Stop at the first failure.
 
 4. **Docker in protected mode (0.0.5):** done, with Touch ID. See "Release 0.0.5".
 
-5. **The agent files with a real assistant (0.0.6):** done with Claude Code; see "0.0.6,
+5. **The agent files with a real assistant (0.0.6):** done with Claude Code; see "Release 0.0.6,
    Ansible". To repeat it, for example with Copilot CLI: install this build, run
    `opsforge agent install`, restart the assistant, and check that `opsforge doctor` says
    `installed`. `sh scripts/try-agent.sh` makes a throwaway project with something to change
@@ -1124,5 +1165,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Release 0.0.6; its checks are done, see "0.0.6, Ansible". After it, 0.0.7: all five
-domains pass, no open Critical or High finding, and the documentation matches.
+Move the website to 0.0.6. Then 0.0.7: all five domains pass, no open Critical or High
+finding, and the documentation matches. When the version moves to 0.0.7, set `version` in
+`scripts/e2e/old-release.sh` to 0.0.6, so that the upgrade check starts from the last release.
