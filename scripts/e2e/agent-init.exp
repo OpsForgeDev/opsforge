@@ -2,7 +2,7 @@
 # throwaway project. Reading the review, approving and the proof of presence are the person's.
 set timeout -1
 lassign $argv ofg name cluster config ns daemon
-set values [dict create KUBE_CONTEXT $cluster KUBE_CONFIG $config KUBE_NAMESPACE $ns DOCKER_HOST $daemon ANSIBLE_INVENTORY hosts.ini]
+set values [dict create KUBE_CONTEXT $cluster KUBECONFIG $config KUBE_NAMESPACE $ns DOCKER_HOST $daemon ANSIBLE_INVENTORY hosts.ini]
 set environments [list dev ""]
 proc answer {text} { sleep 0.2; send -- "$text\r" }
 proc person {} { interact "\r" { send "\r"; return } }
