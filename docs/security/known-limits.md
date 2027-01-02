@@ -196,7 +196,7 @@ Do not rely on these yet:
   host that is not a container;
 - a Touch ID approval from a `--user` (unprotected) install;
 - `buildx` and Compose on a protected install on macOS, and a registry that needs a login;
-- installing from a published release on Linux arm64;
+- an approval with a published release on Linux arm64. The install itself was run;
 - the agent and a Touch ID approval from the published Homebrew formula. They were
   tested with the same formula and a local archive;
 - uninstalling on macOS.
