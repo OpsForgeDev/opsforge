@@ -71,7 +71,7 @@ if [ "${1:-}" = --init ]; then
 	command -v expect >/dev/null || stop "expect is not installed"
 	[ -f "$dir/.made-by-try-agent" ] || stop "$dir is missing. Make it first: sh scripts/try-agent.sh"
 	cd "$dir/project"
-	PATH=$path:$PATH exec expect -f "$here/scripts/e2e/agent-init.exp" "${OPSFORGE:-/usr/local/bin/opsforge}" agent-test "$cluster" "$config" "$name" "$daemon"
+	PATH=$path:$PATH exec expect -f "$here/scripts/e2e/agent-init.exp" "${OPSFORGE:-/usr/local/bin/opsforge}" "$name" "$cluster" "$config" "$name" "$daemon"
 fi
 [ ! -e "$dir" ] || stop "$dir is there already. To start again: sh scripts/try-agent.sh --clean"
 case $(k config view --minify -o 'jsonpath={.clusters[0].cluster.server}') in
