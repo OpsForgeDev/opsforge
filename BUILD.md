@@ -73,7 +73,8 @@ key enrolled. Both are fixed, and the second run removed its key.
 Later the same day, with a test key: `become` with `su`, in every version above; and
 `ansible-core` 2.13.13, which does not keep to the home it is given, is refused in protected
 mode. `--touch` now covers two hosts, one behind the other, an ssh agent, `become` and a
-collection. That was rehearsed with a stand-in for OpsForge, not yet approved by a person.
+collection. The owner approved that run on macOS in the protected install: passed, with
+`ansible-core` 2.15.13, and the script removed its key.
 
 **Not tested:** `ansible-core` 2.14.0 to 2.14.17, and become plugins from collections, such
 as `doas`.
@@ -81,7 +82,6 @@ as `doas`.
 **Waiting for the owner:**
 
 1. The agent with a real assistant; see "Your checks", 5. `scripts/try-agent.sh` sets it up.
-2. `sh scripts/check-ansible.sh --touch` again, for what it covers now.
 
 ## Release 0.0.5, 2027-01-01
 

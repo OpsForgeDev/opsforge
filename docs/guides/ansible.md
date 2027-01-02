@@ -89,10 +89,11 @@ Each against disposable containers over ssh, on Linux arm64 unless it says other
 | `ansible-core` 2.16.20, 2.17.14, 2.18.20, 2.22.1, and 2.14.18 as Debian 12 packages it | protected mode | a test key |
 | `ansible-core` 2.15.13 and 2.22.1 | macOS, Apple silicon, unprotected mode | a test key |
 | `ansible-core` 2.19 | Linux arm64 and amd64 (Rosetta), protected install | `sudo` |
-| `ansible-core` 2.15.13 on Apple's Python 3.9 | macOS, Apple silicon, protected install, one host | a person, through the Touch ID helper |
+| `ansible-core` 2.15.13 on Apple's Python 3.9 | macOS, Apple silicon, protected install | a person, through the Touch ID helper |
 
-The first two also cover two hosts at once, one of them behind a jump host, a key that only
-an ssh agent has, `become` with `sudo` and `su` without a password, and a collection in the project. On Linux
+The first two and the last also cover two hosts at once, one of them behind a jump host, a key that only
+an ssh agent has, `become` with `sudo` without a password, and a
+collection in the project. The first two also cover `su`. On Linux
 also one in `/usr/share/ansible/collections`.
 
 To run them yourself: `sh scripts/check-ansible.sh`, `--old` for the older versions, and
@@ -100,5 +101,4 @@ To run them yourself: `sh scripts/check-ansible.sh`, `--old` for the older versi
 
 A version before 2.14 is refused; tried with 2.13.13.
 
-**Not tested:** 2.14.0 to 2.14.17, become plugins from collections, such as `doas`, and, in a
-protected install on macOS, several hosts, a jump host, `become` and collections.
+**Not tested:** 2.14.0 to 2.14.17, and become plugins from collections, such as `doas`.
