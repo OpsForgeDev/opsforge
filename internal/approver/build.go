@@ -31,6 +31,8 @@ type prepared struct {
 	summary   *execution.Summary
 	output    *stepOutput    // what the earlier step showed
 	uses      []operation.KV // references this run uses up
+	// ansibleHome is the folder that one run of Ansible has for its home.
+	ansibleHome string
 }
 
 // planInfo records what a plan was made from.
@@ -274,6 +276,8 @@ func (a *Approver) buildProject(p *prepared) error {
 			names = project.DockerVars
 		case "kubernetes":
 			names = project.KubernetesVars
+		case "ansible":
+			names = project.AnsibleVars
 		}
 		// Only facts a person confirmed reach the child.
 		if e.Confirmed {
@@ -286,7 +290,7 @@ func (a *Approver) buildProject(p *prepared) error {
 					return fmt.Errorf("the saved target of %s is not valid: %w; fix it with: opsforge project target %s %s", e.Name, err, proj.Name, e.Name)
 				}
 				op.Target.Vars = append(op.Target.Vars, operation.KV{Name: n, Value: v})
-				if n != project.RegistryVar && spec.Target != "kubernetes" {
+				if n != project.RegistryVar && spec.Target != "kubernetes" && spec.Target != "ansible" {
 					vars = append(vars, operation.KV{Name: n, Value: v})
 				}
 			}
@@ -330,6 +334,9 @@ func (a *Approver) buildProject(p *prepared) error {
 		}
 		fixed = append(fixed, operation.KV{Name: "DOCKER_CONFIG", Value: host.Home}, operation.KV{Name: "BUILDX_CONFIG", Value: a.buildxPath(req)},
 			operation.KV{Name: "BUILDX_GIT_INFO", Value: "false"})
+	}
+	if spec.Tool == execution.AnsibleTool {
+		return a.buildAnsible(p, root, tool, childPath, fixed)
 	}
 	if op.Tool, err = execution.Identify(spec.Tool, tool, execution.Env(host, childPath, fixed)); err != nil {
 		return err

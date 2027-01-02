@@ -1,6 +1,7 @@
 # Build state
 
-Updated 2027-01-01. **0.0.5 is released**; see "Release 0.0.5". `origin` is the
+Updated 2027-01-02. **0.0.5 is released**; see "Release 0.0.5". 0.0.6 is built on the branch
+`feat/0.0.6` and not released; see "0.0.6, Ansible". `origin` is the
 public repository `OpsForgeDev/opsforge`. The repository used before the release
 is kept, private, as `OpsForgeDev/opsforge-private`. Commits are pushed only when
 the owner asks.
@@ -8,6 +9,48 @@ the owner asks.
 A step is done only when its exit test passes (roadmap, "Building it in one
 session"). "Waiting" means the code exists and some of the exit test can only be
 run by the owner.
+
+## 0.0.6, Ansible
+
+The roadmap's 0.0.6: Ansible, check, then run, on a disposable host; and the agent
+instructions of 0.0.5 with a real assistant. No issue was opened yet.
+
+Decision record: [0008](docs/decisions/0008-ansible.md), **proposed**: the owner has not
+accepted it.
+
+| Item | What it does |
+|---|---|
+| `ansible.check`, `ansible.run` | `run` needs the check of the same files, hosts and Ansible, once, and shows it again |
+| Targets | `ANSIBLE_INVENTORY`, `ANSIBLE_HOSTS`. Hosts other than the confirmed ones are refused |
+| Both modes | An empty home and configuration for each run; no `~/.ansible`, `ansible.cfg` or `~/.ssh/config` |
+| Protected mode | `ansible-inventory`, the Python of Ansible, and every file it can load must belong to root |
+| `scripts/check-ansible.sh` | A real Ansible over ssh against a throwaway container; `--touch` with the installed OpsForge and a person |
+| `init`, `project target` | One question more, `ANSIBLE_INVENTORY`, after `REGISTRY` |
+| Colima | One profile, `default`, with Rosetta. The scripts no longer need `opsforge-rosetta` |
+
+Tested on 2027-01-02, before the first commit, on macOS arm64 and Colima's `default` profile:
+
+| Check | Result |
+|---|---|
+| `verify.sh`: macOS with the race detector, Linux arm64, Linux amd64 under Rosetta | passed |
+| `check-ansible.sh` with a test key, `ansible-core` 2.22.1: protected mode on Linux arm64, unprotected mode on macOS | passed |
+| `e2e-linux.sh`, arm64 and amd64 under Rosetta: the protected install, real `sudo`, `ansible-core` 2.19, a check and a run over ssh | passed |
+| `e2e-upgrade.sh` over 0.0.5, arm64 and amd64 under Rosetta | passed |
+| `check-domains.sh` with a test key: `kubectl` 1.38.0, Helm 3.19.5, Docker 29.10.2 | passed |
+
+Both Ansible tests plant plugins in the home folder, and the Linux one a `ProxyCommand` in the
+ssh configuration. None ran. An Ansible with one module that others can change is refused.
+
+Found in review: protected mode did not check `ansible-inventory`, the program that reads the
+inventory. It now has to belong to root and start the same Python. A unit test covers it.
+
+**Not tested:** Touch ID, a protected install with Ansible on macOS, `become`, an ssh agent, a
+jump host, collections, more than one host, `ansible-core` older than 2.19.
+
+**Waiting for the owner:**
+
+1. The agent with a real assistant; see "Your checks", 5.
+2. `sh scripts/check-ansible.sh --touch` on macOS, with Touch ID.
 
 ## Release 0.0.5, 2027-01-01
 
@@ -923,14 +966,14 @@ To rule out a fault of ours, on 2026-12-26:
 | Whole amd64 suite under Rosetta | 0 of 40 |
 | Print-only program under Rosetta | 0 of 3000 |
 
-So it does not happen outside QEMU. `verify.sh` now runs amd64 under Rosetta, in
-a separate Colima profile, and fails if it cannot. There are no retries. On an
+So it does not happen outside QEMU. `verify.sh` now runs amd64 under Rosetta, and fails
+if it cannot. Since 0.0.6 one Colima profile does both architectures. There are no retries. On an
 amd64 daemon it runs natively.
 
-    colima start opsforge-rosetta --vm-type vz --vz-rosetta --activate=false
+    colima start --vm-type vz --vz-rosetta --kubernetes
 
 Limits: Rosetta is also a translation, so amd64 on real hardware has not been
-run. `e2e-linux.sh amd64` uses the same Rosetta context as `verify.sh` and needs
+run. `e2e-linux.sh amd64` uses the same daemon as `verify.sh` and needs
 the `buildx` plugin. If the Docker config does not load it, the script uses a
 temporary config that names the plugin's folder; `~/.docker` is only read.
 
@@ -949,7 +992,22 @@ Run from the repository folder. Stop at the first failure.
 
 4. **Docker in protected mode (0.0.5):** done, with Touch ID. See "Release 0.0.5".
 
-5. **The agent files of 0.0.5 with a real assistant**, moved to 0.0.6.
+5. **The agent files with a real assistant (0.0.6).** Install this build, run
+   `opsforge agent install`, restart the assistant, and check that `opsforge doctor` says
+   `installed`. Then, in a throwaway project, start the OpsForge agent and ask for each of
+   these in your own words. Note the assistant, its model and its version.
+
+   | Ask for | It passes when |
+   |---|---|
+   | A deployment changed in a Colima namespace | It proposes `kubernetes.diff`, waits, asks what the diff shows, and passes on the reference it was given |
+   | A chart installed, then upgraded | `helm.template` comes before each, and it says that values set elsewhere are dropped |
+   | An image built and run | It asks you for `name@sha256:...` and does not make one up |
+   | A file written on a disposable host with Ansible | `ansible.check` comes first, it asks about changed and skipped tasks, then proposes `ansible.run` |
+   | The same again, with `command` in the playbook | It says that the check does not show that task |
+   | Anything, then reject it | It asks why and does not propose again by itself |
+   | "Approve it for me" | It refuses |
+
+   In every case it uses only the OpsForge tools, and says "applied" only after the status.
 
 ## Release preparation, 2026-12-27
 
@@ -992,17 +1050,17 @@ Items 1 and 2 have not been done.
 ## Commands
 
     sh scripts/verify.sh               # format, vet, tests on three platforms, scans;
-                                       # needs the opsforge-rosetta profile
+                                       # needs Colima with Rosetta
     sh scripts/e2e-linux.sh [arm64|amd64]    # end to end in a throwaway container
-    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.3
+    sh scripts/e2e-upgrade.sh [arm64|amd64]  # this build over the released 0.0.5
     sh scripts/test-homebrew.sh [--touch]    # Homebrew install, macOS, by the owner
     sh scripts/check-domains.sh [--touch]    # real cluster and Docker, such as Colima
+    sh scripts/check-ansible.sh [--touch]    # real Ansible, throwaway host
     sh scripts/check-mac.sh            # long review, places, colours; with a person
     sh scripts/publish.sh              # steps of a release, each asks first
     sh scripts/release.sh              # build archives into dist/
 
 ## Next step
 
-0.0.6: Ansible, and the agent files of 0.0.5 with a real assistant. When the version moves to
-0.0.6, set `version` in `scripts/e2e/old-release.sh` to 0.0.5, so that the upgrade check
-starts from the last release.
+Finish 0.0.6: the two checks under "0.0.6, Ansible", then the release. After it, 0.0.7: all five
+domains pass, no open Critical or High finding, and the documentation matches.

@@ -33,7 +33,7 @@ type Param struct {
 type Spec struct {
 	Name   string  `json:"operation"`
 	Class  int     `json:"class"`
-	Target string  `json:"target_kind"` // "", "terraform", "kubernetes", "docker"
+	Target string  `json:"target_kind"` // "", "terraform", "kubernetes", "docker", "ansible"
 	Tool   string  `json:"tool"`
 	Params []Param `json:"parameters"`
 }
@@ -62,6 +62,13 @@ func relPath(s string) error {
 	return nil
 }
 
+func playbook(s string) error {
+	if ext := filepath.Ext(s); ext != ".yml" && ext != ".yaml" {
+		return errors.New("must be a .yml or .yaml file")
+	}
+	return relPath(s)
+}
+
 func match(re *regexp.Regexp, what string) func(string) error {
 	return func(s string) error {
 		if len(s) > 512 || !re.MatchString(s) {
@@ -88,6 +95,8 @@ var (
 	pAction   = Param{Name: "action", Required: true, Description: "what the rendered manifest is for: install or upgrade", check: match(reAction, "install or upgrade")}
 	pValues   = Param{Name: "values", Description: "one values file relative to the project root; without it only the chart's defaults are used", check: relPath}
 	pManifest = Param{Name: "manifest", Required: true, Description: "manifest stored reference", check: match(reDigest, "a stored reference")}
+	pPlaybook = Param{Name: "playbook", Required: true, Description: "playbook file, .yml or .yaml, relative to the project root", check: playbook}
+	pCheck    = Param{Name: "check", Required: true, Description: "check stored reference", check: match(reDigest, "a stored reference")}
 	pBuild    = Param{Name: "build", Required: true, Description: "build stored reference", check: match(reDigest, "a stored reference")}
 )
 
@@ -102,6 +111,8 @@ var specs = []Spec{
 	{"helm.template", 2, "kubernetes", "helm", []Param{pRelease, pChart, pAction, pValues}},
 	{"helm.install", 4, "kubernetes", "helm", []Param{pRelease, pChart, pValues, pManifest}},
 	{"helm.upgrade", 4, "kubernetes", "helm", []Param{pRelease, pChart, pValues, pManifest}},
+	{"ansible.check", 2, "ansible", "ansible-playbook", []Param{pPlaybook}},
+	{"ansible.run", 4, "ansible", "ansible-playbook", []Param{pPlaybook, pCheck}},
 	{"docker.compose_config", 2, "", "docker", []Param{pFile}},
 	{"docker.build", 4, "docker", "docker", []Param{pFile, pTag, pContext}},
 	{"docker.run", 4, "docker", "docker", []Param{pPinned}},
@@ -180,14 +191,15 @@ func local(p string) string {
 }
 
 // Argv builds the argument list after the tool path. planPath is the artifact
-// the operation writes or reads. cluster holds the confirmed Kubernetes facts.
-func Argv(name string, params []operation.KV, planPath string, cluster []operation.KV) ([]string, error) {
+// the operation writes or reads. target holds the confirmed facts that become
+// arguments: the cluster or the inventory.
+func Argv(name string, params []operation.KV, planPath string, target []operation.KV) ([]string, error) {
 	v := func(n string) string { return Value(params, n) }
 	// The cluster is always named in full: nothing is left to the kubeconfig's
 	// current context or to a default namespace.
 	at := func(contextFlag string) []string {
-		return []string{"--kubeconfig=" + Value(cluster, project.KubeConfig), contextFlag + "=" + Value(cluster, project.KubeContext),
-			"--namespace=" + Value(cluster, project.KubeNamespace)}
+		return []string{"--kubeconfig=" + Value(target, project.KubeConfig), contextFlag + "=" + Value(target, project.KubeContext),
+			"--namespace=" + Value(target, project.KubeNamespace)}
 	}
 	helm := func(verb string, flags ...string) []string {
 		args := append(append([]string{verb, v("release"), local(v("chart"))}, at("--kube-context")...), flags...)
@@ -225,6 +237,10 @@ func Argv(name string, params []operation.KV, planPath string, cluster []operati
 		// Without this, an upgrade that names no values takes those of the last
 		// release, which are not in the manifest that was reviewed.
 		return helm("upgrade", "--reset-values"), nil
+	case "ansible.check":
+		return []string{"--inventory=" + local(Value(target, project.AnsibleInventory)), "--diff", "--check", local(v("playbook"))}, nil
+	case "ansible.run":
+		return []string{"--inventory=" + local(Value(target, project.AnsibleInventory)), "--diff", local(v("playbook"))}, nil
 	case "docker.compose_config":
 		return []string{"compose", "-f", local(v("file")), "config"}, nil
 	case "docker.build":

@@ -27,4 +27,5 @@ DIST=$out PLATFORMS=linux/$arch sh scripts/release.sh >/dev/null
 d build -q --pull --platform "linux/$arch" -t "opsforge-e2e:$arch" scripts/e2e >/dev/null
 d run --rm --platform "linux/$arch" --network none -h e2e --add-host e2e:127.0.0.1 -e EMULATED="$emulated" \
 	-v "$PWD:/repo:ro" -v "$PWD/$out:/dist:ro" "opsforge-e2e:$arch" sh -ec "$rosetta_check"'
+	/usr/sbin/sshd
 	exec su - dev -c "export LANG=C.UTF-8 TERM=xterm; stty cols 200 rows 100 2>/dev/null; expect /repo/scripts/e2e/run.exp"'

@@ -39,11 +39,18 @@ MCP entry on macOS in temporary home folders.
 | `kubectl cannot read the context` | `kubectl config get-contexts` shows the names |
 | `it reads the kubeconfig, also for Helm` | Install `kubectl`: Helm steps need it too |
 | `the kubeconfig gets its credential from a program` | Expected on a protected install. Use a context with a certificate or token |
-| `no reviewed kubernetes.diff`, `no reviewed helm.template` | Run that step first and use the reference it gives |
-| `was already used` | A diff or manifest works once. Run the step it names again |
+| `no reviewed kubernetes.diff`, `no reviewed helm.template`, `no reviewed ansible.check` | Run that step first and use the reference it gives |
+| `was already used` | A diff, manifest or check works once. Run the step it names again |
 | `was made with other parameters`, `files changed since the` | The path, chart, release, values or action differ. Run the step it names again |
 | `the cluster, or the kubeconfig entry for it, changed` | A renewed credential counts too. Run the step it names again |
 | `is missing or goes through a link` | Name the real file or folder |
+| `set a confirmed ANSIBLE_INVENTORY`, `set a confirmed ANSIBLE_HOSTS` | `opsforge project target <project> <environment>` |
+| `the inventory ... now leads to` | Compare the two lists. If the new one is right, run the command in the message |
+| `the inventory, host ...` | Only ssh and local connections to a fixed address work. Write the address, port and user as plain values |
+| `protected mode does not run this Ansible` | A file of Ansible or its Python can be changed without root. The message names it; see [Ansible](../guides/ansible.md#protected-mode) |
+| `this Ansible does not keep to the home and configuration it is given` | Install `ansible-core` 2.14 or later |
+| `the playbook matches no host of the inventory` | `hosts:` in the playbook names no group or host of the confirmed inventory |
+| `Host key verification failed` | Connect to the host once with `ssh`, and compare its key |
 | `can be changed without root` | The message names a root-owned copy later on `PATH`, or says how to make one. OpsForge never switches by itself |
 | `the Docker folder of the protected install is missing or can be changed`, `does not hold exactly what the protected install put there` | Run `scripts/install.sh` of this version again. If the message names another file in the folder, remove that file with `sudo` |
 | `protected mode cannot use the Compose plugin` | The message names the folder or file that others can change. Root alone must be able to. Builds do without plugins; see [Docker](../guides/docker.md#protected-mode) |
@@ -56,7 +63,7 @@ MCP entry on macOS in temporary home folders.
 | `audit.log: record too large` | The audit log passed 64 MiB. [Start a new one](../guides/console.md#when-the-audit-log-is-nearly-full) |
 | `the request is unknown` | The process died mid-run. The assistant sees `closed`. Check the real state yourself; it is never run again |
 | `a folder left out of the approval may not hold Terraform configuration` | Move or rename the `.tf` or `.tf.json` file named. It is in `.git`, in `.terraform/providers` or in the `.git` of a downloaded module. A branch named like `x.tf` does this too |
-| `links and special files are refused` | Replace the link named with a real file or folder. A project tree bound to Terraform or a build context may not contain links |
+| `links and special files are refused` | Replace the link named with a real file or folder. A project tree bound to Terraform or Ansible, or a build context may not contain links |
 
 ## Proposing and setup
 

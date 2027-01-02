@@ -21,6 +21,17 @@
   run under an approved Terraform step. The review warns about provisioners and
   `external` data sources; see [what the warning misses](../guides/terraform.md#programs-terraform-runs).
   That a planted plugin runs this way is read from the code, not tested.
+- **A playbook can act on other machines than the confirmed hosts**, and run programs here.
+  `delegate_to`, `add_host`, a connection or address set in a play, a role or a plugin all
+  can. The review warns about the words it finds in the project's files. A name made by a
+  template, or a file over 1 MiB, is not read. Your ssh keys decide what it can reach.
+- **An Ansible check is not harmless.** Tasks with `check_mode: false`, `pipe` lookups and the
+  project's plugins run during a check. A check needs approval for that reason.
+- **Files outside the project that a playbook reads are not bound to the approval**, nor is
+  what is in `.git`. In unprotected mode only the Ansible package and its Python are bound,
+  not the other Python modules they load, nor the package's `__pycache__` folders.
+- **A program running as you can write to the folder that Ansible has for its home** during a
+  run, and so add a plugin, in both modes.
 - Terraform also reads settings from your home folder (`~/.terraformrc`), which
   can redirect providers. Not tested.
 - **The "nothing to change" refusal is a content check.** `change_propose` tells a

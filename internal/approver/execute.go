@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/OpsForgeDev/opsforge/internal/catalog"
 	"github.com/OpsForgeDev/opsforge/internal/changeset"
@@ -56,7 +57,19 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		}
 		defer os.RemoveAll(dir)
 	}
-	capture := op.Name == "terraform.show_plan" || op.Name == "kubernetes.diff" || op.Name == "helm.template"
+	if p.ansibleHome != "" {
+		if err := os.RemoveAll(p.ansibleHome); err != nil {
+			return out, err
+		}
+		if err := os.Mkdir(p.ansibleHome, 0o700); err != nil {
+			return out, err
+		}
+		defer os.RemoveAll(p.ansibleHome)
+		if _, err := execution.MakeAnsibleHome(p.ansibleHome); err != nil {
+			return out, err
+		}
+	}
+	capture := op.Name == "ansible.check" || op.Name == "terraform.show_plan" || op.Name == "kubernetes.diff" || op.Name == "helm.template"
 	stdout, err := execution.Run(op.Argv[0], op.Argv[1:], op.WorkDir, p.env, capture, a.Stdout, a.Stderr)
 	// kubectl diff ends with 1 when there are differences, and with more when it
 	// failed. Without a difference to show, 1 is a failure too.
@@ -64,6 +77,12 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		err = nil
 	}
 	if err != nil {
+		if op.Name == "ansible.check" {
+			// What failed is in the output, next to the task it belongs to.
+			var shown strings.Builder
+			indent(&shown, string(stdout))
+			fmt.Fprint(a.Stdout, shown.String())
+		}
 		return out, err
 	}
 
@@ -113,6 +132,12 @@ func (a *Approver) execute(p *prepared) (outcome, error) {
 		ref("summary", sha)
 	case "kubernetes.diff":
 		err := a.keepOutput(p, []byte(execution.HideAppliedSecrets(string(stdout))), "diff", ref)
+		return out, err
+	case "ansible.check":
+		err := a.keepOutput(p, stdout, "check", ref)
+		if err == nil && len(execution.ReadRecap(string(stdout))) == 0 {
+			out.refs, err = out.refs[:0], errors.New("the playbook matches no host of the inventory, so nothing was checked")
+		}
 		return out, err
 	case "helm.template":
 		err := a.keepOutput(p, stdout, "manifest", ref)

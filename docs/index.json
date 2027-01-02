@@ -57,6 +57,10 @@
           "path": "guides/helm.md"
         },
         {
+          "title": "Ansible",
+          "path": "guides/ansible.md"
+        },
+        {
           "title": "File changes",
           "path": "guides/file-changes.md"
         },
@@ -132,6 +136,10 @@
       "id": "release-notes",
       "title": "Release notes",
       "pages": [
+        {
+          "title": "Release notes 0.0.6",
+          "path": "release-notes/0.0.6.md"
+        },
         {
           "title": "Release notes 0.0.5",
           "path": "release-notes/0.0.5.md"

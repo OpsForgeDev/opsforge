@@ -56,7 +56,7 @@ must "opsforge approver create"
 must "opsforge approver enroll"
 exec mkdir -p /home/dev/demo
 cd /home/dev/demo
-must "opsforge init" {demo dev no "" "" "" ""}
+must "opsforge init" {demo dev no "" "" "" "" "" "" ""}
 set old [serve]
 set done [propose $old old.txt]
 must "opsforge approve $done"

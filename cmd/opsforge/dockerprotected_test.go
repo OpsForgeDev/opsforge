@@ -40,7 +40,7 @@ func TestTargetAsksForDocker(t *testing.T) {
 		c := newCLI(t)
 		c.register()
 		c.a.protected = protected
-		c.answers = []string{"no", "", "", "", "", "unix:///tmp/d.sock", "localhost:5000"}
+		c.answers = []string{"no", "", "", "", "", "unix:///tmp/d.sock", "localhost:5000", ""}
 		if err := c.a.target("demo", "dev"); err != nil || len(c.answers) != 0 {
 			t.Fatal(err, c.answers, c.out.String())
 		}

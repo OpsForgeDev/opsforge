@@ -46,8 +46,8 @@ proc propose {tool args_json} {
 }
 
 # Name, environment, not production, profile, region, workspace, no cluster, two for
-# Docker, confirm, finish.
-set more {"" ""}
+# Docker, no inventory, confirm, finish.
+set more {"" "" ""}
 set log [must init [concat {check dev no shop-dev "" "" ""} $more {yes ""}]]
 if {![has $log "sso_account_id 222222222222"]} { die "the account of the profile is not shown" }
 if {![has $log {AWS_REGION [eu-central-1]}]} { die "the region of the profile is not offered" }

@@ -61,8 +61,8 @@ proc value {object path} {
 }
 
 # Name, environment, not production, three for Terraform, the context, the file, enter
-# for the server and its namespace, the daemon, no registry, finish.
-set log [must init [list check dev no "" "" "" $cluster $config "" $ns $daemon "" ""]]
+# for the server and its namespace, the daemon, no registry, no inventory, finish.
+set log [must init [list check dev no "" "" "" $cluster $config "" $ns $daemon "" "" ""]]
 if {![has $log "KUBE_SERVER \[$server\]"]} { die "the server of the context is not offered" }
 ok "project registered, cluster and daemon confirmed"
 

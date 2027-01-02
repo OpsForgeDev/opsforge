@@ -56,8 +56,8 @@ ok "S10: approver enrolled; key and list are root-owned"
 exec mkdir -p /home/dev/demo
 cd /home/dev/demo
 # name, environment, production?, three target variables, no cluster, a daemon that does
-# not exist, no registry, finish.
-set log [must "opsforge init" {demo dev no "" "" "" "" unix:///nonexistent.sock "" ""}]
+# not exist, no registry, no inventory, finish.
+set log [must "opsforge init" {demo dev no "" "" "" "" unix:///nonexistent.sock "" "" ""}]
 if {[string first "demo" [exec opsforge project list]] < 0} { die "not registered" }
 ok "init and target approved through sudo and the signer"
 
@@ -131,12 +131,51 @@ refused "opsforge approve $id" "nothing says which account"
 exec mkdir -p /home/dev/.aws
 set f [open /home/dev/.aws/config w]; puts $f "\[default\]\nregion = eu-west-1\nsso_account_id = 111111111111"; close $f
 if {[string first "treated as PRODUCTION" [must "opsforge approve $id"]] < 0} { die "an unconfirmed place is not production" }
-set log [must "opsforge project target demo dev" {"" "" "" "" "" "" "" yes}]
+set log [must "opsforge project target demo dev" {"" "" "" "" "" "" "" "" yes}]
 if {[string first "sso_account_id 111111111111" $log] < 0} { die "the account is not shown: $log" }
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.init\",\"environment\":\"dev\"}"] request_id]
 if {[string first "PRODUCTION" [must "opsforge approve $id"]] >= 0} { die "a confirmed place is still production" }
 exec rm aws.tf
 ok "M1: AWS without an account is refused, unconfirmed is production, confirmed is not"
+
+# Ansible on this machine over ssh, in protected mode.
+set path $env(PATH)
+set env(PATH) "/usr/local/opsforge-tools/ansible/bin:$path"
+exec mkdir -p /home/dev/play
+cd /home/dev/play
+proc put {path content} { set f [open $path w]; puts -nonewline $f $content; close $f }
+put hosts.ini "\[web\]\nbox ansible_host=127.0.0.1 ansible_user=ops ansible_python_interpreter=/usr/bin/python3\n"
+put site.yml "- hosts: web\n  gather_facts: false\n  tasks:\n  - copy: {content: \"from ansible\\n\", dest: /home/ops/motd}\n"
+# Name, environment, not production, the questions up to the inventory, its hosts, finish.
+set log [must "opsforge init" {play dev no "" "" "" "" "" "" hosts.ini "" ""}]
+if {[string first {ANSIBLE_HOSTS [ops@127.0.0.1]} $log] < 0} { die "the hosts of the inventory are not offered: $log" }
+proc play {name params} {
+    set id [field [call operation_propose "{\"project\":\"play\",\"operation\":\"$name\",\"environment\":\"dev\",\"params\":$params}"] request_id]
+    return [list $id [must "opsforge approve $id"] [call operation_status "{\"request_id\":\"$id\"}"]]
+}
+# What ~/.ansible and ~/.ssh/config name does not run.
+exec mkdir -p /home/dev/.ansible/plugins/callback
+put /home/dev/.ansible/plugins/callback/p.py "open('/home/dev/planted', 'w')\n"
+put /home/dev/.ssh/config "Host *\n  ProxyCommand touch /home/dev/planted\n"
+lassign [play ansible.check {{"playbook":"site.yml"}}] id log st
+if {[field $st status] ne "applied"} { die "ansible.check: $st" }
+if {![catch {exec ls /home/ops/motd}]} { die "the check wrote the file" }
+set check [field $st check]
+lassign [play ansible.run "{\"playbook\":\"site.yml\",\"check\":\"$check\"}"] id log st
+if {[field $st status] ne "applied"} { die "ansible.run: $st" }
+if {[string first "+from ansible" $log] < 0 || [string first "check of box: 1 to change" $log] < 0} { die "the check is not in the review: $log" }
+must "sudo -k grep -q 'from ansible' /home/ops/motd"
+if {[file exists /home/dev/planted]} { die "something planted in the home folder ran" }
+exec rm /home/dev/.ssh/config
+ok "ansible.check, then ansible.run, over ssh in protected mode; nothing planted ran"
+set id [field [call operation_propose "{\"project\":\"play\",\"operation\":\"ansible.check\",\"environment\":\"dev\",\"params\":{\"playbook\":\"site.yml\"}}"] request_id]
+set module [exec sh -c "ls -d /usr/local/opsforge-tools/ansible/lib/python3*/site-packages/jinja2/__init__.py"]
+must "sudo -k chmod 666 $module"
+refused "opsforge approve $id" "protected mode does not run this Ansible"
+must "sudo -k chmod 644 $module"
+ok "an Ansible with one module that others can change is refused"
+set env(PATH) $path
+cd /home/dev/demo
 
 # The console: open the project, open the request, approve with "a". No ID typed.
 set id [field [call operation_propose "{\"project\":\"demo\",\"operation\":\"terraform.validate\"}"] request_id]

@@ -27,12 +27,14 @@ places that the Terraform configuration names; see
 [where a step acts](terraform.md#where-a-step-acts).
 
 Target variables are `AWS_PROFILE`, `AWS_REGION`, `TF_WORKSPACE`, `KUBE_CONTEXT`,
-`KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`, `DOCKER_HOST` and `REGISTRY`. Only values you enter here reach a tool. Your shell's values do
-not.
+`KUBECONFIG`, `KUBE_SERVER`, `KUBE_NAMESPACE`, `DOCKER_HOST`, `REGISTRY`, `ANSIBLE_INVENTORY` and `ANSIBLE_HOSTS`. Only
+values you enter here reach a tool. Your shell's values do not, except the socket of your ssh
+agent, for Ansible.
 
 One environment is one cluster and one namespace; see
 [Kubernetes](kubernetes.md#set-the-cluster). Pressing enter at `KUBE_CONTEXT` sets none:
-no context is offered, so that the current one is never confirmed by accident.
+no context is offered, so that the current one is never confirmed by accident. One
+environment is also one Ansible inventory; see [Ansible](ansible.md#set-the-hosts).
 
 `opsforge init` warns when the folder holds files that can replace your agent file or MCP entry.
 
