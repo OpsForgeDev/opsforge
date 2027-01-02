@@ -32,6 +32,7 @@ step.
 |---|---|
 | The project: playbooks, roles, variables, plugins | The project's `ansible.cfg`; the review says so |
 | `roles/` and `collections/` next to the playbook | Roles, collections and plugins in `~/.ansible` |
+| Roles, collections and plugins in `/usr/share/ansible`, and roles in `/etc/ansible/roles`; not bound to the approval | |
 | The keys and known hosts in `~/.ssh`, and your ssh agent | `~/.ssh/config` and `/etc/ssh/ssh_config` |
 | `ansible_user`, `ansible_port`, `ansible_ssh_private_key_file` and the like in the inventory | `ANSIBLE_*` variables of your shell |
 

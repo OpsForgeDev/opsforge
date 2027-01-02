@@ -62,7 +62,11 @@ The program itself is a script of a few lines: what runs is a folder of Python c
 - The hosts can change between the two steps.
 - Where a playbook acts is not enforced, only its inventory. This is a known limit.
 - Vault, and passwords for `sudo` and ssh, do not work.
-- Roles and collections must be in the project.
+- Roles and collections belong in the project: only those are bound to the approval. Ansible
+  also loads them, and plugins, from `/usr/share/ansible`, and roles from
+  `/etc/ansible/roles`. A change there between the check and the run is not detected.
+  Protected mode checks that only root can change these folders. This is a known limit.
+  (Corrected on 2027-01-02: this line said that they must be in the project.)
 - On macOS, protected mode needs a Python that root owns. The one from Homebrew is not.
   Apple's is, but it is 3.9, which limits `ansible-core` to 2.15.
 - Any change to a file of the project asks for a new check.

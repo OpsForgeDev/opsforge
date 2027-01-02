@@ -30,6 +30,10 @@
 - **Files outside the project that a playbook reads are not bound to the approval**, nor is
   what is in `.git`. In unprotected mode only the Ansible package and its Python are bound,
   not the other Python modules they load, nor the package's `__pycache__` folders.
+- **Roles, collections and plugins in `/usr/share/ansible`, and roles in `/etc/ansible/roles`,
+  are used and not bound to the approval.** A change there between the check and the run is
+  not detected. Protected mode refuses Ansible if anyone but root can change these folders;
+  unprotected mode does not look. Keep roles and collections in the project.
 - **A program running as you can write to the folder that Ansible has for its home** during a
   run, and so add a plugin, in both modes.
 - Terraform also reads settings from your home folder (`~/.terraformrc`), which
