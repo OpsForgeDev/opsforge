@@ -16,10 +16,12 @@ touch=0 old=0
 case ${1:-} in '') ;; --touch) touch=1 ;; --old) old=1 ;; *) stop "unknown option $1" ;; esac
 version=${ANSIBLE_CORE:-2.22.1}
 image=opsforge-check-ansible:$version
+tests='TestAnsibleFlow TestAnsibleReach'
+case $version in 2.13.*) tests=TestAnsibleTooOld tooold=1 ;; esac
 if [ "$old" = 1 ]; then
 	pids='' failed=0
-	# Debian 12 has the Python that these versions accept, and 2.14 as its own package.
-	for v in debian 2.16.20 2.17.14 2.18.20; do
+	# 2.13 has to be refused. Debian 12 has the Python that these versions accept, and 2.14 as its own package.
+	for v in 2.13.13 debian 2.16.20 2.17.14 2.18.20; do
 		ANSIBLE_CORE=$v DEBIAN=bookworm ONLY_LINUX=1 sh "$0" & pids="$pids $!"
 	done
 	for p in $pids; do wait "$p" || failed=1; done
@@ -74,7 +76,8 @@ docker network create "$name" >/dev/null
 # Each run changes a machine of its own: box from the other container, the second from here.
 : >"$tmp/known_hosts"
 machine() { # container, its name in known_hosts
-	docker exec -i "$1" sh -c 'install -d -m 700 -o ops ~ops/.ssh && cat >~ops/.ssh/authorized_keys && chown ops ~ops/.ssh/authorized_keys && chmod 600 ~ops/.ssh/authorized_keys' <"$tmp/key.pub"
+	docker exec -i "$1" sh -c 'install -d -m 700 -o ops ~ops/.ssh && cat >~ops/.ssh/authorized_keys && chown ops ~ops/.ssh/authorized_keys && chmod 600 ~ops/.ssh/authorized_keys
+		install -d -m 700 /root/.ssh && install -m 600 ~ops/.ssh/authorized_keys /root/.ssh/' <"$tmp/key.pub"
 	# The key comes from the machine itself, not from whoever answers on the port.
 	echo "$2 $(docker exec "$1" cat /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f1,2)" >>"$tmp/known_hosts"
 }
@@ -85,6 +88,28 @@ machine "$name" box
 machine "$name-2" "[127.0.0.1]:$port"
 vars() { # address, extra, folder of the key
 	printf 'ansible_host=%s %s ansible_user=ops ansible_python_interpreter=/usr/bin/python3 ansible_ssh_private_key_file=%s/key ansible_ssh_common_args="-o UserKnownHostsFile=%s/known_hosts -o IdentitiesOnly=yes"' "$1" "$2" "$3" "$3"
+}
+
+# far can only be reached through the machine before it.
+docker network create --internal "$name-inner" >/dev/null
+docker network connect "$name-inner" "$name"
+docker network connect "$name-inner" "$name-2"
+docker run -d --name "$name-far" --network "$name-inner" --network-alias far "$image" >/dev/null
+docker run -d --name "$name-far2" --network "$name-inner" --network-alias far2 "$image" >/dev/null
+machine "$name-far" far
+machine "$name-far2" far2
+# An inventory without a key: only the ssh agent has it.
+reach() { # address, port, far machine, how to get there
+	printf 'web:\n  vars: {ansible_user: ops, ansible_python_interpreter: /usr/bin/python3}\n  hosts:\n'
+	printf '    box: {ansible_host: %s, ansible_port: %s, ansible_ssh_common_args: "%s"}\n' "$1" "$2" "$options"
+	printf "    far: {ansible_host: %s, ansible_ssh_common_args: '%s %s'}\n" "$3" "$options" "$4"
+}
+reach_here() { # the same from this machine, with an agent of its own, so that yours is not asked
+	eval "$(ssh-agent -s)" >/dev/null
+	agent=$SSH_AGENT_PID
+	ssh-add -q "$tmp/key"
+	options="-o IdentityFile=/dev/null -o UserKnownHostsFile=$tmp/known_hosts"
+	inventory=$(reach 127.0.0.1 "$port" far2 "-o ProxyCommand=\"ssh -F /dev/null $options -p $port -W %h:%p ops@127.0.0.1\"")
 }
 
 if [ "$touch" = 1 ]; then
@@ -108,57 +133,41 @@ if [ "$touch" = 1 ]; then
 		o approver enroll
 		key=$(o approver list)
 	fi
-	printf '[web]\nbox %s\n' "$(vars 127.0.0.1 "ansible_port=$port" "$tmp")" >"$tmp/check/hosts.ini"
-	(cd "$tmp/check" && env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u XDG_STATE_HOME HOME="$tmp/home" expect -f "$here/scripts/e2e/ansible.exp" "$ofg" "ops@127.0.0.1:$port" "$name-2" "$daemon")
+	reach_here
+	printf '%s\n' "$inventory" >"$tmp/check/hosts.yml"
+	(cd "$tmp/check" && env -u CLAUDE_CONFIG_DIR -u COPILOT_HOME -u XDG_STATE_HOME HOME="$tmp/home" expect -f "$here/scripts/e2e/ansible.exp" "$ofg" "ops@127.0.0.1:$port,ops@far2" "$name-2 $name-far2" "$daemon")
 	o audit verify
 	echo "ANSIBLE: passed with your approval ($("$ofg" version), $(head -1 "$tmp/version"), $(uname -s) $(uname -m))"
 	exit 0
 fi
 
 command -v go >/dev/null || stop "go is not installed"
-# far can only be reached through the machine before it.
-docker network create --internal "$name-inner" >/dev/null
-docker network connect "$name-inner" "$name"
-docker network connect "$name-inner" "$name-2"
-docker run -d --name "$name-far" --network "$name-inner" --network-alias far "$image" >/dev/null
-docker run -d --name "$name-far2" --network "$name-inner" --network-alias far2 "$image" >/dev/null
-machine "$name-far" far
-machine "$name-far2" far2
-# An inventory without a key: only the ssh agent has it.
-reach() { # address, port, far machine, how to get there
-	printf 'web:\n  vars: {ansible_user: ops, ansible_python_interpreter: /usr/bin/python3}\n  hosts:\n'
-	printf '    box: {ansible_host: %s, ansible_port: %s, ansible_ssh_common_args: "%s"}\n' "$1" "$2" "$options"
-	printf "    far: {ansible_host: %s, ansible_ssh_common_args: '%s %s'}\n" "$3" "$options" "$4"
-}
 arch=$(docker version -f '{{.Server.Arch}}')
 mkdir "$tmp/in"
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -o "$tmp/in/flow.test" ./internal/approver
 cp "$tmp/key" "$tmp/known_hosts" "$tmp/in/"
 passed() { # file, what
-	for t in TestAnsibleFlow TestAnsibleReach; do
+	for t in $tests; do
 		grep -q -e "--- PASS: $t" "$1" || { cat "$1"; stop "$2: $t failed"; }
 	done
+	[ "$tests" != TestAnsibleTooOld ] || { echo "ok   $2: refused, as it has to be"; return; }
 	echo "ok   $2"
 }
 # Copied in, not mounted: Colima shares the home folder only, and not the temporary one.
 docker create --name "$name-3" --network "$name" \
 	-e OPSFORGE_TEST_ANSIBLE_ROOT=1 -e OPSFORGE_TEST_ANSIBLE_ADDR=ops@box -e OPSFORGE_TEST_ANSIBLE_HOST="$(vars box '' /home/ops/k)" \
 	-e OPSFORGE_TEST_ANSIBLE_REACH="$(options='-o IdentityFile=/dev/null'; reach box 22 far '-J ops@box')" -e OPSFORGE_TEST_ANSIBLE_REACHED=ops@box:22,ops@far \
-	-e OPSFORGE_TEST_ANSIBLE_POSIX=1 "$image" sh -ec '
+	-e OPSFORGE_TEST_ANSIBLE_POSIX=1 -e OPSFORGE_TEST_ANSIBLE_OLD="${tooold:-}" -e TESTS="$(echo "$tests" | tr ' ' '|')" "$image" sh -ec '
 	install -d -o ops /home/ops/k && install -o ops -m 600 /check/key /home/ops/k/key && install -o ops /check/known_hosts /home/ops/k/
 	install -d -o ops -m 700 /home/ops/.ssh && install -o ops /check/known_hosts /home/ops/.ssh/
 	exec setpriv --reuid ops --regid ops --clear-groups env HOME=/home/ops ssh-agent sh -ec "
-		ssh-add -q /home/ops/k/key; exec /check/flow.test -test.v -test.run \"TestAnsible(Flow|Reach)\""' >/dev/null
+		ssh-add -q /home/ops/k/key; exec /check/flow.test -test.v -test.run \"$TESTS\""' >/dev/null
 docker cp "$tmp/in" "$name-3:/check" >/dev/null
 docker start -a "$name-3" >"$tmp/linux.log" 2>&1 &
 linux=$!
 if [ "$local" = 1 ]; then
-	# An agent of its own, so that yours is not asked.
-	eval "$(ssh-agent -s)" >/dev/null
-	agent=$SSH_AGENT_PID
-	ssh-add -q "$tmp/key"
-	options="-o IdentityFile=/dev/null -o UserKnownHostsFile=$tmp/known_hosts"
-	OPSFORGE_TEST_ANSIBLE_REACH="$(reach 127.0.0.1 "$port" far2 "-o ProxyCommand=\"ssh -F /dev/null $options -p $port -W %h:%p ops@127.0.0.1\"")" \
+	reach_here
+	OPSFORGE_TEST_ANSIBLE_REACH="$inventory" \
 		OPSFORGE_TEST_ANSIBLE_REACHED="ops@127.0.0.1:$port,ops@far2" \
 		OPSFORGE_TEST_ANSIBLE_ADDR="ops@127.0.0.1:$port" OPSFORGE_TEST_ANSIBLE_HOST="$(vars 127.0.0.1 "ansible_port=$port" "$tmp")" \
 		go test -count=1 -v -run 'TestAnsible(Flow|Reach)' ./internal/approver >"$tmp/host.log" 2>&1 || true

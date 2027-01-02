@@ -92,11 +92,13 @@ Each against disposable containers over ssh, on Linux arm64 unless it says other
 | `ansible-core` 2.15.13 on Apple's Python 3.9 | macOS, Apple silicon, protected install, one host | a person, through the Touch ID helper |
 
 The first two also cover two hosts at once, one of them behind a jump host, a key that only
-an ssh agent has, `become` without a password, and a collection in the project. On Linux
+an ssh agent has, `become` with `sudo` and `su` without a password, and a collection in the project. On Linux
 also one in `/usr/share/ansible/collections`.
 
 To run them yourself: `sh scripts/check-ansible.sh`, `--old` for the older versions, and
 `--touch` for the last one.
 
-**Not tested:** a version older than 2.14.18, `become` by other means than `sudo`, and, in a
+A version before 2.14 is refused; tried with 2.13.13.
+
+**Not tested:** 2.14.0 to 2.14.17, become plugins from collections, such as `doas`, and, in a
 protected install on macOS, several hosts, a jump host, `become` and collections.

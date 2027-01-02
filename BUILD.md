@@ -70,12 +70,18 @@ through the Touch ID helper; the audit log verified. A first run stopped after t
 two mistakes in the script: it looked for Docker in the temporary home folder, and it left its
 key enrolled. Both are fixed, and the second run removed its key.
 
-**Not tested:** `ansible-core` older than 2.14.18, `become` by other means than `sudo`, and on
-macOS in protected mode: several hosts, a jump host, `become` and collections.
+Later the same day, with a test key: `become` with `su`, in every version above; and
+`ansible-core` 2.13.13, which does not keep to the home it is given, is refused in protected
+mode. `--touch` now covers two hosts, one behind the other, an ssh agent, `become` and a
+collection. That was rehearsed with a stand-in for OpsForge, not yet approved by a person.
+
+**Not tested:** `ansible-core` 2.14.0 to 2.14.17, and become plugins from collections, such
+as `doas`.
 
 **Waiting for the owner:**
 
-1. The agent with a real assistant; see "Your checks", 5.
+1. The agent with a real assistant; see "Your checks", 5. `scripts/try-agent.sh` sets it up.
+2. `sh scripts/check-ansible.sh --touch` again, for what it covers now.
 
 ## Release 0.0.5, 2027-01-01
 
@@ -1019,7 +1025,8 @@ Run from the repository folder. Stop at the first failure.
 
 5. **The agent files with a real assistant (0.0.6).** Install this build, run
    `opsforge agent install`, restart the assistant, and check that `opsforge doctor` says
-   `installed`. Then, in a throwaway project, start the OpsForge agent and ask for each of
+   `installed`. `sh scripts/try-agent.sh` makes a throwaway project with something to change
+   for each case, and prints the steps. There, start the OpsForge agent and ask for each of
    these in your own words. Note the assistant, its model and its version.
 
    | Ask for | It passes when |

@@ -288,13 +288,15 @@ if new and not m.check_mode:
     open(m.params["path"], "w").close()
 m.exit_json(changed=new)
 `)
-	tasks, want := "  - demo.tools.mark: {path: /etc/opsforge-mark}\n", "2 to change"
+	tasks, want := "  - demo.tools.mark: {path: /etc/opsforge-mark}\n", "3 to change"
 	if os.Getenv("OPSFORGE_TEST_ANSIBLE_POSIX") == "1" {
 		tasks += "  - ansible.posix.authorized_key: {user: root, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA opsforge-check}\n"
-		want = "3 to change"
+		want = "4 to change"
 	}
-	r.put("site.yml", "- hosts: web\n  gather_facts: false\n  become: true\n  roles: [demo.tools.note]\n  tasks:\n"+tasks)
-	r.put("read.yml", "- hosts: web\n  gather_facts: false\n  tasks:\n  - stat: {path: \"{{ item }}\"}\n    loop: [/etc/opsforge-note, /etc/opsforge-mark]\n    register: s\n"+
+	r.put("site.yml", "- hosts: web\n  gather_facts: false\n  become: true\n  roles: [demo.tools.note]\n  tasks:\n"+tasks+
+		// The other way to another user that ansible-core has here. From root, su asks no password.
+		"- hosts: web\n  gather_facts: false\n  become: true\n  vars: {ansible_user: root, ansible_become_method: su, ansible_become_user: ops}\n  tasks:\n  - copy: {content: \"su\\n\", dest: /home/ops/opsforge-su}\n")
+	r.put("read.yml", "- hosts: web\n  gather_facts: false\n  tasks:\n  - stat: {path: \"{{ item }}\"}\n    loop: [/etc/opsforge-note, /etc/opsforge-mark, /home/ops/opsforge-su]\n    register: s\n"+
 		"  - assert: {that: \"(s.results | selectattr('stat.exists') | map(attribute='stat.pw_name') | list) == want\"}\n    vars: {want: \"{{ lookup('file', 'want') | from_json }}\"}\n")
 	owners := func(want string) {
 		t.Helper()
@@ -318,5 +320,20 @@ m.exit_json(changed=new)
 			t.Errorf("no %q in %s", w, s)
 		}
 	}
-	owners(`["root", "root"]`)
+	owners(`["root", "root", "ops"]`)
+}
+
+// An Ansible that would read the person's plugins is refused before it does anything.
+// scripts/check-ansible.sh --old runs this with a real one.
+func TestAnsibleTooOld(t *testing.T) {
+	if os.Getenv("OPSFORGE_TEST_ANSIBLE_OLD") != "1" {
+		t.Skip("no old Ansible named")
+	}
+	r := newRig(t)
+	r.a.Protected = true
+	r.register()
+	r.put("hosts.ini", "me ansible_connection=local\n")
+	r.put("site.yml", "- hosts: all\n  tasks: []\n")
+	r.target("dev", false, map[string]string{project.AnsibleInventory: "hosts.ini", project.AnsibleHosts: "local"})
+	r.refused("ansible.check", "dev", play, "ansible-core 2.14 or later is needed")
 }
