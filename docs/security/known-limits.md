@@ -27,8 +27,11 @@
   template, also that of a lookup, or a file over 1 MiB, is not read. Your ssh keys decide what it can reach.
 - **An Ansible check is not harmless.** Tasks with `check_mode: false`, `pipe` and `lines` lookups and the
   project's plugins run during a check. A check needs approval for that reason.
-- **Files outside the project that a playbook reads are not bound to the approval**, nor is
-  what is in `.git`. In unprotected mode only the Ansible package and its Python are bound,
+- **A playbook can use files from the project's `.git`, and these are not bound to the
+  approval.** A change there between the check and the run is not noticed. The review warns
+  when a file of the project names a path in `.git`, but not when a template makes that path.
+  OpsForge itself refuses a playbook, an inventory or a proposed file in `.git`.
+- **Files outside the project that a playbook reads are not bound to the approval.** In unprotected mode only the Ansible package and its Python are bound,
   not the other Python modules they load, nor the package's `__pycache__` folders.
 - **Roles, collections and plugins in `/usr/share/ansible`, and roles in `/etc/ansible/roles`,
   are used and not bound to the approval.** A change there between the check and the run is

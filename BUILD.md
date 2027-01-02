@@ -65,6 +65,9 @@ Found in review and fixed, each with a unit test:
 - `opsforge init` and `project target` read the inventory with an Ansible that a step refuses,
   because it takes plugins from the real home folder. Refused now.
 - `opsforge doctor` asked for the version after it had removed the empty home it made.
+- A playbook could include a file from `.git`, which is not bound, and the review said nothing.
+  It warns now. Binding `.git` was not done: Git itself changes it, which would void checks.
+  A private copy of the project without `.git` would close this fully.
 
 The trust rule accepts Apple's Python, tried with an environment outside `/usr/local`.
 

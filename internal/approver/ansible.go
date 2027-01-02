@@ -119,6 +119,9 @@ func (a *Approver) buildAnsible(p *prepared, root, tool, childPath string, fixed
 	if len(notes.Code) > 0 {
 		warn("the project holds Python that Ansible can run on this machine, also in a check: %s", named(notes.Code))
 	}
+	if len(notes.Git) > 0 {
+		warn("names a path in .git. Files in the project's .git are not covered by the approval, and a change there after this review is not noticed: %s", named(notes.Git))
+	}
 	if notes.Config {
 		warn("the project's ansible.cfg is not used")
 	}
