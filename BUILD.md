@@ -49,6 +49,7 @@ instructions of 0.0.5 with a real assistant. The notes are
 - macOS, protected: `install.sh --from dist` over the owner's installed copy. The installed
   programs are the published ones, `opsforge doctor` says protected, and `opsforge audit
   verify` passed.
+- The website shows 0.0.6, with its docs built from `146e916`.
 
 **Not run for this release:** `install.sh` downloading it on macOS; an approval with the
 programs of the published release, on any platform. The approvals with Touch ID and
@@ -381,7 +382,7 @@ pending.
 | M4 Console | **Done** | |
 | M5 Install and agent | **Done** | |
 | M6 Terraform | **Done** | |
-| M7 Docker and release | **Done** | Released up to 0.0.6. The docs on the website are those of 0.0.5. Not tested: a Docker approval by a person in unprotected mode |
+| M7 Docker and release | **Done** | Released up to 0.0.6, with the docs on the website. Not tested: a Docker approval by a person in unprotected mode |
 
 ## Owner checks on macOS, 2026-12-26
 
@@ -1165,6 +1166,6 @@ Items 1 and 2 have not been done.
 
 ## Next step
 
-Move the website to 0.0.6. Then 0.0.7: all five domains pass, no open Critical or High
-finding, and the documentation matches. When the version moves to 0.0.7, set `version` in
+0.0.7: all five domains pass, no open Critical or High finding, and the documentation matches.
+When the version moves to 0.0.7, set `version` in
 `scripts/e2e/old-release.sh` to 0.0.6, so that the upgrade check starts from the last release.
